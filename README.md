@@ -1,0 +1,29 @@
+# Shelf: a PDF library and reader for your iPhone
+
+All the files in this folder go together. Keep them side by side, with no subfolders.
+
+## Put it online (free, from your iPhone, about 10 minutes)
+
+1. **Unzip.** In the Files app, tap `Shelf.zip`. You get a `Shelf` folder.
+2. **Make a repository.** Go to github.com and sign in or create a free account. Tap **+ → New repository** and fill in:
+   - Name: `shelf`
+   - Set it to **Public**
+   - Tick **Add a README file**
+   - Tap **Create repository**
+3. **Upload the files.** In the new repository, tap **Add file → Upload files → choose your files**. Open the `Shelf` folder, select all the files, then tap **Commit changes**.
+4. **Turn on hosting.** Go to **Settings → Pages**. Under *Build and deployment*, set Source to **Deploy from a branch**, Branch to **main**, and folder to **/ (root)**, then tap **Save**.
+   After a minute or two, your app is live at `https://YOUR-USERNAME.github.io/shelf/`.
+5. **Add it to your Home Screen.** Open that link in **Safari**, tap **Share → Add to Home Screen**, keep **Open as Web App** on, and tap **Add**.
+6. **Import books from the Home Screen icon.** Open Shelf from the icon and tap **Import PDFs**. The Home Screen app keeps its own storage, separate from Safari's, so books added in a Safari tab won't appear in it.
+
+Privacy: only the app's code is public. Your PDFs, highlights and notes stay on your phone and are never uploaded.
+
+## Updating the app later
+
+Upload the new `index.html` to the same repository, replacing the old one. Then edit `sw.js` and change `shelf-v1` to `shelf-v2` (then v3, and so on) so your phone picks up the change. To load the new version, close Shelf fully and reopen it.
+
+## Good to know
+
+- **Works offline** after the first launch.
+- **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
+- **Reading time:** each reading session is already logged in the background, ready for the gamification features later.
