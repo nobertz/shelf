@@ -1,0 +1,816 @@
+// Shelf 3D library: a candlelit bookcase room with real 3D books you can
+// pick up, drag between shelves, and throw around (cannon-es physics).
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+const S = 1.0;          // slot width
+const P = 1.42;         // shelf pitch (vertical)
+const D = 0.62;         // shelf depth
+const PLANK = 0.075;    // plank thickness
+const SIDE = 0.14;      // side post thickness
+const GRAV = -26;
+const FRONT_Z = D / 2;  // front edge of shelves
+const HOLD_Z = FRONT_Z + 0.55;
+const TAU = Math.PI * 2;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+let R; // module state
+
+/* ---------------- textures ---------------- */
+function loadTex(url, srgb = true) {
+  const t = new THREE.TextureLoader().load(url, () => { if (!R) return; R.dirty = true; R.texN = (R.texN || 0) + 1; if (R.texN >= 2) { R.woodReady = true; buildCase(R.rows || 4); relayoutShelf(); } });
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+function canvasTex(w, h, draw, srgb = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function pageEdgeTex() {
+  return canvasTex(256, 64, (g, w, h) => {
+    g.fillStyle = '#efe2c4'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 1) {
+      const v = 200 + Math.random() * 40 | 0;
+      g.fillStyle = `rgba(${v - 40},${v - 60},${v - 100},${Math.random() * .35})`;
+      g.fillRect(0, y, w, 1);
+    }
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, 'rgba(120,80,30,.25)'); gr.addColorStop(.08, 'rgba(0,0,0,0)');
+    gr.addColorStop(.92, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(120,80,30,.25)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+function paperTex() {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#f2e4c6'; g.fillRect(0, 0, w, h);
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n * .8; }
+    g.putImageData(im, 0, 0);
+    const gr = g.createRadialGradient(w / 2, h / 2, w * .2, w / 2, h / 2, w * .75);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(110,70,20,.28)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(60,40,20,.16)';
+    for (let y = 40; y < h - 30; y += 11) g.fillRect(28, y, w - 56 - (Math.random() * 40 | 0), 2);
+  });
+}
+function softDotTex() {
+  return canvasTex(64, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)');
+    gr.addColorStop(.6, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, false);
+}
+function shaftTex() {
+  return canvasTex(128, 512, (g, w, h) => {
+    const gx = g.createLinearGradient(0, 0, w, 0);
+    gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(.3, 'rgba(255,255,255,.7)');
+    gx.addColorStop(.5, 'rgba(255,255,255,1)'); gx.addColorStop(.7, 'rgba(255,255,255,.7)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gx; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-in';
+    const gy = g.createLinearGradient(0, 0, 0, h);
+    gy.addColorStop(0, 'rgba(0,0,0,1)'); gy.addColorStop(.6, 'rgba(0,0,0,.45)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gy; g.fillRect(0, 0, w, h);
+  }, false);
+}
+function glowTex(col = '255,190,100') {
+  return canvasTex(128, 128, (g, w, h) => {
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.2, `rgba(${col},.55)`); gr.addColorStop(.55, `rgba(${col},.12)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, false);
+}
+function leatherCover(title, hue) {
+  return canvasTex(360, 520, (g, w, h) => {
+    const base = `hsl(${hue},45%,22%)`;
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(im, 0, 0);
+    g.strokeStyle = 'rgba(232,186,96,.85)'; g.lineWidth = 4; g.strokeRect(22, 22, w - 44, h - 44);
+    g.lineWidth = 1.5; g.strokeRect(32, 32, w - 64, h - 64);
+    g.fillStyle = '#e8ba60'; g.textAlign = 'center'; g.font = '600 34px Georgia, serif';
+    const words = String(title).split(/\s+/); const lines = []; let cur = '';
+    for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (g.measureText(t).width > w - 90 && cur) { lines.push(cur); cur = wd; } else cur = t; }
+    if (cur) lines.push(cur);
+    const ls = lines.slice(0, 6); let y = h / 2 - (ls.length - 1) * 21;
+    for (const l of ls) { g.fillText(l, w / 2, y); y += 42; }
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(.07, 'rgba(255,255,255,.06)'); gr.addColorStop(.12, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+}
+function plateTex(text, kind) {
+  return canvasTex(256, 72, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const r = 14, x = 8, y = 8, ww = w - 16, hh = h - 16;
+    g.beginPath(); g.roundRect(x, y, ww, hh, r);
+    const gr = g.createLinearGradient(0, y, 0, y + hh);
+    if (kind === 'new') { gr.addColorStop(0, '#c8a6ff'); gr.addColorStop(1, '#6b3fd6'); }
+    else { gr.addColorStop(0, '#f8dc98'); gr.addColorStop(.5, '#d9a64a'); gr.addColorStop(1, '#9a6a22'); }
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = 'rgba(60,30,5,.6)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 10, y + 4, ww - 20, 3);
+    g.fillStyle = kind === 'new' ? '#fff' : '#2a1608';
+    g.font = '700 34px -apple-system, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 2);
+    g.fillStyle = 'rgba(40,20,5,.7)';
+    for (const sx of [x + 14, x + ww - 14]) { g.beginPath(); g.arc(sx, h / 2, 4, 0, TAU); g.fill(); }
+  });
+}
+
+/* ---------------- dust particles (soft bokeh, world space) ---------------- */
+function makeDust(n) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) { pos[i * 3] = Math.random(); pos[i * 3 + 1] = Math.random(); pos[i * 3 + 2] = Math.random(); seed[i] = Math.random(); }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uBox: { value: new THREE.Vector3(6, 7, 4) }, uOrigin: { value: new THREE.Vector3() }, uMap: { value: softDotTex() }, uPx: { value: 1 }, uFocus: { value: 4 }, uAlpha: { value: 1 } },
+    vertexShader: `
+      attribute float seed; uniform float uTime; uniform vec3 uBox; uniform vec3 uOrigin; uniform float uPx; uniform float uFocus;
+      varying float vA; varying float vS;
+      void main(){
+        vec3 p = position * uBox;
+        float t = uTime * (0.03 + seed * 0.05);
+        p.y += t * uBox.y * 0.35;
+        p.x += sin(uTime * 0.21 + seed * 40.0) * 0.18 + sin(uTime*0.07+seed*9.0)*0.3;
+        p.z += cos(uTime * 0.17 + seed * 31.0) * 0.12;
+        vec3 rel = mod(p - uOrigin + uBox*0.5, uBox) - uBox*0.5;   // wrap around camera
+        vec3 w = uOrigin + rel;
+        vec4 mv = modelViewMatrix * vec4(w, 1.0);
+        float dist = -mv.z;
+        float blur = abs(dist - uFocus);
+        vS = blur;
+        float tw = 0.55 + 0.45 * sin(uTime * (0.8 + seed * 1.7) + seed * 60.0);
+        // brighter inside the diagonal window light
+        float shaft = smoothstep(1.6, 0.0, abs((w.x - uOrigin.x) + (w.y - uOrigin.y) * 0.45 + 0.6));
+        vA = tw * (0.25 + 0.75 * shaft) / (1.0 + blur * 0.9);
+        gl_PointSize = uPx * (3.0 + seed * 3.5 + blur * 9.0) * (4.0 / max(dist, 0.5));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap; uniform float uAlpha; varying float vA; varying float vS;
+      void main(){
+        vec4 c = texture2D(uMap, gl_PointCoord);
+        vec3 col = mix(vec3(1.0, 0.86, 0.6), vec3(1.0, 0.7, 0.4), clamp(vS*0.3,0.0,1.0));
+        gl_FragColor = vec4(col * c.a * vA * uAlpha, c.a * vA * uAlpha);
+      }`
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 10;
+  return pts;
+}
+
+/* ---------------- book meshes ---------------- */
+const ORIENT_Q = new THREE.Quaternion();
+function avgColor(img) {
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4; return new THREE.Color(r / n / 255, gg / n / 255, b / n / 255);
+  } catch (e) { return new THREE.Color(.3, .15, .08); }
+}
+function hashHue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return [8, 18, 28, 140, 160, 210, 350, 0][Math.abs(h) % 8]; }
+
+function makeBook(info) {
+  const ratio = info.ratio || 1.45;
+  const h = 1.0, w = clamp(h / ratio, .55, .85);
+  const t = clamp(0.07 + (info.pages || 200) * 0.00075, 0.09, 0.32);
+  const coverT = 0.018;
+  const grp = new THREE.Group(); grp.userData.id = info.id;
+  const inner = new THREE.Group(); grp.add(inner); // inner lets us offset pivot for opening
+
+  const spineMat = new THREE.MeshStandardMaterial({ color: 0x3a1a0c, roughness: .55, metalness: .05 });
+  const edgeMat = new THREE.MeshStandardMaterial({ map: R.tex.edge, roughness: .9 });
+  const paperMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
+  // page block
+  const pages = new THREE.Mesh(new THREE.BoxGeometry(w - .03, h - .035, t - coverT * 2), [edgeMat, spineMat, edgeMat, edgeMat, paperMat, paperMat]);
+  pages.position.x = .01; pages.castShadow = true; pages.receiveShadow = true; inner.add(pages);
+  // back cover + spine
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, coverT), spineMat); back.position.z = -t / 2 + coverT / 2; back.castShadow = true; inner.add(back);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(coverT * 1.4, h, t), spineMat); spine.position.x = -w / 2 + coverT * .7; spine.castShadow = true; inner.add(spine);
+  // front cover on a hinge at the spine
+  const hinge = new THREE.Group(); hinge.position.set(-w / 2, 0, t / 2 - coverT / 2); inner.add(hinge);
+  const coverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45, metalness: 0 });
+  const insideMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
+  const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, coverT), [spineMat, spineMat, spineMat, spineMat, coverMat, insideMat]);
+  front.position.x = w / 2; front.castShadow = true; hinge.add(front);
+  // glow over the first page (used by the opening animation)
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 1.3), new THREE.MeshBasicMaterial({ map: R.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.position.set(.02, 0, t / 2 - coverT * 1.5 + .004); inner.add(glow);
+  // brass plate on the shelf edge (positioned in world each frame)
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(.52, .146), new THREE.MeshStandardMaterial({ transparent: true, roughness: .35, metalness: .6, emissive: 0x2a1a05 }));
+  R.scene.add(plate);
+
+  const b = { id: info.id, grp, inner, hinge, front, coverMat, spineMat, glow, plate, w, h, t, info: {}, state: 'shelf', slot: -1, coverAng: 0, coverVel: 0, body: null, target: new THREE.Vector3(), yaw: (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .16), lean: -.05 - Math.random() * .04, lift: 0 };
+  R.scene.add(grp);
+  updateBookInfo(b, info);
+  return b;
+}
+function updateBookInfo(b, info) {
+  if (b.info.cover !== info.cover || b.info.title !== info.title) {
+    if (b.coverMat.map) b.coverMat.map.dispose();
+    if (info.cover) {
+      const img = new Image();
+      img.onload = () => {
+        const tx = new THREE.Texture(img); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
+        b.coverMat.map = tx; b.coverMat.color.set(0xffffff); b.coverMat.needsUpdate = true;
+        const c = avgColor(img); c.multiplyScalar(.55); b.spineMat.color.copy(c); R.dirty = true;
+        const want = clamp(b.h / (img.height / img.width), .5, .9); b.inner.scale.x = want / b.w; b.wv = want;
+      };
+      img.src = info.cover;
+    } else {
+      const hue = hashHue(info.title);
+      b.coverMat.map = leatherCover(info.title || 'Untitled', hue); b.coverMat.needsUpdate = true;
+      b.spineMat.color.setHSL(hue / 360, .45, .14);
+    }
+  }
+  if (b.info.plate !== info.plate || b.info.plateKind !== info.plateKind) {
+    if (b.plate.material.map) b.plate.material.map.dispose();
+    b.plate.material.map = plateTex(info.plate || '', info.plateKind); b.plate.material.needsUpdate = true;
+  }
+  b.info = { ...info };
+}
+function disposeBook(b) {
+  R.scene.remove(b.grp); R.scene.remove(b.plate);
+  b.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  if (b.coverMat.map) b.coverMat.map.dispose(); if (b.plate.material.map) b.plate.material.map.dispose();
+  if (b.body) R.world.removeBody(b.body);
+}
+
+/* ---------------- bookcase + room ---------------- */
+function woodMat(tint, repeatX = 1, repeatY = 1, rot = 0, rough = .62) {
+  if (!R.woodReady) return new THREE.MeshStandardMaterial({ color: tint.clone().multiplyScalar(1.6), roughness: rough });
+  const map = R.tex.wood.clone(); map.repeat.set(repeatX, repeatY); map.rotation = rot;
+  const bump = R.tex.woodBump.clone(); bump.repeat.set(repeatX, repeatY); bump.rotation = rot;
+  return new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, color: tint, roughness: rough, metalness: 0 });
+}
+function box(w, h, d, mat, x, y, z, shadow = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z);
+  m.castShadow = shadow; m.receiveShadow = true; R.caseGroup.add(m); return m;
+}
+function staticBox(w, h, d, x, y, z) {
+  const body = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: R.physMat });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2))); body.position.set(x, y, z);
+  R.world.addBody(body); R.caseBodies.push(body); return body;
+}
+function buildCase(rows) {
+  if (R.caseGroup) { R.scene.remove(R.caseGroup); R.caseGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  for (const b of R.caseBodies) R.world.removeBody(b); R.caseBodies = [];
+  R.caseGroup = new THREE.Group(); R.scene.add(R.caseGroup);
+  R.rows = rows;
+  const cols = R.cols, W = cols * S + .16, top = 0, bottom = -rows * P;
+  R.caseW = W; R.caseTop = top; R.caseBottom = bottom; R.floorY = bottom - .32;
+  const dark = new THREE.Color(0x5e3a20), darker = new THREE.Color(0x45291a), mid = new THREE.Color(0x7d5434);
+  const mPost = woodMat(darker, .5, 2.2, Math.PI / 2), mPlank = woodMat(mid, .9, .125), mBack = woodMat(new THREE.Color(0x3a2616), 1.3, rows * .55, Math.PI / 2, .75);
+  const mTrim = woodMat(dark, 1, .2);
+  // back panel (vertical boards)
+  const back = box(W + .02, rows * P + .1, .05, mBack, 0, (top + bottom) / 2, -D / 2 - .03, false);
+  // sides
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 + SIDE / 2);
+    box(SIDE, rows * P + .5, D + .12, mPost, x, (top + bottom) / 2 + .05, .02);
+    box(SIDE * .45, rows * P + .4, .03, mTrim, x, (top + bottom) / 2 + .05, D / 2 + .09, false); // inset bead
+    staticBox(SIDE, rows * P + 4, D + 2.2, x, (top + bottom) / 2, .5);
+  }
+  // crown molding
+  box(W + SIDE * 2 + .22, .14, D + .3, mTrim, 0, top + .32, .06);
+  box(W + SIDE * 2 + .12, .1, D + .22, mPost, 0, top + .2, .05);
+  box(W + SIDE * 2 + .3, .05, D + .36, mTrim, 0, top + .415, .07);
+  // shelves
+  for (let r = 0; r <= rows; r++) {
+    const y = top - r * P;
+    box(W, PLANK, D, mPlank, 0, y - PLANK / 2, 0);
+    box(W, PLANK * 1.5, .045, mTrim, 0, y - PLANK * .6, D / 2 + .02); // front lip
+    staticBox(W, PLANK, D, 0, y - PLANK / 2, 0);
+  }
+  // plinth
+  box(W + SIDE * 2 + .06, .26, D + .16, mPost, 0, bottom - .2, .04);
+  staticBox(W + SIDE * 2 + .06, .26, D + .16, 0, bottom - .2, .04);
+  // back wall of the room (dark paneling) and floor
+  const wallMat = woodMat(new THREE.Color(0x2a160a), 4, 6, Math.PI / 2, .85);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(W + 12, rows * P + 14), wallMat); wall.position.set(0, (top + bottom) / 2, -D / 2 - .1); wall.receiveShadow = true; R.caseGroup.add(wall);
+  const floorMat = woodMat(new THREE.Color(0x7a4a26), 3, 3, 0, .55);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 12, 10), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(0, R.floorY, 3); floor.receiveShadow = true; R.caseGroup.add(floor);
+  // rug
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({ map: R.tex.rug, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(0, R.floorY + .005, 1.6); rug.scale.set(1.4, 1, 1); rug.receiveShadow = true; R.caseGroup.add(rug);
+  // physics bounds: floor, back, front glass, ceiling
+  const fb = new CANNON.Body({ mass: 0, material: R.physMat }); fb.addShape(new CANNON.Plane()); fb.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fb.position.set(0, R.floorY, 0); R.world.addBody(fb); R.caseBodies.push(fb);
+  staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, -D / 2 - .12);
+  staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, HOLD_Z + .9);
+  staticBox(W + 8, .2, 6, 0, top + 3, 0);
+  // wall sconces between shelves
+  R.sconces = [];
+  for (let r = 1; r < rows; r += 3) {
+    for (const sx of [-1, 1]) {
+      const x = sx * (W / 2 + SIDE + .02), y = top - r * P + .2;
+      const holder = box(.05, .26, .08, new THREE.MeshStandardMaterial({ color: 0x8a6a30, metalness: .8, roughness: .35 }), x, y - .1, D / 2 + .12, false);
+      const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: R.tex.glow, color: 0xffb060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      flame.position.set(x, y + .08, D / 2 + .16); flame.scale.set(.9, .9, 1); R.caseGroup.add(flame);
+      const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: R.tex.glow, color: 0xfff0c0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      core.position.copy(flame.position); core.scale.set(.16, .24, 1); R.caseGroup.add(core);
+      R.sconces.push({ flame, core, ph: Math.random() * 10 });
+    }
+  }
+}
+function rugTex() {
+  return canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#3a0f0c'; g.fillRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2;
+    const rings = ['#6a1a14', '#c8923c', '#1d2a3a', '#7a2218', '#d6a24a', '#203024', '#5a1410'];
+    for (let i = 0; i < 7; i++) { g.strokeStyle = rings[i]; g.lineWidth = 10 + i * 2; g.beginPath(); g.arc(cx, cy, 240 - i * 30, 0, TAU); g.stroke(); }
+    for (let k = 0; k < 3; k++) for (let a = 0; a < 24; a++) {
+      const ang = a / 24 * TAU + k * .13, rr = 200 - k * 55;
+      g.fillStyle = ['#e0b05a', '#9a2a1a', '#2a4a5a'][k];
+      g.beginPath(); g.ellipse(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, 9, 4, ang, 0, TAU); g.fill();
+    }
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 30; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(im, 0, 0);
+  });
+}
+
+/* ---------------- layout ---------------- */
+function slotPos(i, b) {
+  const r = Math.floor(i / R.cols), c = i % R.cols;
+  const x = -R.caseW / 2 + .08 + (c + .5) * S;
+  const y = R.caseTop - (r + 1) * P + b.h / 2 + .005;
+  const z = FRONT_Z - .13 - b.t / 2;
+  return new THREE.Vector3(x, y, z);
+}
+function relayoutShelf() {
+  const list = R.order.map(id => R.books.get(id)).filter(b => b && b.state === 'shelf');
+  let i = 0;
+  for (const b of list) {
+    if (R.drag && R.drag.insert === i) i++;
+    b.slot = i; b.target.copy(slotPos(i, b)); i++;
+  }
+  R.shelfCount = i;
+}
+function neededRows() {
+  const n = R.order.filter(id => R.books.get(id)?.state === 'shelf').length + (R.drag ? 1 : 0);
+  return Math.max(4, Math.ceil((n + 1) / R.cols) + 1);
+}
+
+/* ---------------- physics helpers ---------------- */
+function makeBody(b, type) {
+  if (b.body) R.world.removeBody(b.body);
+  const body = new CANNON.Body({ mass: type === 'dyn' ? 1 : 0, type: type === 'dyn' ? CANNON.Body.DYNAMIC : CANNON.Body.KINEMATIC, material: R.physMat, linearDamping: .08, angularDamping: .12, allowSleep: true, sleepSpeedLimit: .25, sleepTimeLimit: .6 });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(b.w / 2, b.h / 2, b.t / 2)));
+  body.position.copy(b.grp.position); body.quaternion.copy(b.grp.quaternion);
+  body.userData = { book: b };
+  if (type === 'dyn') body.addEventListener('collide', e => onCollide(b, e));
+  R.world.addBody(body); b.body = body; return body;
+}
+function onCollide(b, e) {
+  const other = e.body.userData?.book; let v = 0;
+  try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { }
+  if (v > 2.2) R.cb.onImpact && R.cb.onImpact(Math.min(1, v / 10));
+  if (other && other.state === 'shelf' && v > 4.2 && R.order.length) R.knock.push({ b: other, v: b.body.velocity.clone() });
+}
+function setLoose(b, vel, angVel) {
+  b.state = 'loose';
+  const body = makeBody(b, 'dyn');
+  if (vel) body.velocity.copy(vel);
+  if (angVel) body.angularVelocity.copy(angVel);
+  body.wakeUp();
+}
+
+/* ---------------- input ---------------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function screenToNdc(x, y) { const r = R.canvas.getBoundingClientRect(); ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); }
+function pickBook(x, y) {
+  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera);
+  const objs = []; for (const b of R.books.values()) if (b.grp.visible) objs.push(b.grp);
+  const hit = ray.intersectObjects(objs, true)[0];
+  if (!hit) return null; let o = hit.object; while (o && !o.userData.id) o = o.parent;
+  return o ? R.books.get(o.userData.id) : null;
+}
+function worldAt(x, y, z) {
+  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera);
+  const pl = new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), out = new THREE.Vector3();
+  return ray.ray.intersectPlane(pl, out) || out.set(0, 0, z);
+}
+function onDown(e) {
+  if (!R.active || R.opening || R.mode !== 'library') return;
+  R.canvas.setPointerCapture?.(e.pointerId);
+  const p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending' };
+  p.book = pickBook(e.clientX, e.clientY);
+  R.ptr = p; R.scrollVel = 0;
+  if (p.book) p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') startHold(p); }, 230);
+}
+function onMove(e) {
+  const p = R.ptr; if (!p || p.id !== e.pointerId) return;
+  const now = performance.now();
+  p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 8) p.hist.shift();
+  const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
+  if (p.mode === 'pending' && Math.hypot(dx, dy) > 9) {
+    clearTimeout(p.timer);
+    p.mode = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'hswipe' : 'scroll';
+  }
+  if (p.mode === 'scroll') {
+    R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4); R.dirty = true;
+  } else if (p.mode === 'hold') {
+    const w = worldAt(e.clientX, e.clientY, HOLD_Z); R.drag.goal.copy(w); R.drag.sx = e.clientX; R.drag.sy = e.clientY;
+    updateDrop();
+  }
+  p.x = e.clientX; p.y = e.clientY;
+}
+function fingerVel(p) {
+  const h = p.hist; if (h.length < 2) return { vx: 0, vy: 0 };
+  const a = h[0], b = h[h.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
+  if (performance.now() - b.t > 90) return { vx: 0, vy: 0 };
+  return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt };
+}
+function onUp(e) {
+  const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
+  const v = fingerVel(p);
+  if (p.mode === 'pending') { if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id); return; }
+  if (p.mode === 'scroll') { R.scrollVel = -v.vy * R.wpp; return; }
+  if (p.mode === 'hswipe') { const dx = e.clientX - p.sx; if (Math.abs(dx) > 60) R.cb.onSwipe && R.cb.onSwipe(dx < 0 ? 1 : -1); return; }
+  if (p.mode === 'hold') endHold(e.clientX, e.clientY, v);
+}
+function startHold(p) {
+  const b = p.book; p.mode = 'hold';
+  const wasShelf = b.state === 'shelf';
+  if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
+  b.state = 'held';
+  const goal = worldAt(p.x, p.y, HOLD_Z);
+  R.drag = { b, goal, insert: wasShelf ? b.slot : null, from: wasShelf ? b.slot : null, sx: p.x, sy: p.y, wasShelf, prev: b.grp.position.clone() };
+  makeBody(b, 'kin');
+  R.cb.onHold && R.cb.onHold(true);
+  navigator.vibrate && navigator.vibrate(8);
+  updateDrop(); R.dirty = true;
+}
+function overOptions(x, y) { const el = R.optEl; if (!el) return false; const r = el.getBoundingClientRect(); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 30; }
+function dropIndexAt(pos) {
+  // shelf row whose book band contains y
+  const r = Math.floor((R.caseTop - pos.y) / P);
+  if (r < 0 || r >= R.rows || Math.abs(pos.x) > R.caseW / 2 + .2) return null;
+  const c = clamp(Math.floor((pos.x + R.caseW / 2 - .08) / S), 0, R.cols - 1);
+  const shelfN = R.order.filter(id => { const b = R.books.get(id); return b && b.state === 'shelf'; }).length;
+  return clamp(r * R.cols + c, 0, shelfN);
+}
+function updateDrop() {
+  const d = R.drag; if (!d) return;
+  const over = overOptions(d.sx, d.sy);
+  R.optEl && R.optEl.classList.toggle('hot', over);
+  const idx = over ? null : dropIndexAt(d.goal);
+  if (idx !== d.insert) { d.insert = idx; relayoutShelf(); }
+}
+function endHold(x, y, v) {
+  const d = R.drag; const b = d.b; R.drag = null;
+  R.cb.onHold && R.cb.onHold(false);
+  const speed = Math.hypot(v.vx, v.vy);
+  const toOptions = overOptions(x, y);
+  const scale = R.wpp;
+  if (toOptions) {
+    putOnShelf(b, d.wasShelf ? d.from : null);
+    R.cb.onMenu && R.cb.onMenu(b.id);
+  } else if (speed > 650) {
+    const vel = new CANNON.Vec3(v.vx * scale * 1.15, -v.vy * scale * 1.15 + 2, -(1.5 + Math.random() * 2.5));
+    const spin = speed * scale * .9;
+    setLoose(b, vel, new CANNON.Vec3((Math.random() - .5) * spin, (Math.random() - .5) * spin, (Math.random() - .5) * spin));
+    b.coverVel += .4;
+    removeFromOrder(b.id); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+  } else if (d.insert != null) {
+    putOnShelf(b, d.insert);
+  } else {
+    setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
+    removeFromOrder(b.id); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+  }
+  relayoutShelf(); ensureRows(); R.dirty = true;
+}
+function removeFromOrder(id) { const k = R.order.indexOf(id); if (k >= 0) R.order.splice(k, 1); }
+function putOnShelf(b, idx) {
+  if (b.body) { R.world.removeBody(b.body); b.body = null; }
+  removeFromOrder(b.id);
+  const shelfIds = R.order.filter(id => R.books.get(id)?.state === 'shelf');
+  idx = idx == null ? shelfIds.length : clamp(idx, 0, shelfIds.length);
+  const before = shelfIds[idx];
+  const k = before ? R.order.indexOf(before) : R.order.length;
+  R.order.splice(k, 0, b.id);
+  b.state = 'shelf'; makeBody(b, 'kin');
+  R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+}
+function looseMap() {
+  const m = {};
+  for (const b of R.books.values()) if (b.state === 'loose' && b.body) {
+    const p = b.body.position, q = b.body.quaternion; m[b.id] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(v => +v.toFixed(3));
+  }
+  return m;
+}
+function ensureRows() { const need = neededRows(); if (need !== R.rows) { buildCase(need); relayoutShelf(); updateScrollRange(); } }
+
+/* ---------------- camera ---------------- */
+function updateScrollRange() {
+  const vh = R.visH;
+  // world y of the top of the visible book area at scroll 0 = caseTop + crown
+  R.scrollMin = 0;
+  R.scrollMax = Math.max(0, (R.caseTop - R.floorY) + .9 - (vh - R.insetTopW - R.insetBotW));
+  R.scroll = clamp(R.scroll, R.scrollMin, R.scrollMax);
+}
+function fitCamera() {
+  const w = R.canvas.clientWidth, h = R.canvas.clientHeight; if (!w || !h) return;
+  R.renderer.setSize(w, h, false);
+  R.camera.aspect = w / h;
+  const fov = R.camera.fov * Math.PI / 180;
+  const wantW = R.caseW + SIDE * 2 + .45;
+  R.dist = wantW / (2 * Math.tan(fov / 2) * R.camera.aspect);
+  R.visH = 2 * R.dist * Math.tan(fov / 2);
+  R.wpp = R.visH / h;
+  R.insetTopW = R.insetTop * R.wpp; R.insetBotW = R.insetBot * R.wpp;
+  R.camera.updateProjectionMatrix();
+  R.scene.fog.near = R.dist + 1.5; R.scene.fog.far = R.dist + 14;
+  const sc = R.key.shadow.camera; sc.top = R.visH / 2 + .8; sc.bottom = -R.visH / 2 - .8; sc.left = -2.8; sc.right = 2.8; sc.far = 20; sc.updateProjectionMatrix();
+  R.dust.material.uniforms.uPx.value = R.renderer.getPixelRatio() * h / 700;
+  updateScrollRange(); R.dirty = true;
+}
+function cameraPose(out) {
+  // library pose: straight at the case, top of crown just under the header
+  const yTopVisible = R.caseTop + .55 - R.scroll;
+  const cy = yTopVisible + R.insetTopW - R.visH / 2;
+  const lib = { p: new THREE.Vector3(0, cy + .12, FRONT_Z + R.dist), t: new THREE.Vector3(0, cy, 0) };
+  const home = { p: new THREE.Vector3(-.5, R.caseTop - 1.2, FRONT_Z + R.dist + 3.2), t: new THREE.Vector3(.2, R.caseTop - 1.9, 0) };
+  const k = ease(R.modeT);
+  out.p.lerpVectors(home.p, lib.p, k); out.t.lerpVectors(home.t, lib.t, k);
+  return out;
+}
+
+/* ---------------- opening animation ---------------- */
+function startOpen(id) {
+  const b = R.books.get(id); if (!b || R.opening) return Promise.resolve(false);
+  return new Promise(res => {
+    R.opening = { b, t0: performance.now(), from: b.grp.position.clone(), fromQ: b.grp.quaternion.clone(), res, fired: false, sparks: [] };
+    if (b.body) { R.world.removeBody(b.body); b.body = null; }
+    b.state = 'opening'; R.dirty = true;
+    burstSparks();
+  });
+}
+function burstSparks() {
+  const n = 40, geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ map: R.tex.dot, color: 0xffd890, size: .05, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; R.scene.add(pts);
+  const vel = []; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = .4 + Math.random() * 1.2; vel.push(new THREE.Vector3(Math.cos(a) * s, Math.sin(a) * s + .6, (Math.random() - .2) * .6)); }
+  R.sparks = { pts, vel, t: 0, started: false };
+}
+function tickOpen(now, dt) {
+  const o = R.opening; if (!o) return;
+  const b = o.b, t = (now - o.t0) / 1000;
+  const cam = R.camera, fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
+  const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
+  const fovT = Math.tan(cam.fov * Math.PI / 360);
+  const od = Math.max(2.2, (2 * b.w) / (.88 * 2 * fovT * cam.aspect));
+  o.od = od;
+  const center = cam.position.clone().addScaledVector(fwd, od);
+  const camQ = cam.quaternion.clone();
+  const A = .5, B = 1.25, C = 1.75;
+  if (t < A) {
+    const k = easeOut(t / A);
+    b.grp.position.lerpVectors(o.from, center, k); b.grp.position.y += Math.sin(k * Math.PI) * .25;
+    b.grp.quaternion.slerpQuaternions(o.fromQ, camQ, k);
+    b.grp.scale.setScalar(1 + k * .05);
+    R.dim = k * .82;
+  } else if (t < B) {
+    const k = ease((t - A) / (B - A));
+    b.grp.position.copy(center).addScaledVector(right, b.w / 2 * k);
+    b.grp.quaternion.copy(camQ);
+    b.coverAng = -Math.PI * .985 * k;
+    b.glow.material.opacity = clamp((t - A - .25) / .4, 0, 1) * .95;
+    if (!o.fired && t > A + .15) { o.fired = true; R.cb.onOpenStart && R.cb.onOpenStart(b.id); }
+    if (R.sparks && !R.sparks.started && t > A + .3) {
+      R.sparks.started = true; const p = b.grp.position.clone().addScaledVector(fwd, -.05);
+      const a = R.sparks.pts.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setXYZ(i, p.x + b.w / 2, p.y, p.z);
+      R.sparks.pts.material.opacity = 1; a.needsUpdate = true;
+    }
+  } else if (t < C) {
+    const k = ease((t - B) / (C - B));
+    // dolly into the right-hand page (the page block is the book's body)
+    const pagePos = center.clone().addScaledVector(right, b.w / 2);
+    const target = cam.position.clone().addScaledVector(fwd, .3);
+    b.grp.position.lerpVectors(pagePos, target, k);
+    b.grp.quaternion.copy(camQ);
+    R.fade = clamp((t - B - .22) / .28, 0, 1);
+  } else {
+    R.fade = 1;
+    const res = o.res; R.opening = null; res(true);
+  }
+  if (R.sparks && R.sparks.started) {
+    const s = R.sparks; s.t += dt; const a = s.pts.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) { a.setXYZ(i, a.getX(i) + s.vel[i].x * dt, a.getY(i) + s.vel[i].y * dt, a.getZ(i) + s.vel[i].z * dt); s.vel[i].y -= .6 * dt; }
+    a.needsUpdate = true; s.pts.material.opacity = Math.max(0, 1 - s.t / 1.1);
+    if (s.t > 1.2) { R.scene.remove(s.pts); s.pts.geometry.dispose(); R.sparks = null; }
+  }
+}
+function resetAfterOpen(id) {
+  const b = R.books.get(id); if (!b) return;
+  b.coverAng = 0; b.glow.material.opacity = 0; b.grp.scale.setScalar(1);
+  if (b.state === 'opening') { b.state = 'shelf'; if (!R.order.includes(b.id)) R.order.push(b.id); makeBody(b, 'kin'); }
+  relayoutShelf();
+  const pos = b.target; b.grp.position.copy(pos);
+  R.dim = 0; R.fade = 0; R.dirty = true;
+}
+
+/* ---------------- main loop ---------------- */
+const tmpPose = { p: new THREE.Vector3(), t: new THREE.Vector3() };
+const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
+function frame(now) {
+  if (!R.active) { R.raf = 0; return; }
+  R.raf = requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - (R.last || now)) / 1000); R.last = now;
+  R.time += dt;
+  // mode transition
+  const goalMode = R.mode === 'library' ? 1 : 0;
+  if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
+  // scroll inertia + bounds
+  if (!R.ptr || R.ptr.mode !== 'scroll') {
+    R.scroll += R.scrollVel * dt; R.scrollVel *= Math.pow(.04, dt);
+    if (R.scroll < R.scrollMin) { R.scroll = lerp(R.scroll, R.scrollMin, 1 - Math.pow(.0005, dt)); R.scrollVel = 0; }
+    if (R.scroll > R.scrollMax) { R.scroll = lerp(R.scroll, R.scrollMax, 1 - Math.pow(.0005, dt)); R.scrollVel = 0; }
+  }
+  // auto-scroll while dragging near edges
+  if (R.drag) {
+    const h = R.canvas.clientHeight, y = R.drag.sy;
+    const edge = 90;
+    if (y < R.insetTop + edge) R.scroll = clamp(R.scroll - (1 - (y - R.insetTop) / edge) * 3.5 * dt, R.scrollMin, R.scrollMax);
+    else if (y > h - R.insetBot - edge) R.scroll = clamp(R.scroll + (1 - (h - R.insetBot - y) / edge) * 3.5 * dt, R.scrollMin, R.scrollMax);
+    R.drag.goal.copy(worldAt(R.drag.sx, R.drag.sy, HOLD_Z)); updateDrop();
+  }
+  // camera
+  cameraPose(tmpPose);
+  R.camera.position.copy(tmpPose.p);
+  // gentle handheld sway for a cinematic feel
+  R.camera.position.x += Math.sin(R.time * .23) * .012; R.camera.position.y += Math.sin(R.time * .31) * .008;
+  R.camera.lookAt(tmpPose.t);
+  // knocked books
+  while (R.knock.length) {
+    const k = R.knock.shift(); if (k.b.state !== 'shelf') continue;
+    removeFromOrder(k.b.id); const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
+    relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+  }
+  // held book follows finger
+  if (R.drag) {
+    const b = R.drag.b, g = b.grp;
+    const prev = g.position.clone();
+    g.position.lerp(R.drag.goal, 1 - Math.pow(.0001, dt));
+    const vel = g.position.clone().sub(prev).divideScalar(Math.max(dt, .001));
+    eTmp.set(clamp(-vel.y * .05, -.5, .5) + .15, clamp(vel.x * .04, -.5, .5), clamp(-vel.x * .06, -.6, .6));
+    qTmp.setFromEuler(eTmp); g.quaternion.slerp(qTmp, 1 - Math.pow(.002, dt));
+    g.scale.setScalar(lerp(g.scale.x, 1.12, 1 - Math.pow(.001, dt)));
+    if (b.body) { b.body.position.copy(g.position); b.body.quaternion.copy(g.quaternion); b.body.velocity.set(vel.x, vel.y, vel.z); }
+    b.coverVel += clamp(vel.length() * .02, 0, .3) * dt * 8;
+  }
+  // physics
+  let anyAwake = false;
+  for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { anyAwake = true; break; }
+  if (anyAwake || R.drag) { R.world.step(1 / 60, dt, 3); R.dirty = true; R.settled = false; }
+  else if (!R.settled) { R.settled = true; R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap()); }
+  // books
+  for (const b of R.books.values()) {
+    if (b.state === 'shelf') {
+      const g = b.grp;
+      g.position.lerp(b.target, 1 - Math.pow(.00002, dt));
+      eTmp.set(b.lean, b.yaw, 0); qTmp.setFromEuler(eTmp); g.quaternion.slerp(qTmp, 1 - Math.pow(.0005, dt));
+      g.scale.setScalar(lerp(g.scale.x, 1, 1 - Math.pow(.001, dt)));
+      if (b.body) { b.body.position.copy(b.target); b.body.quaternion.copy(qTmp); }
+      b.plate.visible = true; b.plate.position.set(b.target.x, b.target.y - b.h / 2 - PLANK * .62, D / 2 + .046); b.plate.scale.setScalar(.85);
+    } else {
+      b.plate.visible = false;
+      if (b.state === 'loose' && b.body) {
+        b.grp.position.copy(b.body.position); b.grp.quaternion.copy(b.body.quaternion);
+        b.grp.scale.setScalar(lerp(b.grp.scale.x, 1, .2));
+        const av = b.body.angularVelocity.length(), lv = b.body.velocity.length();
+        if (b.body.sleepState !== CANNON.Body.SLEEPING) b.coverVel += clamp((av * .05 + lv * .02), 0, .6) * dt * 10;
+      }
+    }
+    if (b.state !== 'opening') {
+      // springy cover: flaps open while flying, closes when at rest
+      const goal = -clamp(b.coverVel, 0, 1.25);
+      b.coverVel *= Math.pow(.08, dt);
+      b.coverAng = lerp(b.coverAng, goal, 1 - Math.pow(.002, dt));
+    }
+    b.hinge.rotation.y = b.coverAng;
+  }
+  tickOpen(now, dt);
+  // lights follow the view
+  const cy = R.camera.position.y - .12;
+  R.key.position.set(-3.2, cy + 4.5, 4.5); R.key.target.position.set(.3, cy - .6, 0); R.key.target.updateMatrixWorld();
+  R.lampL.position.set(-R.caseW / 2 - .1, cy + 1.1, 1.4); R.lampR.position.set(R.caseW / 2 + .2, cy - 1.2, 1.5);
+  const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03;
+  R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick);
+  for (const s of R.sconces) { const f = .85 + Math.sin(R.time * 9 + s.ph) * .08 + Math.sin(R.time * 23 + s.ph) * .05; s.flame.material.opacity = f; s.core.scale.set(.16 * f, .24 * f, 1); }
+  // light shafts + dust follow the camera region
+  R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
+  R.shafts.children.forEach((m, i) => { m.material.opacity = (.055 + Math.sin(R.time * .4 + i * 1.7) * .02) * (1 - R.dim); });
+  const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = 1 - R.dim * .7;
+  R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
+  R.canvas.style.opacity = String(1 - R.fade);
+  R.renderer.render(R.scene, R.camera);
+}
+
+/* ---------------- public API ---------------- */
+export function init(canvas, cb) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d0704);
+  scene.fog = new THREE.Fog(0x0d0704, 12, 30);
+  const camera = new THREE.PerspectiveCamera(44, 1, .05, 80);
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, GRAV, 0) });
+  world.allowSleep = true; world.broadphase = new CANNON.SAPBroadphase(world);
+  const physMat = new CANNON.Material('m'); world.addContactMaterial(new CANNON.ContactMaterial(physMat, physMat, { friction: .45, restitution: .22 }));
+  world.defaultContactMaterial.friction = .45;
+  R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
+    insetTop: 120, insetBot: 100, mode: 'library', modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true, sconces: [] };
+  R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: pageEdgeTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
+  // lights
+  scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a1408, .75));
+  const key = new THREE.DirectionalLight(0xffd59a, 3.2); key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024); const sc = key.shadow.camera; sc.left = -3; sc.right = 3; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 14;
+  key.shadow.bias = -.0008; key.shadow.normalBias = .02; key.shadow.radius = 4;
+  scene.add(key); scene.add(key.target); R.key = key;
+  R.lampL = new THREE.PointLight(0xff9a40, 2.3, 5.5, 1.6); scene.add(R.lampL);
+  R.lampR = new THREE.PointLight(0xff8a30, 1.7, 5, 1.6); scene.add(R.lampR);
+  // window light shafts
+  const shafts = new THREE.Group(); const st = shaftTex();
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + i * .25, 7), new THREE.MeshBasicMaterial({ map: st, color: 0xffd08a, transparent: true, opacity: .06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    m.position.set(-1.3 + i * .75, 1.6, -.2 - i * .25); m.rotation.z = -.55; shafts.add(m);
+  }
+  scene.add(shafts); R.shafts = shafts;
+  R.dust = makeDust(260); scene.add(R.dust);
+  R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
+  R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
+  buildCase(4);
+  // options drop zone
+  R.optEl = document.createElement('div'); R.optEl.className = 'l3-opt'; R.optEl.innerHTML = '<span>⋯</span> Book options'; R.optEl.hidden = true;
+  canvas.parentElement.appendChild(R.optEl);
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
+  addEventListener('resize', () => setTimeout(fitCamera, 50));
+  fitCamera();
+}
+export function setBooks(list, opts = {}) {
+  if (!R) return;
+  if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; }
+  const ids = new Set(list.map(b => b.id));
+  for (const [id, b] of R.books) if (!ids.has(id)) { disposeBook(b); R.books.delete(id); }
+  const loose = opts.loose || {};
+  for (const info of list) {
+    let b = R.books.get(info.id);
+    if (!b) {
+      b = makeBook(info); R.books.set(info.id, b);
+      const L = loose[info.id];
+      if (L) { b.grp.position.set(L[0], L[1], L[2]); b.grp.quaternion.set(L[3], L[4], L[5], L[6]); setLoose(b); }
+    } else updateBookInfo(b, info);
+  }
+  // order = given list order for shelved books
+  R.order = list.map(b => b.id).filter(id => R.books.get(id).state !== 'loose');
+  for (const b of R.books.values()) if (b.state === 'shelf' && !b.body) makeBody(b, 'kin');
+  const fresh = !R.rows || R.firstLayout !== true;
+  ensureRows(); relayoutShelf(); fitCamera();
+  if (fresh) { for (const b of R.books.values()) if (b.state === 'shelf') { b.grp.position.copy(b.target); } R.firstLayout = true; }
+  for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.position.lengthSq() === 0) b.grp.position.copy(b.target);
+  R.dirty = true;
+}
+export function setInsets(top, bot) { if (!R) return; R.insetTop = top; R.insetBot = bot; fitCamera(); }
+export function setMode(m, instant) { if (!R) return; R.mode = m; if (instant) R.modeT = m === 'library' ? 1 : 0; }
+export function setActive(on) {
+  if (!R) return; R.active = on;
+  if (on && !R.raf) { R.last = 0; R.raf = requestAnimationFrame(frame); }
+}
+export function open(id) { return startOpen(id); }
+export function afterOpen(id) { resetAfterOpen(id); }
+export function showOptions(on) { if (R && R.optEl) { R.optEl.hidden = !on; R.optEl.classList.remove('hot'); } }
+export function bookRect(id) {
+  const b = R && R.books.get(id); if (!b) return null;
+  const v = b.grp.position.clone().project(R.camera); const r = R.canvas.getBoundingClientRect();
+  return { x: (v.x + 1) / 2 * r.width + r.left, y: (1 - v.y) / 2 * r.height + r.top };
+}
+export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
+export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }
+export function debug() { return R; }
+// test hook: throw a book as if flicked at (vx, vy) screen px/s
+export function _throw(id, vx, vy) {
+  const b = R.books.get(id); if (!b) return;
+  R.drag = { b, goal: b.grp.position.clone(), insert: null, sx: 0, sy: 0, wasShelf: true, from: b.slot };
+  b.state = 'held'; b.grp.position.z = HOLD_Z; makeBody(b, 'kin');
+  endHold(200, 400, { vx, vy });
+}

@@ -334,6 +334,20 @@ html,body{background:#120b07}
 #tabbar .selfoot button{color:var(--gold)}
 #tabbar .selfoot button.d{color:#ff7a5c}
 
+/* ===== 3D library stage ===== */
+#stage{position:fixed;inset:0;z-index:0;background:#0d0704}
+#stage:not(.on){display:none}
+#scene{width:100%;height:100%;display:block;transition:opacity .2s}
+#view.over3d{pointer-events:none;background:linear-gradient(180deg,rgba(13,7,4,.94) 0,rgba(13,7,4,.82) 110px,rgba(13,7,4,.35) 175px,transparent 215px),linear-gradient(0deg,rgba(13,7,4,.7) 0,transparent 130px)!important;overflow:hidden}
+#view.over3d>*{pointer-events:auto}
+#view.over3d .empty-s{pointer-events:none;text-shadow:0 2px 8px #000}
+#view.dimroom{background:linear-gradient(180deg,rgba(13,7,4,.72),rgba(13,7,4,.6) 40%,rgba(13,7,4,.8))!important}
+body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;pointer-events:none}
+#reader.reveal{opacity:0}
+#reader.reveal.in{opacity:1;transition:opacity .35s}
+.l3-opt{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;background:rgba(40,23,11,.9);border:1px solid rgba(240,196,106,.45);color:var(--gold);font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;pointer-events:none;transition:transform .15s,background .15s;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.l3-opt span{font-size:20px;line-height:1}
+.l3-opt.hot{transform:translateX(-50%) scale(1.12);background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608}
 /* ===== bookshelves ===== */
 .case{margin:4px 12px 0;border-radius:6px;padding:0 9px;position:relative;
   background:linear-gradient(90deg,#4a2b14,#7a4c25 30%,#5c3719 70%,#3a210f);
@@ -397,6 +411,7 @@ html,body{background:#120b07}
 </style>
 </head>
 <body>
+<div id="stage"><canvas id="scene"></canvas></div>
 <main id="view"></main>
 <nav id="tabbar"></nav>
 <div id="reader" hidden></div>
@@ -404,7 +419,7 @@ html,body{background:#120b07}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<canvas id="fx" aria-hidden="true"></canvas>
+<script src="lib3d.js" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -844,9 +859,19 @@ async function storageSheet(){
 
 /* ================= rendering: views ================= */
 function render(){
+  l3Init();
   const v=$('#view');
   if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else renderLibrary(v);
-  renderTabbar();ensureFx();
+  renderTabbar();
+  if(SET.tab!=='library')L3.want=false;
+  const lib3=SET.tab==='library'&&L3.want;
+  v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);
+  if(L3.ok&&!R.open){
+    const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
+    Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{}});
+    requestAnimationFrame(l3Insets);
+  }
+  ensureFx();
 }
 function renderTabbar(){
   const nb=$('#tabbar');
@@ -861,10 +886,12 @@ function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</
 function renderLibrary(v){
   if(!allColls().some(c=>c.id===SET.coll)){SET.coll='all';}
   const sel=S.select;const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
+  const use3d=l3Init()&&SET.view!=='list'&&!sel&&BOOKS.length>0;L3.want=use3d;
   const chips=allColls().map(c=>`<button class="chip${SET.coll===c.id?' on':''}" data-coll="${c.id}">${esc(c.name)}</button>`).join('')+`<button class="chip" data-a="newcoll" aria-label="New collection">${I.plus}</button>`;
   let body;
   if(!BOOKS.length)body=emptyHTML();
   else if(!list.length)body=`<div class="empty-s">No books in “${esc(allColls().find(c=>c.id===SET.coll)?.name)}”.${SET.coll!=='all'&&!BUILTIN.some(b=>b.id===SET.coll)?'<br>Use a book’s ••• menu → Add to Collection.':''}</div>`;
+  else if(use3d)body=list.length?'':`<div class="empty-s" style="margin-top:30vh">This shelf is empty.</div>`;
   else if(SET.view!=='list')body=shelvesHTML(list,sel);
   else if(false)body=`<div class="grid">${list.map(b=>`<div class="gcell" data-id="${b.id}"><div class="gcover">${coverImg(b)}</div>${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="gfoot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?'':`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div>`).join('')}</div>`;
   else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(SET.sort==='manual'?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
@@ -955,76 +982,76 @@ function onTabClick(e){
   if(s.dataset.s==='fin')setFinished(ids,true);
   if(s.dataset.s==='del')removeBooks(ids);
 }
-/* ===== magic dust & enchanting runes (pixel art) ===== */
-const FX={run:false,parts:[],last:0,cv:null,ctx:null,px:2};
+/* ===== 3D library room (lib3d.js) ===== */
+const L3={ok:false,tried:false,want:false};
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const GLYPHS=[["1.1","111","1.1","..1","..1"],["11.","1..","111",".1.",".1."],["111",".1.",".1.","1.1","111"],["1..","1.1","111","..1","1.."],[".1.","1.1",".1.","1.1",".1."],["111","1.1","1..","1..","11."],["1.1",".1.","111",".1.","1.1"],["..1",".11","1.1","11.","1.."]];
-function fxSize(){const c=FX.cv;c.width=Math.ceil(innerWidth/FX.px);c.height=Math.ceil(innerHeight/FX.px);c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';}
-function fxSpawn(kind,init){
-  const W=FX.cv.width,H=FX.cv.height;
-  if(kind==='mote')return{k:kind,x:Math.random()*W,y:init?Math.random()*H:H+2,vy:-(2+Math.random()*5),vx:(Math.random()-.5)*1.5,ph:Math.random()*6.28,sp:1.5+Math.random()*3,warm:Math.random()<.8};
-  return{k:kind,x:8+Math.random()*(W-16),y:init?H*(.45+Math.random()*.55):H*(.7+Math.random()*.3),vy:-(3+Math.random()*4),vx:(Math.random()-.5)*2,life:0,max:5+Math.random()*4,g:GLYPHS[Math.random()*GLYPHS.length|0]};
+function l3Init(){
+  if(L3.tried||!window.Lib3D)return L3.ok;L3.tried=true;
+  try{
+    Lib3D.init($('#scene'),{assetBase:'assets/',
+      onOpen:id=>openBookFx(id),
+      onOpenStart:id=>{openBook(id);},
+      onOrder:(order,loose)=>saveShelfOrder(order,loose),
+      onMenu:id=>{const r=Lib3D.bookRect(id)||{x:innerWidth/2,y:innerHeight/2};const a=el(`<div style="position:fixed;left:${r.x-20}px;top:${r.y-20}px;width:40px;height:40px;pointer-events:none"></div>`);document.body.append(a);const b=book(id);if(b)bookMenu(a,b);setTimeout(()=>a.remove(),50);},
+      onHold:on=>{Lib3D.showOptions(on);document.body.classList.toggle('holding3d',on);},
+      onSwipe:dir=>switchTab(dir)});
+    L3.ok=true;
+  }catch(e){console.warn('3D unavailable',e);L3.ok=false;}
+  return L3.ok;
+}
+addEventListener('lib3d',()=>{if(!R.open)render();});
+function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
+function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
+function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
+function l3Insets(){
+  const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
+  const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
+  Lib3D.setInsets(top,bot);
+}
+let shelfSaveT=0;
+function saveShelfOrder(order,loose){
+  SET.loose=loose||{};
+  const full=sortBooks(BOOKS);const inSub=new Set(order);
+  const slots=[];full.forEach((b,i)=>{if(inSub.has(b.id))slots.push(i);});
+  const merged=full.slice();order.forEach((id,k)=>{if(k<slots.length)merged[slots[k]]=book(id);});
+  // books thrown off the shelves keep their place in the list after shelved ones
+  const seen=new Set(merged.filter(Boolean).map(b=>b.id));const rest=full.filter(b=>!seen.has(b.id));
+  const final=[...merged.filter(Boolean),...rest];
+  const changed=[];final.forEach((b,i)=>{if(b.order!==i){b.order=i;changed.push(b);}});
+  if(SET.sort!=='manual'){SET.sort='manual';}
+  clearTimeout(shelfSaveT);shelfSaveT=setTimeout(()=>{saveSettings();changed.forEach(b=>saveBook(b));},400);
 }
 function ensureFx(){
-  if(REDUCED)return;
-  if(!FX.cv){FX.cv=$('#fx');if(!FX.cv)return;FX.ctx=FX.cv.getContext('2d');fxSize();addEventListener('resize',fxSize);
-    for(let i=0;i<22;i++)FX.parts.push(fxSpawn('mote',true));for(let i=0;i<7;i++)FX.parts.push(fxSpawn('rune',true));
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureFx();});}
-  FX.cv.hidden=!!R.open;
-  if(FX.run||R.open||document.hidden)return;
-  FX.run=true;FX.last=performance.now();requestAnimationFrame(fxTick);
+  const lib=SET.tab==='library';
+  const use=L3.ok&&!R.open;
+  $('#stage').classList.toggle('on',use);
+  if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
+  Lib3D.setMode(lib&&L3.want?'library':'home');
+  Lib3D.setActive(!document.hidden);
 }
-function fxTick(now){
-  if(R.open||document.hidden){FX.run=false;FX.cv.hidden=!!R.open;return;}
-  const dt=Math.min(.1,(now-FX.last)/1000);
-  if(dt<1/32){requestAnimationFrame(fxTick);return;}
-  FX.last=now;const c=FX.ctx,W=FX.cv.width,H=FX.cv.height;c.clearRect(0,0,W,H);
-  for(let i=0;i<FX.parts.length;i++){let p=FX.parts[i];
-    p.x+=p.vx*dt;p.y+=p.vy*dt;
-    if(p.k==='mote'){p.ph+=p.sp*dt;if(p.y<-2){FX.parts[i]=fxSpawn('mote');continue;}
-      const a=.25+.55*Math.max(0,Math.sin(p.ph));c.fillStyle=p.warm?`rgba(255,${200+(p.ph*7|0)%40},120,${a})`:`rgba(200,160,255,${a})`;
-      c.fillRect(p.x|0,p.y|0,1,1);if(a>.7){c.fillStyle=`rgba(255,230,170,${(a-.7)*1.2})`;c.fillRect((p.x|0)-1,p.y|0,3,1);c.fillRect(p.x|0,(p.y|0)-1,1,3);}}
-    else{p.life+=dt;if(p.life>p.max){FX.parts[i]=fxSpawn('rune');continue;}
-      const f=p.life/p.max,a=Math.min(1,f*4)*Math.min(1,(1-f)*3)*.55;c.fillStyle=`rgba(196,160,255,${a})`;
-      for(let r=0;r<5;r++)for(let q=0;q<3;q++)if(p.g[r][q]==='1')c.fillRect((p.x|0)+q,(p.y|0)+r,1,1);}
-  }
-  requestAnimationFrame(fxTick);
+document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden);});
+function switchTab(dir){
+  const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;const n=k+dir;if(n<0||n>=TAB_ORDER.length)return;
+  SET.tab=TAB_ORDER[n];saveSettings();render();const v=$('#view');v.scrollTop=0;
+  v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dir>0?'slideL':'slideR');
 }
 
 /* ===== book opening animation ===== */
-function openBookFx(id,card){
-  const b=book(id);if(!b||R.open||document.getElementById('bookfx'))return;
-  const src=card&&(card.querySelector('.bk img,.hc img,.cover img,img')||card.querySelector('.ph'));
-  const r=src&&src.getBoundingClientRect();
-  if(REDUCED||!b.hasFile||!r||!r.width||r.bottom<0||r.top>innerHeight){openBook(id);return;}
-  const fx=el(`<div id="bookfx"><div class="fb"><div class="pagesR"></div><div class="cov"><div class="front"></div><div class="back"></div></div></div></div>`);
-  const fb=$('.fb',fx),front=$('.front',fx);
-  if(b.cover)front.style.backgroundImage=`url(${b.cover})`;else front.innerHTML=coverImg(b);
-  Object.assign(fb.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
-  document.body.append(fx);src.style.visibility='hidden';
-  const ratio=r.height/r.width;let H=Math.min(innerHeight*.48,420),W=H/ratio;if(W*2>innerWidth*.9){W=innerWidth*.45;H=W*ratio;}
-  const cx=(innerWidth-W)/2,cy=(innerHeight-H)/2-20;
-  const ease='cubic-bezier(.3,.7,.2,1)';
-  requestAnimationFrame(()=>fx.classList.add('dim'));
-  const a1=fb.animate([{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',transform:'rotateX(0deg)'},
-    {left:cx+'px',top:cy+'px',width:W+'px',height:H+'px',transform:'rotateX(8deg)'}],{duration:520,easing:ease,fill:'forwards'});
-  const wait=ms=>new Promise(res=>setTimeout(res,ms));
-  a1.finished.then(async()=>{
-    fx.classList.add('open');
-    fb.animate([{left:cx+'px',transform:'rotateX(8deg)'},{left:(innerWidth/2)+'px',transform:'rotateX(0deg)'}],{duration:750,easing:'cubic-bezier(.45,.05,.25,1)',fill:'forwards'});
-    await wait(380);fx.classList.add('glow');
-    const ox=innerWidth/2+W/2,oy=cy+H*.45;
-    for(let i=0;i<18;i++){const sp=document.createElement('i');sp.className='spark';sp.style.left=ox+'px';sp.style.top=oy+'px';fx.append(sp);
-      const ang=Math.random()*Math.PI*2,d=60+Math.random()*120;
-      sp.animate([{opacity:1,transform:'translate(0,0) scale(1)'},{opacity:0,transform:`translate(${Math.cos(ang)*d}px,${Math.sin(ang)*d-60}px) scale(.4)`}],{duration:700+Math.random()*500,easing:'ease-out',fill:'forwards'});}
-    openBook(id);
-    await wait(520);
-    const rx=W/2,ry=H*.45;fb.style.transformOrigin=`${rx}px ${ry}px`;
-    fb.animate([{transform:'scale(1)'},{transform:`scale(${Math.max(innerWidth/W,innerHeight/H)*2.2})`}],{duration:520,easing:'cubic-bezier(.6,0,.4,1)',fill:'forwards'});
-    await wait(260);
-    fx.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'});
-    await wait(320);fx.remove();src.style.visibility='';
-  });
+async function openBookFx(id,card){
+  const b=book(id);if(!b||R.open||document.body.classList.contains('opening3d'))return;
+  if(REDUCED||!b.hasFile||!L3.ok){openBook(id);return;}
+  if(!(SET.tab==='library'&&L3.want)){
+    // from Home: jump the camera to the shelf first so the book flies out of the bookcase
+    SET.tab='library';saveSettings();render();await new Promise(r=>setTimeout(r,520));
+  }
+  document.body.classList.add('opening3d');
+  const rd=$('#reader');rd.classList.add('reveal');rd.classList.remove('in');
+  let ok=false;try{ok=await Lib3D.open(id);}catch(e){}
+  document.body.classList.remove('opening3d');
+  if(R.open){rd.classList.add('in');setTimeout(()=>rd.classList.remove('reveal','in'),400);Lib3D.setActive(false);$('#stage').classList.remove('on');}
+  else{rd.classList.remove('reveal','in');}
+  Lib3D.afterOpen(id);
+  if(!R.open)render();
 }
 
 /* swipe left/right between Home and Library */
@@ -1117,7 +1144,7 @@ async function openBook(id,page){
   Object.assign(R,{open:true,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
     finishPrompted:!!b.finished,activeMs:0,activeSince:Date.now(),startPage:b.lastPage||0,chrome:true,pendingSel:null,loopRunning:false,gen:0});
-  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme;$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
+  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
   try{R.doc=await lib.getDocument(docOpts(await rec.blob.arrayBuffer())).promise;}
   catch(e){console.error(e);R.open=false;closeReaderUI();toast("Couldn't open this PDF");return;}
