@@ -235,6 +235,14 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .scrub .ind{position:absolute;top:50%;transform:translateY(-50%);background:#fff center/cover no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
 #reader.nochrome .rtop,#reader.nochrome .pagepill,#reader.nochrome .scrub{opacity:0;pointer-events:none}
 #reader.nochrome .rtop{transform:translateY(-12px)}
+/* right-edge scroll thumb: appears while scrolling, grab it to fly through the book */
+.vbar{position:fixed;right:0;top:calc(var(--st) + 10px);bottom:calc(var(--sb) + 10px);width:0;z-index:11;pointer-events:none}
+.vthumb{position:absolute;right:0;top:0;width:40px;height:54px;opacity:0;transition:opacity .35s;pointer-events:none;touch-action:none;will-change:transform}
+.vthumb::after{content:'';position:absolute;right:3px;top:0;bottom:0;width:5px;border-radius:3px;background:rgba(120,120,124,.8);box-shadow:0 0 0 .5px rgba(255,255,255,.3);transition:width .15s,background .15s}
+.vbar.show .vthumb{opacity:1;pointer-events:auto;transition:opacity .12s}
+.vbar.grab .vthumb::after{width:11px;border-radius:6px;background:rgba(215,215,220,.96)}
+.vlabel{position:absolute;right:50px;top:0;transform:translateY(-50%);background:rgba(40,40,42,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:7px 12px;border-radius:12px;font-size:15px;font-weight:600;color:#fff;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.vbar.grab .vlabel{opacity:1}
 #reader.searching .rtop,#reader.searching .pagepill{display:none}
 #reader.inking .scrub{display:none}
 #reader.inking .pg{touch-action:none}
@@ -1200,6 +1208,7 @@ function buildReaderDOM(){
   <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to Library">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
   <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
+  <div class="vbar" id="vbar"><div class="vthumb" id="vthumb"></div><div class="vlabel" id="vlabel"></div></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy">${I.copy}</button></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div>
@@ -1219,6 +1228,7 @@ function buildReaderDOM(){
   const pages=$('#pages');
   pages.addEventListener('pointerdown',inkDown);pages.addEventListener('pointermove',inkMove);
   pages.addEventListener('pointerup',inkUp);pages.addEventListener('pointercancel',inkUp);
+  initVbar();
   const scrub=$('#scrub');
   scrub.addEventListener('pointerdown',e=>{R.scrubbing=true;try{scrub.setPointerCapture(e.pointerId);}catch(err){}scrubAt(e.clientX);});
   scrub.addEventListener('pointermove',e=>{if(R.scrubbing)scrubAt(e.clientX);});
@@ -1326,6 +1336,7 @@ function onScroll(){
   else p=Math.round(sc.scrollLeft/R.W);
   p=clamp(p,0,R.num-1);
   if(p!==R.cur){R.cur=p;onPageChange();}
+  if(SET.vertical)vbarUpdate(true);
   if(R.userScroll&&!R.scrubbing&&R.chrome&&!R.panel&&!R.inkMode&&!R.searchOpen)setChrome(false);
   saveProgress();
 }
@@ -1560,9 +1571,49 @@ function scrubAt(x){
   if(!R.scrubRaf)R.scrubRaf=requestAnimationFrame(()=>{R.scrubRaf=0;if(R.scrubP!==R.cur){goTo(R.scrubP);scrubLabel(R.scrubP);}});
   scrubLabel(p);
 }
-function scrubLabel(p){
+function pageLabel(p){
   let label=`${p+1} of ${R.num}`;if(R.outline&&R.outline.length){const sec=[...R.outline].reverse().find(o=>o.p!=null&&o.p<=p);if(sec)label=`${sec.title.slice(0,28)} · ${p+1}`;}
-  $('#pagepill').textContent=label;
+  return label;
+}
+function scrubLabel(p){$('#pagepill').textContent=pageLabel(p);}
+// ---- right-edge scroll thumb (vertical scrolling) ----
+function vbarGeom(){
+  const sc=$('#scroller'),bar=$('#vbar'),th=$('#vthumb');
+  return {sc,bar,th,max:Math.max(1,sc.scrollHeight-sc.clientHeight),track:Math.max(1,bar.clientHeight-th.offsetHeight)};
+}
+function vbarUpdate(show){
+  const bar=$('#vbar');if(!bar)return;
+  if(!SET.vertical||!R.open){bar.classList.remove('show','grab');return;}
+  const g=vbarGeom();if(g.sc.scrollHeight<=g.sc.clientHeight*1.5)return;
+  const y=clamp(g.sc.scrollTop/g.max,0,1)*g.track;
+  g.th.style.transform=`translateY(${y}px)`;
+  const lb=$('#vlabel');lb.style.top=(y+g.th.offsetHeight/2)+'px';
+  if(R.vgrab)lb.textContent=pageLabel(R.cur);
+  if(show){bar.classList.add('show');clearTimeout(R.vbT);if(!R.vgrab)R.vbT=setTimeout(()=>bar.classList.remove('show'),1500);}
+}
+function initVbar(){
+  const th=$('#vthumb'),bar=$('#vbar');
+  th.addEventListener('pointerdown',e=>{
+    if(!bar.classList.contains('show'))return;
+    e.preventDefault();e.stopPropagation();
+    const g=vbarGeom();
+    R.vgrab={y0:e.clientY,t0:clamp(g.sc.scrollTop/g.max,0,1)*g.track,id:e.pointerId};
+    try{th.setPointerCapture(e.pointerId);}catch(_){}
+    clearTimeout(R.vbT);bar.classList.add('grab');
+    if(navigator.vibrate)try{navigator.vibrate(8);}catch(_){}
+    vbarUpdate(true);
+  });
+  th.addEventListener('pointermove',e=>{
+    if(!R.vgrab||e.pointerId!==R.vgrab.id)return;e.preventDefault();
+    const g=vbarGeom();const f=clamp((R.vgrab.t0+e.clientY-R.vgrab.y0)/g.track,0,1);
+    g.sc.scrollTop=f*g.max;
+  });
+  const end=e=>{
+    if(!R.vgrab||e.pointerId!==R.vgrab.id)return;
+    R.vgrab=null;bar.classList.remove('grab');vbarUpdate(true);
+  };
+  th.addEventListener('pointerup',end);th.addEventListener('pointercancel',end);
+  th.addEventListener('touchstart',e=>{if(bar.classList.contains('show'))e.preventDefault();},{passive:false});
 }
 function reqThumb(p,urgent){
   if(R.thumbs.has(p))return;
@@ -1608,7 +1659,7 @@ function openDisplay(anchor){
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
   c.onclick=e=>{
     const t=e.target;
-    if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
+    if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();vbarUpdate(false);}
     const th=t.closest('[data-th]');if(th){SET.theme=th.dataset.th;saveSettings();const rc=$('#reader').classList;THEMES.forEach(x=>rc.remove('th-'+x.id));rc.add('th-'+SET.theme);$$('.th',c).forEach(x=>x.classList.toggle('on',x===th));}
     const z=t.closest('[data-z]');if(z){const steps=[1,1.25,1.5,2,2.5,3,4,5];let k=steps.findIndex(s=>s>=R.zoom-.01);if(k<0)k=steps.length-1;k=clamp(k+ +z.dataset.z,0,steps.length-1);zoomTo(steps[k]);}
   };
