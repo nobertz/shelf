@@ -114,7 +114,7 @@ svg{display:block}
 .msep{height:8px;background:rgba(0,0,0,.28)}
 .mhead{padding:11px 16px 7px;font-size:13px;color:var(--sub);border-bottom:.5px solid rgba(84,84,88,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mcolors{display:flex;justify-content:space-around;padding:12px 10px;border-bottom:.5px solid rgba(84,84,88,.45)}
-.cdot{width:30px;height:30px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.cdot{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .cdot.on{outline:2px solid #fff;outline-offset:2px}
 .sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
@@ -255,7 +255,12 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .inkbar{bottom:calc(var(--sb) + 10px)}
 .inkbar .tool{width:42px;height:42px;display:grid;place-items:center;border-radius:21px;color:var(--sub)}
 .inkbar .tool.on{background:rgba(255,255,255,.14);color:#fff}
-.inkbar .cdot{width:24px;height:24px}
+.inkbar{gap:0;padding:6px;max-width:calc(100vw - 12px)}
+.inkbar>*{flex:none}
+.inkbar .tool{width:34px;height:38px;border-radius:19px}
+.inkbar .cdot{width:25px;height:25px;margin:0 2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.inkbar .vs{margin:0 3px}
+.inkbar .done{padding:6px 6px 6px 4px}
 .inkbar .done{color:var(--accent);font-weight:700;padding:6px 8px}
 .rsearch{position:fixed;top:calc(var(--st) + 6px);left:12px;right:12px;display:flex;gap:10px;align-items:center;z-index:11}
 .rsearch .pill{flex:1;min-width:0;padding:0 6px 0 14px;height:44px;gap:4px;color:var(--sub)}
