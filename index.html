@@ -157,6 +157,13 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .seg{display:flex;margin:12px 16px;background:rgba(118,118,128,.24);border-radius:9px;padding:2px}
 .seg button{flex:1;padding:7px;border-radius:7px;font-size:14px;font-weight:600}
 .seg button.on{background:#636366}
+.sh-b>.seg{position:sticky;top:0;z-index:3;background:#2e2e31;box-shadow:0 0 0 12px #1c1c1e}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 14px;padding:8px 16px 12px;align-items:end}
+.pgc{position:relative;display:block;width:100%;background:#fff center/cover no-repeat;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,.5);overflow:hidden}
+.pgc.cur{box-shadow:0 0 0 3px var(--accent),0 1px 6px rgba(0,0,0,.5)}
+.pgc .n{position:absolute;right:5px;bottom:5px;background:rgba(255,255,255,.94);color:#000;font-size:14px;font-weight:700;padding:1px 6px;border-radius:6px;font-variant-numeric:tabular-nums}
+.pgc.cur .n{background:var(--accent)}
+.pgc .bmk{position:absolute;top:0;right:8px;width:10px;height:16px;background:var(--red);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
 .toc{display:flex;width:100%;gap:12px;align-items:baseline;padding:13px 20px;border-bottom:.5px solid var(--sep);text-align:left;font-size:16px}
 .toc span:first-child{flex:1}
 .toc .pn{color:var(--sub);font-size:14px}
@@ -888,7 +895,7 @@ async function openBook(id,page){
   if(!rec){b.hasFile=false;await saveBook(b);render();toast('The PDF is missing — tap the book to re-add it');return;}
   if(!$('#scroller'))buildReaderDOM();
   Object.assign(R,{open:true,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
-    annots:[],thumbs:new Map(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
+    annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
     finishPrompted:!!b.finished,activeMs:0,activeSince:Date.now(),startPage:b.lastPage||0,chrome:true,pendingSel:null,loopRunning:false,gen:0});
   const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme;$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
@@ -1231,6 +1238,20 @@ async function thumbLoop(){
   }}catch(e){}finally{R.tqBusy=false;}
 }
 
+/* page grid thumbnails (sharper than the scrubber's) */
+function reqGThumb(p){if(R.gthumbs.has(p)||R.gq.includes(p))return;R.gq.push(p);if(!R.gqBusy)gThumbLoop();}
+async function gThumbLoop(){
+  R.gqBusy=true;const doc=R.doc;
+  try{while(R.gq.length&&doc===R.doc){
+    const p=R.gq.shift();if(R.gthumbs.has(p)||!R.gvis.has(p))continue;
+    const page=await doc.getPage(p+1);const v1=page.getViewport({scale:1});const vp=page.getViewport({scale:260/v1.width});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx,viewport:vp}).promise;if(doc!==R.doc)break;
+    const u=c.toDataURL('image/jpeg',.75);c.width=c.height=0;R.gthumbs.set(p,u);
+    $$(`[data-gt="${p}"]`,$('#layer')).forEach(d=>d.style.backgroundImage=`url(${u})`);
+  }}catch(e){console.warn(e);}finally{R.gqBusy=false;}
+}
+
 /* display panel */
 function openDisplay(anchor){
   R.panel=true;setChrome(true);
@@ -1267,12 +1288,20 @@ async function pageText(i){
   return R.textCache[i];
 }
 function openContents(tab){
-  R.panel=true;R.tocTab=tab||R.tocTab||'contents';
-  const sh=openSheet({title:R.book.title,onClose:()=>{R.panel=false;}});
+  R.panel=true;R.tocTab=tab||R.tocTab||'pages';let gio=null;
+  const sh=openSheet({title:R.book.title,onClose:()=>{R.panel=false;gio&&gio.disconnect();R.gq=[];R.gvis.clear();}});
   const draw=async()=>{
-    const t=R.tocTab;
-    const seg=`<div class="seg">${[['contents','Contents'],['bookmarks','Bookmarks'],['notes','Notes']].map(([k,l])=>`<button class="${t===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
-    if(t==='contents'){
+    const t=R.tocTab;if(gio){gio.disconnect();gio=null;R.gq=[];R.gvis.clear();}
+    const seg=`<div class="seg">${[['pages','Pages'],['contents','Contents'],['bookmarks','Bookmarks'],['notes','Notes']].map(([k,l])=>`<button class="${t===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+    if(t==='pages'){
+      const bms=new Set(R.annots.filter(a=>a.type==='bookmark').map(a=>a.page));let h='';
+      for(let i=0;i<R.num;i++){const z=R.sizes[i]||R.sizes[0];const u=R.gthumbs.get(i)||R.thumbs.get(i);
+        h+=`<button class="pgc${i===R.cur?' cur':''}" data-p="${i}" data-gt="${i}" style="aspect-ratio:${z.w}/${z.h}${u?`;background-image:url(${u})`:''}" aria-label="Page ${i+1}">${bms.has(i)?'<i class="bmk"></i>':''}<span class="n">${i+1}</span></button>`;}
+      sh.body.innerHTML=seg+`<div class="pgrid">${h}</div>`;
+      gio=new IntersectionObserver(es=>{for(const e of es){const p=+e.target.dataset.gt;if(e.isIntersecting){R.gvis.add(p);reqGThumb(p);}else R.gvis.delete(p);}},{root:sh.body,rootMargin:'300px 0px'});
+      $$('.pgc',sh.body).forEach(c=>gio.observe(c));
+      sh.body.querySelector('.pgc.cur')?.scrollIntoView({block:'center'});
+    }else if(t==='contents'){
       sh.body.innerHTML=seg+'<div class="empty-s">Loading…</div>';
       const o=await loadOutline();if(R.tocTab!=='contents')return;
       const curIdx=o.reduce((acc,it,k)=>it.p!=null&&it.p<=R.cur?k:acc,-1);
@@ -1490,7 +1519,7 @@ async function closeReader(){
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
   const d=R.doc;R.doc=null;try{d&&await d.destroy();}catch(e){}
-  R.thumbs=new Map();R.textCache=[];
+  R.thumbs=new Map();R.gthumbs=new Map();R.gq=[];R.textCache=[];
   await reloadBooks();render();
 }
 window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout();buildScrubber();}},200));
