@@ -864,6 +864,7 @@ function buildReaderDOM(){
   sc.addEventListener('touchmove',onTouchMove,{passive:false});
   sc.addEventListener('touchend',onTouchEnd,{passive:true});
   sc.addEventListener('touchcancel',onTouchEnd,{passive:true});
+  sc.addEventListener('scroll',e=>{if(!SET.vertical&&e.target===R.slots[R.cur])syncNeighbors();},true);
   sc.addEventListener('wheel',e=>{R.userScroll=true;clearTimeout(R.usT);R.usT=setTimeout(()=>R.userScroll=false,300);if(e.ctrlKey){e.preventDefault();zoomTo(R.zoom*(e.deltaY<0?1.1:0.9),e.clientX,e.clientY);}},{passive:false});
   const pages=$('#pages');
   pages.addEventListener('pointerdown',inkDown);pages.addEventListener('pointermove',inkMove);
@@ -952,8 +953,17 @@ function getPos(){
   return{p,f:0};
 }
 function relayout(){if(!R.open)return;const pos=getPos();layout();goTo(pos.p,pos.f);}
+/* paged mode + zoom: keep the same zoomed spot when moving between pages */
+function slotFrac(s){const mx=s.scrollWidth-s.clientWidth,my=s.scrollHeight-s.clientHeight;return{fx:mx>0?s.scrollLeft/mx:.5,fy:my>0?s.scrollTop/my:0};}
+function applySlotFrac(i,f){const s=R.slots[i];if(!s||!f)return;s.scrollLeft=(s.scrollWidth-s.clientWidth)*f.fx;s.scrollTop=(s.scrollHeight-s.clientHeight)*f.fy;}
+function syncNeighbors(){
+  if(SET.vertical||R.cur<0||!R.slots[R.cur])return;
+  R.slotF=R.zoom>1.01?slotFrac(R.slots[R.cur]):null;
+  if(R.slotF)for(const i of [R.cur-1,R.cur+1])applySlotFrac(i,R.slotF);
+}
 function goTo(p,f=0,smooth=false){
   p=clamp(p|0,0,R.num-1);const sc=$('#scroller');
+  if(!SET.vertical&&R.zoom>1.01&&R.slots[R.cur]){const fr=slotFrac(R.slots[R.cur]);for(const i of [p-1,p,p+1])applySlotFrac(i,fr);}
   if(SET.vertical)sc.scrollTo({top:R.offsets[p]-SA.top+f*R.cssH[p],behavior:smooth?'smooth':'auto'});
   else sc.scrollTo({left:p*R.W,behavior:smooth?'smooth':'auto'});
   if(!smooth&&p!==R.cur){R.cur=p;onPageChange();}
@@ -971,6 +981,7 @@ function onScroll(){
 }
 function onPageChange(){
   updateUI();schedule();
+  if(!SET.vertical&&R.zoom>1.01&&R.slotF)for(const i of [R.cur-1,R.cur,R.cur+1])applySlotFrac(i,R.slotF);
   if(R.cur===R.num-1&&!R.finishPrompted&&!R.book.finished&&R.num>1){R.finishPrompted=true;$('#finbar').hidden=false;}
 }
 function updateUI(){
@@ -1157,6 +1168,7 @@ function zoomTo(z,cx,cy){
   R.zoom=z;layout();
   if(SET.vertical){sc.scrollLeft=fx*R.cssW[pi]-cx;sc.scrollTop=R.offsets[pi]+fy*R.cssH[pi]-cy;}
   else{sc.scrollLeft=R.cur*R.W;const s=R.slots[R.cur];s.scrollLeft=(s.scrollWidth-s.clientWidth)*fx;s.scrollTop=(s.scrollHeight-s.clientHeight)*fy;}
+  if(!SET.vertical)syncNeighbors();
   const zl=$('.zoom span');if(zl)zl.textContent=Math.round(R.zoom*100)+'%';
 }
 function onTouchStart(e){
