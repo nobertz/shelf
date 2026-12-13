@@ -119,7 +119,7 @@ export function createHoop(R, helpers) {
   // surfaces: books barely bounce off wood, a bit more off the metal rim
   const m = new CANNON.Material('book'), mFloor = new CANNON.Material('floor'), mRim = new CANNON.Material('rim'), mBoard = new CANNON.Material('board');
   world.addContactMaterial(new CANNON.ContactMaterial(m, mFloor, { friction: .55, restitution: .08 }));
-  world.addContactMaterial(new CANNON.ContactMaterial(m, mRim, { friction: .25, restitution: .38 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(m, mRim, { friction: .3, restitution: .2 }));
   world.addContactMaterial(new CANNON.ContactMaterial(m, mBoard, { friction: .3, restitution: .3 }));
   world.addContactMaterial(new CANNON.ContactMaterial(m, m, { friction: .5, restitution: .05 }));
   const add = (shape, x, y, z, mat, q) => { const b = new CANNON.Body({ mass: 0, material: mat || mFloor }); b.addShape(shape); b.position.set(x, y, z); if (q) b.quaternion.copy(q); world.addBody(b); return b; };
@@ -187,18 +187,25 @@ export function shoot(S, vx, vy, cb) {
   const sp = SPOTS[S.spot];
   const pos = g.position.clone(); pos.x -= HX;
   const toRim = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
-  const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28;
+  // shot assist: sideways aim is softened, and power close to the ideal shot is pulled toward it
+  const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28 * .45;
   toRim.applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
   const d = Math.hypot(pos.x, pos.z);
-  const el = (52 + clamp((4 - d) * 6, 0, 16)) * Math.PI / 180;
-  const speed = clamp(2.6 + -vy * .0023, 2.5, 15.5);
+  const el = (61 + clamp((4 - d) * 5, 0, 12)) * Math.PI / 180;   // high arc so books drop steeply into the hoop
+  let speed = clamp(2.6 + -vy * .0023, 2.5, 15.5);
+  const hgt = RIM_Y + .03 - pos.y, ct = Math.cos(el), den = 2 * ct * ct * (d * Math.tan(el) - hgt);
+  if (den > 0) {
+    const ideal = Math.sqrt(9.8 * d * d / den), rel = (speed - ideal) / ideal;
+    if (Math.abs(rel) < .3) speed = ideal * (1 + rel * .3);
+    else speed = ideal * (1 + Math.sign(rel) * (.09 + (Math.abs(rel) - .3)));
+  }
   const vel = toRim.multiplyScalar(speed * Math.cos(el)); vel.y = speed * Math.sin(el);
   const body = new CANNON.Body({ mass: .45, material: S.mat, linearDamping: .03, angularDamping: .08, allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4 });
   body.addShape(new CANNON.Box(g.userData.half));
   body.position.set(pos.x, pos.y, pos.z); body.quaternion.copy(g.quaternion);
   body.velocity.set(vel.x, vel.y, vel.z);
   const right = new THREE.Vector3(toRim.z, 0, -toRim.x).normalize();
-  body.angularVelocity.set(right.x * -6 + (Math.random() - .5) * 2, (Math.random() - .5) * 2.5, right.z * -6 + (Math.random() - .5) * 2);
+  body.angularVelocity.set(right.x * -4 + (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, right.z * -4 + (Math.random() - .5) * 1.5);
   S.world.addBody(body);
   S.att++;
   S.shots.push({ g, body, t: 0, prevY: pos.y, scored: false, done: false, cover: 0 });

@@ -351,6 +351,34 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .l3-opt{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;background:rgba(40,23,11,.9);border:1px solid rgba(240,196,106,.45);color:var(--gold);font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;pointer-events:none;transition:transform .15s,background .15s;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .l3-opt span{font-size:20px;line-height:1}
 .l3-opt.hot{transform:translateX(-50%) scale(1.12);background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608}
+/* ===== Home: floating dock over the reading nook ===== */
+.hhome .greet{font:italic 500 15px/1.2 var(--serif);color:var(--ink2);margin-bottom:2px;text-shadow:0 2px 8px #000}
+.hdock{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 84px);display:flex;flex-direction:column;gap:8px;z-index:3}
+.cplaque{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 10px;border-radius:20px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(52,31,15,.78),rgba(26,15,7,.86));border:1px solid rgba(240,196,106,.32);
+  box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,220,150,.14);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.cplaque .cpc{width:50px;height:72px;flex:none;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
+.cplaque .cpc img{max-width:100%;max-height:100%;border-radius:2px 3px 3px 2px}
+.cplaque .cpm{flex:1;min-width:0}
+.cpl{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--gold);opacity:.85}
+.cpt{font:700 17px/1.2 var(--serif);color:var(--parch);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 6px}
+.cplaque.empty .cpt{white-space:normal;font-size:16px;margin-bottom:0}
+.cplaque .bar{margin:0 0 4px;height:4px}
+.cps{font-size:12px;color:var(--ink2)}
+.cpgo{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 0 16px rgba(240,196,106,.45)}
+.cpgo svg{width:20px;height:20px}
+.hhandle{display:flex;align-items:center;gap:8px;align-self:center;padding:7px 12px 7px 14px;border-radius:18px;background:rgba(26,15,7,.72);border:1px solid rgba(240,196,106,.22);color:#d8c19c;font-size:13px;font-weight:600;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);position:relative}
+.hhandle .grab{position:absolute;left:50%;top:3px;width:26px;height:3px;border-radius:2px;background:rgba(240,196,106,.35);transform:translateX(-50%)}
+.hhandle .peek{display:flex}
+.hhandle .pk{width:18px;height:26px;margin-left:-5px;display:flex;align-items:flex-end;filter:drop-shadow(-2px 0 3px rgba(0,0,0,.6))}
+.hhandle .pk img,.hhandle .pk .ph{width:18px;height:26px;object-fit:cover;border-radius:1px;font-size:0;padding:0;border-width:0}
+.hhandle .chev{color:var(--gold);font-size:14px}
+.hlists{display:none;max-height:min(52vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:20px;padding:4px 0 10px;
+  background:linear-gradient(180deg,rgba(40,23,11,.86),rgba(20,12,6,.92));border:1px solid rgba(240,196,106,.22);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.hdock.open .hlists{display:block;animation:drawerUp .28s cubic-bezier(.2,.9,.3,1)}
+@keyframes drawerUp{from{opacity:0;transform:translateY(24px)}}
+.hlists .sec-t{font-size:18px;padding:12px 16px 6px}
+.hlists .hrow .shelf{padding:6px 16px 0}
 /* ===== hoops HUD ===== */
 .hud{display:flex;gap:10px;padding:0 20px 8px}
 .hs{flex:1;background:rgba(40,23,11,.82);border:1px solid rgba(240,196,106,.3);border-radius:14px;padding:6px 0 5px;text-align:center;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -454,6 +482,7 @@ const I={
  lib:sv('<rect x="2.5" y="3.5" width="4.5" height="17" rx="1"/><rect x="8.5" y="3.5" width="4.5" height="17" rx="1"/><path d="m14.4 5.3 4.2-1.1 4 15.6-4.2 1.1z"/>',{fill:1,s:30}),
  search:sv('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',{w:2.6,s:30}),
  hoop:sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/>',{w:1.8,s:30}),
+ play:sv('<path d="M8 5.5v13l10.5-6.5z"/>',{fill:1,s:24}),
  reset:sv('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',{w:2.2,s:24}),
  back:sv('<path d="M15 4.5 7.5 12l7.5 7.5"/>',{w:2.8,s:26}),
  toc:sv('<path d="M9.5 6h11M9.5 12h11M9.5 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor" stroke="none"/>',{s:26}),
@@ -882,7 +911,7 @@ function render(){
   if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else if(SET.tab==='hoops')renderHoops(v);else renderLibrary(v);
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
-  const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok);
+  const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok)||(SET.tab==='home'&&L3.ok);
   v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
   if(L3.ok&&!R.open){
     const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
@@ -933,11 +962,30 @@ function shelvesHTML(list,sel){
   return`<div class="case">${h}</div>`;
 }
 function shelfHTML(title,list){return list.length?`<div class="sec-t">${title}</div><div class="hrow"><div class="shelf">${list.map(b=>shelfBook(b,null,false)).join('')}</div></div>`:'';}
+function greeting(){const h=new Date().getHours();return h<5?'Late night reading':h<12?'Good morning':h<17?'Good afternoon':h<22?'Good evening':'Late night reading';}
+function renderHomeNook(v,recent,cur,want,added){
+  const pct=cur?Math.max(1,Math.round((cur.progress||0)*100)):0;
+  const peek=(cur?added.filter(b=>b!==cur):added).slice(0,5);
+  const plaque=cur?`<div class="cplaque" data-id="${cur.id}"><div class="cpc">${coverImg(cur)}</div><div class="cpm"><div class="cpl">Continue reading</div><div class="cpt">${esc(cur.title)}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="cps">Page ${(cur.lastPage||0)+1} of ${cur.pages} · ${pct}%</div></div><button class="cpgo" data-a="resume" aria-label="Resume reading">${I.play||'▶'}</button></div>`
+    :BOOKS.length?`<div class="cplaque empty"><div class="cpm"><div class="cpl">Your reading nook</div><div class="cpt">Pick a book from the shelves to begin</div></div><button class="cpgo" data-gotab="library" aria-label="Go to Library">${I.lib}</button></div>`
+    :`<div class="cplaque empty"><div class="cpm"><div class="cpl">Welcome to your library</div><div class="cpt">Import your first PDF</div></div><button class="cpgo" data-a="import" aria-label="Import">${I.plus}</button></div>`;
+  const lists=shelfHTML('Recent',recent.filter(b=>b!==cur).slice(0,15))+shelfHTML('Want to Read',want)+shelfHTML('Recently Added',added);
+  v.innerHTML=`<div class="hdr hhome"><div><div class="greet">${greeting()}</div><h1 class="big">Home</h1></div><div class="hbtns"><button class="round" data-a="import" aria-label="Import">${I.plus}</button></div></div>
+  <div class="hdock${S.drawer?' open':''}">
+    ${BOOKS.length?`<button class="hhandle" data-a="drawer" aria-label="${S.drawer?'Hide':'Show'} your shelves"><span class="grab"></span><span class="hlbl">${S.drawer?'Hide shelves':'Your shelves'}</span><span class="peek">${S.drawer?'':peek.map(b=>`<span class="pk">${coverImg(b)}</span>`).join('')}</span><span class="chev">${S.drawer?'⌄':'⌃'}</span></button>`:''}
+    <div class="hlists">${lists}</div>
+    ${plaque}
+  </div>`;
+  const dock=$('.hdock',v),hd=$('.hhandle',v);
+  if(hd){let y0=null;hd.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;},{passive:true});
+    hd.addEventListener('touchend',e=>{if(y0==null)return;const dy=e.changedTouches[0].clientY-y0;y0=null;if(Math.abs(dy)>30){const want=dy<0;if(want!==!!S.drawer){S.drawer=want;render();}}},{passive:true});}
+}
 function renderHome(v){
   const recent=BOOKS.filter(b=>b.lastOpenedAt).sort((a,b)=>b.lastOpenedAt-a.lastOpenedAt);
   const cur=recent.find(b=>!b.finished&&b.hasFile)||null;
   const want=sortBooks(BOOKS.filter(b=>(b.colls||[]).includes('want')));
   const added=[...BOOKS].sort((a,b)=>b.addedAt-a.addedAt).slice(0,15);
+  if(L3.ok)return renderHomeNook(v,recent,cur,want,added);
   v.innerHTML=`<div class="hdr"><h1 class="big">Home</h1><div class="hbtns"><button class="round" data-a="import" aria-label="Import">${I.plus}</button></div></div>
   ${L3.ok?'<div class="nookgap"></div>':''}<div class="homebody">
   ${!BOOKS.length?emptyHTML():''}
@@ -971,6 +1019,7 @@ function onViewClick(e){
   if(coll){const id=coll.dataset.coll;const c=COLLS.find(x=>x.id===id);
     if(SET.coll===id&&c){openMenu(coll,[{label:'Rename…',icon:I.pencil,on:()=>renameCollection(c)},{label:'Delete Collection',icon:I.trash,danger:true,on:()=>deleteCollection(c)}],{title:c.name});return;}
     SET.coll=id;saveSettings();render();return;}
+  const gt=t.closest('[data-gotab]');if(gt){SET.tab=gt.dataset.gotab;saveSettings();render();return;}
   const gc=t.closest('[data-gocoll]');if(gc){SET.coll=gc.dataset.gocoll;SET.tab='library';saveSettings();render();$('#view').scrollTop=0;return;}
   const ao=t.closest('[data-open]');if(ao){openBook(ao.dataset.open,+ao.dataset.page);return;}
   const act=t.closest('[data-a]')?.dataset.a;
@@ -982,6 +1031,7 @@ function onViewClick(e){
     if(act==='import')return doImport();
     if(act==='newcoll')return newCollection();
     if(act==='hreset'){Lib3D.hoopReset();return;}
+    if(act==='drawer'){S.drawer=!S.drawer;render();return;}
     if(act==='hprev'){Lib3D.hoopSpot(-1);return;}
     if(act==='hnext'){Lib3D.hoopSpot(1);return;}
     if(act==='seldone'){S.select=null;render();return;}
