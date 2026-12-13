@@ -1,6 +1,6 @@
 // Shelf service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v10';
+const VERSION = 'shelf-v11';
 const CORE = [
   './',
   './index.html',

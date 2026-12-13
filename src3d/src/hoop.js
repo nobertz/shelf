@@ -171,13 +171,15 @@ function bookFor(S) {
 export function ensureReady(S) { if (!S.ready) S.ready = bookFor(S); }
 
 export function hoopDown(S, x, y) { ensureReady(S); S.aim = { x0: x, y0: y, x, y, hist: [{ x, y, t: performance.now() }] }; }
-export function hoopMove(S, x, y) { const a = S.aim; if (!a) return; a.x = x; a.y = y; a.hist.push({ x, y, t: performance.now() }); while (a.hist.length > 6) a.hist.shift(); }
+export function hoopMove(S, x, y) { const a = S.aim; if (!a) return; a.x = x; a.y = y; a.hist.push({ x, y, t: performance.now() }); while (a.hist.length > 24) a.hist.shift(); }
 export function hoopUp(S, x, y, cb) {
   const a = S.aim; S.aim = null; if (!a || !S.ready) return;
-  const h = a.hist, l = h[h.length - 1], f = h[0];
-  const dt = Math.max(16, l.t - f.t) / 1000; const stale = performance.now() - l.t > 120;
-  const vx = stale ? 0 : (l.x - f.x) / dt, vy = stale ? 0 : (l.y - f.y) / dt;
-  if (-vy < 250) return; // not a flick upward
+  // release speed: average over the last ~110 ms of the swipe (smooths out jittery touch samples)
+  const now = performance.now(), h = a.hist.filter(p => now - p.t < 110);
+  if (h.length < 2) return;
+  const l = h[h.length - 1], f = h[0], dt = Math.max(30, l.t - f.t) / 1000;
+  const vx = (l.x - f.x) / dt, vy = (l.y - f.y) / dt;
+  if (-vy < 350 || l.y - a.y0 > -25) return; // not an upward flick
   shoot(S, vx, vy, cb);
 }
 export function shoot(S, vx, vy, cb) {
@@ -185,11 +187,11 @@ export function shoot(S, vx, vy, cb) {
   const sp = SPOTS[S.spot];
   const pos = g.position.clone(); pos.x -= HX;
   const toRim = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
-  const yaw = clamp(vx / Math.max(300, -vy), -1, 1) * .32;
+  const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28;
   toRim.applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
   const d = Math.hypot(pos.x, pos.z);
   const el = (52 + clamp((4 - d) * 6, 0, 16)) * Math.PI / 180;
-  const speed = clamp(2.4 + -vy * .0043, 2, 19);
+  const speed = clamp(2.6 + -vy * .0023, 2.5, 15.5);
   const vel = toRim.multiplyScalar(speed * Math.cos(el)); vel.y = speed * Math.sin(el);
   const body = new CANNON.Body({ mass: .45, material: S.mat, linearDamping: .03, angularDamping: .08, allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4 });
   body.addShape(new CANNON.Box(g.userData.half));

@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
 import * as Nook from './nook.js';
-import { leafMesh, vineStrand, vineAlong } from './decor.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -334,13 +333,6 @@ function buildCase(rows) {
       R.sconces.push({ flame, core, ph: Math.random() * 10 });
     }
   }
-  // ivy draping over the crown and down the sides
-  const ivy = [];
-  vineAlong(ivy, [new THREE.Vector3(-W / 2 - .3, top + .46, D / 2 + .1), new THREE.Vector3(-W / 4, top + .5, D / 2 + .16), new THREE.Vector3(W / 5, top + .47, D / 2 + .14), new THREE.Vector3(W / 2 + .3, top + .45, D / 2 + .1)], 12, .15, .12);
-  // long strands only on the side posts so they never cover a book; short wisps between columns
-  for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) vineStrand(ivy, new THREE.Vector3(sx * (W / 2 + SIDE * (.2 + k * .6)), top + .3, D / 2 + .14 + k * .04), Math.min(rows * P * .8, 2.5 + Math.random() * 4.5), .13, 7, .06);
-  for (let c = 1; c < R.cols; c++) vineStrand(ivy, new THREE.Vector3(-W / 2 + .08 + c * S, top + .35, D / 2 + .16), .25 + Math.random() * .2, .12, 8, .04);
-  R.caseGroup.add(leafMesh(ivy, { shadow: true }));
 }
 function rugTex() {
   return canvasTex(512, 512, (g, w, h) => {
@@ -394,9 +386,10 @@ function relayoutShelf() {
   R.order = shelfBooks().sort((a, b) => a.slot - b.slot).map(b => b.id);
 }
 function neededRows() {
-  let m = -1; for (const b of shelfBooks()) m = Math.max(m, b.slot);
-  if (R.drag && R.drag.plan) for (const v of R.drag.plan.values()) m = Math.max(m, v);
-  return Math.max(4, Math.floor(m / R.cols) + 3);
+  // grows only with the number of books (plus one spare shelf), or to fit a saved spot
+  const list = shelfBooks(); let m = -1; for (const b of list) m = Math.max(m, b.slot);
+  const n = list.length + (R.drag ? 1 : 0);
+  return Math.max(5, Math.ceil(n / R.cols) + 1, Math.floor(m / R.cols) + 1);
 }
 function slotsObj() { const o = {}; for (const b of shelfBooks()) if (b.slot >= 0) o[b.id] = b.slot; return o; }
 function emitOrder() { relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap(), slotsObj()); }
@@ -556,6 +549,8 @@ function ensureRows() { const need = neededRows(); if (need !== R.rows) { buildC
 /* ---------------- camera ---------------- */
 function updateScrollRange() {
   const vh = R.visH;
+  if (!isFinite(R.scroll)) R.scroll = 0;
+  if (!isFinite(vh)) return;   // camera not measured yet
   // world y of the top of the visible book area at scroll 0 = caseTop + crown
   R.scrollMin = 0;
   R.scrollMax = Math.max(0, (R.caseTop - R.floorY) + .9 - (vh - R.insetTopW - R.insetBotW));
@@ -711,6 +706,7 @@ function frame(now) {
   } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
   const goalMode = 1;
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
+  if (!isFinite(R.scroll)) R.scroll = 0; if (!isFinite(R.scrollVel)) R.scrollVel = 0;
   // scroll inertia + bounds
   if (!R.ptr || R.ptr.mode !== 'scroll') {
     R.scroll += R.scrollVel * dt; R.scrollVel *= Math.pow(.04, dt);

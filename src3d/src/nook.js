@@ -1,7 +1,7 @@
 // Home: a reading nook with a stained-glass window, window seat, plants,
 // ivy, a floor lamp and a spiral staircase. Units are meters.
 import * as THREE from 'three';
-import { leafMesh, vineStrand, vineAlong, stainedGlassTex, spinesTex } from './decor.js';
+import { stainedGlassTex, spinesTex } from './decor.js';
 
 export const NX = -40;
 
@@ -11,7 +11,7 @@ function archShape(w, h, r) {
   s.moveTo(-w / 2, 0); s.lineTo(-w / 2, h - r); s.absarc(0, h - r, r, Math.PI, 0, true); s.lineTo(w / 2, 0); s.lineTo(-w / 2, 0);
   return s;
 }
-function archPoints(w, h, r, n = 24, y0 = 0) {
+function _archPoints(w, h, r, n = 24, y0 = 0) {
   const pts = [new THREE.Vector3(-w / 2, y0, 0), new THREE.Vector3(-w / 2, y0 + h - r, 0)];
   for (let i = 1; i < n; i++) { const a = Math.PI - i / n * Math.PI; pts.push(new THREE.Vector3(Math.cos(a) * r, y0 + h - r + Math.sin(a) * r, 0)); }
   pts.push(new THREE.Vector3(w / 2, y0 + h - r, 0), new THREE.Vector3(w / 2, y0, 0));
@@ -77,26 +77,6 @@ export function createNook(R, H) {
   add(shade, -1.05, 1.62, .55, false);
   const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb060, transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending }));
   lampGlow.scale.set(1.6, 1.6, 1); add(lampGlow, -1.05, 1.58, .6, false);
-
-  // potted plants
-  const terracotta = new THREE.MeshStandardMaterial({ color: 0x9a4a2a, roughness: .85 });
-  const leaves = [];
-  const plant = (x, y, z, r, hgt, n) => {
-    add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * .75, r * 1.4, 18), terracotta), x, y + r * .7, z);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, rr = Math.random() * r * 2.2, hh = y + r * 1.4 + Math.random() * hgt;
-      leaves.push({ p: new THREE.Vector3(x + Math.cos(a) * rr, hh, z + Math.sin(a) * rr), s: .09 + Math.random() * .08, rx: -1 + Math.random() * .6, ry: a, rz: Math.PI + (Math.random() - .5) * 1.2 });
-    }
-  };
-  plant(-.5, WY, -.36, .07, .35, 40); plant(.2, WY, -.4, .06, .25, 26);
-  plant(1.05, 0, .35, .2, 1.0, 120);
-  // ivy around the arch and hanging from the bookcases
-  const arch = archPoints(WW + .4, WH + .2, (WW + .4) / 2, 30, WY).map(p => p.add(new THREE.Vector3(0, 0, -.38)));
-  vineAlong(leaves, arch.slice(1, -1), 16, .12, .12);
-  for (let i = 0; i < 9; i++) { const k = .15 + i / 9 * .7; const idx = Math.floor(k * (arch.length - 1)); const p = arch[idx].clone(); p.z += .04; vineStrand(leaves, p, .4 + Math.random() * 1.3, .1, 10, .18); }
-  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) vineStrand(leaves, new THREE.Vector3(sx * (1.25 + i * .32 + Math.random() * .1), 4.68, -.08), .6 + Math.random() * 1.8, .11, 9, .2);
-  vineAlong(leaves, [new THREE.Vector3(-2.6, 4.75, -.1), new THREE.Vector3(-1, 4.8, -.12), new THREE.Vector3(1, 4.8, -.12), new THREE.Vector3(2.6, 4.75, -.1)], 12, .12, .15);
-  G.add(leafMesh(leaves, { shadow: true }));
 
   // spiral staircase (right foreground)
   const stairs = new THREE.Group(); stairs.position.set(1.15, 0, 1.75); G.add(stairs);
