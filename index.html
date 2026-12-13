@@ -118,6 +118,9 @@ svg{display:block}
 .cdot.on{outline:2px solid #fff;outline-offset:2px}
 .sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
+@keyframes slideL{from{opacity:.3;transform:translateX(40px)}}
+@keyframes slideR{from{opacity:.3;transform:translateX(-40px)}}
+#view.slideL{animation:slideL .22s ease-out}#view.slideR{animation:slideR .22s ease-out}
 .sheet{position:absolute;left:0;right:0;bottom:0;top:calc(var(--st) + 36px);background:#1c1c1e;border-radius:14px 14px 0 0;display:flex;flex-direction:column;animation:up .3s cubic-bezier(.2,.85,.25,1)}
 .sheet.half{top:auto;max-height:82vh}
 @keyframes up{from{transform:translateY(100%)}}
@@ -825,6 +828,24 @@ function onTabClick(e){
   if(s.dataset.s==='fin')setFinished(ids,true);
   if(s.dataset.s==='del')removeBooks(ids);
 }
+/* swipe left/right between Home and Library */
+const TAB_ORDER=['home','library'];
+function initTabSwipe(){
+  const v=$('#view');let st=null;
+  v.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1||S.select||R.open){st=null;return;}
+    const t=e.target;if(t.closest('.chips,.shelf,input,textarea,.handle')){st=null;return;}
+    st={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()};
+  },{passive:true});
+  v.addEventListener('touchend',e=>{
+    if(!st)return;const c=e.changedTouches[0],dx=c.clientX-st.x,dy=c.clientY-st.y,dt=Date.now()-st.t;st=null;
+    if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||dt>700)return;
+    const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;
+    const n=k+(dx<0?1:-1);if(n<0||n>=TAB_ORDER.length)return;
+    SET.tab=TAB_ORDER[n];saveSettings();render();v.scrollTop=0;
+    v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dx<0?'slideL':'slideR');
+  },{passive:true});
+}
 /* manual reordering by drag */
 function onViewPointerDown(e){
   const h=e.target.closest('.handle');if(!h)return;
@@ -1530,6 +1551,7 @@ window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout()
   $('#view').addEventListener('click',onViewClick);
   $('#view').addEventListener('pointerdown',onViewPointerDown);
   $('#tabbar').addEventListener('click',onTabClick);
+  initTabSwipe();
   await DB.open();await loadSettings();await reloadBooks();
   if(SET.tab==='search')SET.tab='library';
   render();
