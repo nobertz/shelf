@@ -2,5 +2,5 @@
   "name": "shelf-lib3d",
   "private": true,
   "scripts": { "build": "esbuild entry.js --bundle --minify --format=iife --target=safari15 --outfile=../lib3d.js" },
-  "dependencies": { "three": "^0.182.0", "cannon-es": "^0.20.0", "esbuild": "^0.25.0" }
+  "dependencies": { "three": "^0.187.0", "cannon-es": "^0.20.0", "esbuild": "^0.28.2" }
 }
