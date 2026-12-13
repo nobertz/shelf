@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
+import * as Nook from './nook.js';
+import { leafMesh, vineStrand, vineAlong } from './decor.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -332,6 +334,13 @@ function buildCase(rows) {
       R.sconces.push({ flame, core, ph: Math.random() * 10 });
     }
   }
+  // ivy draping over the crown and down the sides
+  const ivy = [];
+  vineAlong(ivy, [new THREE.Vector3(-W / 2 - .3, top + .46, D / 2 + .1), new THREE.Vector3(-W / 4, top + .5, D / 2 + .16), new THREE.Vector3(W / 5, top + .47, D / 2 + .14), new THREE.Vector3(W / 2 + .3, top + .45, D / 2 + .1)], 12, .15, .12);
+  // long strands only on the side posts so they never cover a book; short wisps between columns
+  for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) vineStrand(ivy, new THREE.Vector3(sx * (W / 2 + SIDE * (.2 + k * .6)), top + .3, D / 2 + .14 + k * .04), Math.min(rows * P * .8, 2.5 + Math.random() * 4.5), .13, 7, .06);
+  for (let c = 1; c < R.cols; c++) vineStrand(ivy, new THREE.Vector3(-W / 2 + .08 + c * S, top + .35, D / 2 + .16), .25 + Math.random() * .2, .12, 8, .04);
+  R.caseGroup.add(leafMesh(ivy, { shadow: true }));
 }
 function rugTex() {
   return canvasTex(512, 512, (g, w, h) => {
@@ -556,6 +565,10 @@ function fitCamera() {
   const w = R.canvas.clientWidth, h = R.canvas.clientHeight; if (!w || !h) return;
   R.renderer.setSize(w, h, false);
   R.camera.aspect = w / h;
+  R.camera.fov = 44; fitRoom(w, h);           // keep the bookcase layout current in every view
+  if (R.view && R.view !== 'room') applyViewSettings();
+}
+function fitRoom(w, h) {
   const fov = R.camera.fov * Math.PI / 180;
   const wantW = R.caseW + SIDE * 2 + .45;
   R.dist = wantW / (2 * Math.tan(fov / 2) * R.camera.aspect);
@@ -662,8 +675,16 @@ function ensureHoop() {
   Hoop.ensureReady(R.hoop);
   return R.hoop;
 }
+function ensureNook() {
+  if (R.nook && (R.nook.wood || !R.woodReady)) return R.nook;
+  if (R.nook) { R.scene.remove(R.nook.G); R.nook.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  R.nook = Nook.createNook(R, { woodMat, glowTex: R.tex.glow, shaftTex: R.tex.shaft, rugTex: R.tex.rug, paperTex: R.tex.paper });
+  R.nook.wood = !!R.woodReady;
+  return R.nook;
+}
 function applyViewSettings() {
   const sc = R.key.shadow.camera;
+  if (R.view === 'nook') { R.scene.fog.near = 7; R.scene.fog.far = 24; sc.top = 5; sc.bottom = -3; sc.left = -4; sc.right = 4; sc.far = 22; R.camera.fov = 50; R.dust.material.uniforms.uBox.value.set(5, 5, 6); sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix(); return; }
   if (R.view === 'hoops') { R.scene.fog.near = 16; R.scene.fog.far = 40; sc.top = 6; sc.bottom = -6; sc.left = -7; sc.right = 7; sc.far = 30; R.camera.fov = 58; }
   else { R.camera.fov = 44; fitCamera(); return; }
   sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix();
@@ -683,12 +704,12 @@ function frame(now) {
   R.time += dt;
   // mode transition
   // switching between the bookcase room and the hoop corner: quick fade through black
-  const wantView = R.mode === 'hoops' ? 'hoops' : 'room';
+  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : 'room';
   if (wantView !== R.view) {
     R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22);
-    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); R.view = wantView; applyViewSettings(); }
+    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); R.view = wantView; applyViewSettings(); }
   } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
-  const goalMode = R.mode === 'library' ? 1 : (R.mode === 'home' ? 0 : R.modeT);
+  const goalMode = 1;
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
   // scroll inertia + bounds
   if (!R.ptr || R.ptr.mode !== 'scroll') {
@@ -706,6 +727,7 @@ function frame(now) {
   }
   // camera
   if (R.view === 'hoops' && R.hoop) { tmpPose.p.copy(R.hoop.cam.p); tmpPose.t.copy(R.hoop.cam.t); }
+  else if (R.view === 'nook' && R.nook) { ensureNook(); tmpPose.p.copy(R.nook.pose.p); tmpPose.t.copy(R.nook.pose.t); tmpPose.p.x += Math.sin(R.time * .11) * .08; tmpPose.p.y += Math.sin(R.time * .17) * .04; }
   else if (R.closeup) { const c = R.closeup.grp.position; tmpPose.t.copy(c); tmpPose.p.set(c.x - 1.5, c.y + .35, c.z + 2.4); }
   else cameraPose(tmpPose);
   R.camera.position.copy(tmpPose.p);
@@ -765,7 +787,11 @@ function frame(now) {
   if (R.view === 'hoops' && R.hoop) Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt);
   // lights follow the view
   const cy = R.camera.position.y - .12;
-  if (R.view === 'hoops') {
+  if (R.view === 'nook' && R.nook) {
+    const cx = Nook.NX; Nook.nookTick(R.nook, R.time);
+    R.key.position.set(cx - 1.6, 6.5, -4.5); R.key.target.position.set(cx + .6, 0, 2.2); R.key.target.updateMatrixWorld();
+    R.lampL.position.copy(R.nook.lampPos); R.lampR.position.set(cx + 1.6, 2.6, 2.2);
+  } else if (R.view === 'hoops') {
     const cx = Hoop.HX;
     R.key.position.set(cx - 4, 9, 7); R.key.target.position.set(cx, 1.5, 1.5); R.key.target.updateMatrixWorld();
     R.lampL.position.set(cx - 2.6, 3.6, .6); R.lampR.position.set(cx + 2.6, 3.2, 1.2);
@@ -777,6 +803,7 @@ function frame(now) {
   R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick);
   for (const s of R.sconces) { const f = .85 + Math.sin(R.time * 9 + s.ph) * .08 + Math.sin(R.time * 23 + s.ph) * .05; s.flame.material.opacity = f; s.core.scale.set(.16 * f, .24 * f, 1); }
   // light shafts + dust follow the camera region
+  R.shafts.visible = R.view === 'room';
   if (R.view === 'hoops') R.shafts.position.set(Hoop.HX - 1, 2.5, 1.5); else R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
   R.shafts.children.forEach((m, i) => { m.material.opacity = (.055 + Math.sin(R.time * .4 + i * 1.7) * .02) * (1 - R.dim); });
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = 1 - R.dim * .7;
@@ -811,7 +838,7 @@ export function init(canvas, cb) {
   R.lampL = new THREE.PointLight(0xff9a40, 2.3, 5.5, 1.6); scene.add(R.lampL);
   R.lampR = new THREE.PointLight(0xff8a30, 1.7, 5, 1.6); scene.add(R.lampR);
   // window light shafts
-  const shafts = new THREE.Group(); const st = shaftTex();
+  const shafts = new THREE.Group(); const st = shaftTex(); R.tex.shaft = st;
   for (let i = 0; i < 3; i++) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + i * .25, 7), new THREE.MeshBasicMaterial({ map: st, color: 0xffd08a, transparent: true, opacity: .06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     m.position.set(-1.3 + i * .75, 1.6, -.2 - i * .25); m.rotation.z = -.55; shafts.add(m);
@@ -862,7 +889,7 @@ export function setBooks(list, opts = {}) {
 export function setInsets(top, bot) { if (!R) return; R.insetTop = top; R.insetBot = bot; fitCamera(); }
 export function setMode(m, instant) {
   if (!R) return; R.mode = m;
-  if (instant) { R.modeT = m === 'library' ? 1 : 0; R.view = m === 'hoops' ? 'hoops' : 'room'; if (R.view === 'hoops') ensureHoop(); applyViewSettings(); }
+  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : 'room'; if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); applyViewSettings(); }
   if (m === 'hoops' && R.woodReady) ensureHoop();
 }
 export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }

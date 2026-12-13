@@ -116,19 +116,28 @@ export function createHoop(R, helpers) {
   // physics (local coordinates)
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.8, 0) });
   world.allowSleep = true; world.broadphase = new CANNON.SAPBroadphase(world);
-  const m = new CANNON.Material('h');
-  world.addContactMaterial(new CANNON.ContactMaterial(m, m, { friction: .35, restitution: .42 }));
-  const add = (shape, x, y, z, q) => { const b = new CANNON.Body({ mass: 0, material: m }); b.addShape(shape); b.position.set(x, y, z); if (q) b.quaternion.copy(q); world.addBody(b); return b; };
-  const fl = new CANNON.Body({ mass: 0, material: m }); fl.addShape(new CANNON.Plane()); fl.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(fl);
-  add(new CANNON.Box(new CANNON.Vec3(.915, .535, .025)), 0, 2.9 + .535, -.405);
-  add(new CANNON.Box(new CANNON.Vec3(8, 5, .1)), 0, 5, -1.1);
-  add(new CANNON.Box(new CANNON.Vec3(.1, 5, 12)), -7, 5, 8); add(new CANNON.Box(new CANNON.Vec3(.1, 5, 12)), 7, 5, 8);
-  add(new CANNON.Box(new CANNON.Vec3(8, 5, .1)), 0, 5, 18.5);
-  add(new CANNON.Box(new CANNON.Vec3(.05, .025, .08)), 0, RIM_Y - .02, -.3);
-  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; add(new CANNON.Sphere(.014), Math.cos(a) * RIM_R, RIM_Y, Math.sin(a) * RIM_R); }
+  // surfaces: books barely bounce off wood, a bit more off the metal rim
+  const m = new CANNON.Material('book'), mFloor = new CANNON.Material('floor'), mRim = new CANNON.Material('rim'), mBoard = new CANNON.Material('board');
+  world.addContactMaterial(new CANNON.ContactMaterial(m, mFloor, { friction: .55, restitution: .08 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(m, mRim, { friction: .25, restitution: .38 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(m, mBoard, { friction: .3, restitution: .3 }));
+  world.addContactMaterial(new CANNON.ContactMaterial(m, m, { friction: .5, restitution: .05 }));
+  const add = (shape, x, y, z, mat, q) => { const b = new CANNON.Body({ mass: 0, material: mat || mFloor }); b.addShape(shape); b.position.set(x, y, z); if (q) b.quaternion.copy(q); world.addBody(b); return b; };
+  const fl = new CANNON.Body({ mass: 0, material: mFloor }); fl.addShape(new CANNON.Plane()); fl.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(fl);
+  add(new CANNON.Box(new CANNON.Vec3(.915, .535, .15)), 0, 2.9 + .535, -.38 - .15, mBoard);   // thick backboard, front face at z=-.38
+  add(new CANNON.Box(new CANNON.Vec3(8, 5, .5)), 0, 5, -1.6);
+  add(new CANNON.Box(new CANNON.Vec3(.5, 5, 12)), -7.4, 5, 8); add(new CANNON.Box(new CANNON.Vec3(.5, 5, 12)), 7.4, 5, 8);
+  add(new CANNON.Box(new CANNON.Vec3(8, 5, .5)), 0, 5, 18.9);
+  add(new CANNON.Box(new CANNON.Vec3(.05, .025, .08)), 0, RIM_Y - .02, -.3, mRim);
+  // solid rim: ring of short boxes, each tangent to the circle (no gaps)
+  const segs = 24, segLen = 2 * Math.PI * RIM_R / segs * 1.08;
+  for (let i = 0; i < segs; i++) {
+    const a = (i + .5) / segs * Math.PI * 2, q = new CANNON.Quaternion(); q.setFromEuler(0, -a, 0);
+    add(new CANNON.Box(new CANNON.Vec3(.011, .011, segLen / 2)), Math.cos(a) * RIM_R, RIM_Y, Math.sin(a) * RIM_R, mRim, q);
+  }
 
   const S = {
-    R, H, world, mat: m, net, rim, shots: [], ready: null, readyIdx: 0, spot: 1, score: 0, streak: 0, best: 0, made: 0, att: 0,
+    R, H, world, mat: m, acc: 0, net, rim, shots: [], ready: null, readyIdx: 0, spot: 1, score: 0, streak: 0, best: 0, made: 0, att: 0,
     cam: { p: new THREE.Vector3(), t: new THREE.Vector3() }, camFrom: null, camT: 1, aim: null, swish: 0, flash: 0, sparks: null, dotTex,
   };
   spotPose(S, S.spot, S.cam);
@@ -182,12 +191,12 @@ export function shoot(S, vx, vy, cb) {
   const el = (52 + clamp((4 - d) * 6, 0, 16)) * Math.PI / 180;
   const speed = clamp(2.4 + -vy * .0043, 2, 19);
   const vel = toRim.multiplyScalar(speed * Math.cos(el)); vel.y = speed * Math.sin(el);
-  const body = new CANNON.Body({ mass: .5, material: S.mat, linearDamping: .02, angularDamping: .05, allowSleep: true, sleepSpeedLimit: .2, sleepTimeLimit: .5 });
+  const body = new CANNON.Body({ mass: .45, material: S.mat, linearDamping: .03, angularDamping: .08, allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4 });
   body.addShape(new CANNON.Box(g.userData.half));
   body.position.set(pos.x, pos.y, pos.z); body.quaternion.copy(g.quaternion);
   body.velocity.set(vel.x, vel.y, vel.z);
   const right = new THREE.Vector3(toRim.z, 0, -toRim.x).normalize();
-  body.angularVelocity.set(right.x * -9 + (Math.random() - .5) * 3, (Math.random() - .5) * 4, right.z * -9 + (Math.random() - .5) * 3);
+  body.angularVelocity.set(right.x * -6 + (Math.random() - .5) * 2, (Math.random() - .5) * 2.5, right.z * -6 + (Math.random() - .5) * 2);
   S.world.addBody(body);
   S.att++;
   S.shots.push({ g, body, t: 0, prevY: pos.y, scored: false, done: false, cover: 0 });
@@ -217,7 +226,22 @@ export function hoopTick(S, dt, cam, cb) {
     S.ready.quaternion.slerp(q, .4);
   }
   // physics + scoring
-  if (S.shots.length) S.world.step(1 / 60, dt, 4);
+  if (S.shots.length) {
+    // small fixed steps so fast books can't skip through the rim or backboard
+    S.acc = Math.min((S.acc || 0) + dt, .1);
+    while (S.acc >= 1 / 240) {
+      S.world.step(1 / 240); S.acc -= 1 / 240;
+      for (const s of S.shots) {
+        const b = s.body, p = b.position, r = Math.hypot(p.x, p.z);
+        // the net catches books falling through the hoop and slows them down
+        if (p.y < RIM_Y && p.y > RIM_Y - .45 && r < RIM_R * 1.05) {
+          b.velocity.x *= .985; b.velocity.z *= .985; if (b.velocity.y < -2.5) b.velocity.y *= .992;
+          b.velocity.x -= p.x * .35; b.velocity.z -= p.z * .35;
+        }
+        if (p.y < .25) { b.angularVelocity.scale(.995, b.angularVelocity); }
+      }
+    }
+  }
   for (const s of S.shots) {
     const b = s.body, p = b.position; s.t += dt;
     s.g.position.set(p.x + HX, p.y, p.z); s.g.quaternion.copy(b.quaternion);

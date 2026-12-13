@@ -341,7 +341,10 @@ html,body{background:#120b07}
 #view.over3d{pointer-events:none;background:linear-gradient(180deg,rgba(13,7,4,.94) 0,rgba(13,7,4,.82) 110px,rgba(13,7,4,.35) 175px,transparent 215px),linear-gradient(0deg,rgba(13,7,4,.7) 0,transparent 130px)!important;overflow:hidden}
 #view.over3d>*{pointer-events:auto}
 #view.over3d .empty-s{pointer-events:none;text-shadow:0 2px 8px #000}
-#view.dimroom{background:linear-gradient(180deg,rgba(13,7,4,.72),rgba(13,7,4,.6) 40%,rgba(13,7,4,.8))!important}
+#view.dimroom{background:linear-gradient(180deg,rgba(13,7,4,.85) 0,rgba(13,7,4,.25) 110px,transparent 160px)!important}
+#view.dimroom.dimfull{background:linear-gradient(180deg,rgba(13,7,4,.85),rgba(13,7,4,.82))!important}
+.nookgap{height:max(30vh,190px)}
+#view.dimroom .homebody{background:linear-gradient(180deg,rgba(13,7,4,0) 0,rgba(13,7,4,.82) 70px,rgba(13,7,4,.93) 220px);min-height:75vh;padding-top:44px;margin-top:-24px}
 body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;pointer-events:none}
 #reader.reveal{opacity:0}
 #reader.reveal.in{opacity:1;transition:opacity .35s}
@@ -880,7 +883,7 @@ function render(){
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
   const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok);
-  v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);
+  v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
   if(L3.ok&&!R.open){
     const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
     Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{},slots:SET.slots||{}});
@@ -936,11 +939,12 @@ function renderHome(v){
   const want=sortBooks(BOOKS.filter(b=>(b.colls||[]).includes('want')));
   const added=[...BOOKS].sort((a,b)=>b.addedAt-a.addedAt).slice(0,15);
   v.innerHTML=`<div class="hdr"><h1 class="big">Home</h1><div class="hbtns"><button class="round" data-a="import" aria-label="Import">${I.plus}</button></div></div>
+  ${L3.ok?'<div class="nookgap"></div>':''}<div class="homebody">
   ${!BOOKS.length?emptyHTML():''}
   ${cur?`<div class="sec-t">Continue Reading</div><div class="hero" data-id="${cur.id}"><div class="hc">${coverImg(cur)}</div><div class="hm"><div class="title">${esc(cur.title)}</div><div class="author">${esc(cur.author)}</div><div class="bar"><i style="width:${Math.round((cur.progress||0)*100)}%"></i></div><div class="ps">Page ${(cur.lastPage||0)+1} of ${cur.pages} · ${Math.max(1,Math.round((cur.progress||0)*100))}%</div><button class="pbtn" data-a="resume">Resume</button></div></div>`:''}
   ${shelfHTML('Recent',recent.filter(b=>b!==cur).slice(0,15))}
   ${shelfHTML('Want to Read',want)}
-  ${shelfHTML('Recently Added',added)}`;
+  ${shelfHTML('Recently Added',added)}</div>`;
 }
 function renderSearch(v){
   if(!$('#q',v)){
@@ -1084,7 +1088,7 @@ async function openBookFx(id,card){
   if(REDUCED||!b.hasFile||!L3.ok){openBook(id);return;}
   if(!(SET.tab==='library'&&L3.want)){
     // from Home: jump the camera to the shelf first so the book flies out of the bookcase
-    SET.tab='library';saveSettings();render();await new Promise(r=>setTimeout(r,520));
+    SET.tab='library';saveSettings();render();await new Promise(r=>setTimeout(r,720));
   }
   document.body.classList.add('opening3d');
   const rd=$('#reader');rd.classList.add('reveal');rd.classList.remove('in');
