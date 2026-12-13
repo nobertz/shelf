@@ -510,7 +510,7 @@ function startHold(p) {
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
   b.state = 'held';
   const goal = worldAt(p.x, p.y, HOLD_Z);
-  R.drag = { b, goal, insert: undefined, plan: null, from: wasShelf ? b.slot : -1, sx: p.x, sy: p.y, wasShelf, prev: b.grp.position.clone() };
+  R.drag = { b, goal, insert: undefined, plan: null, from: wasShelf ? b.slot : -1, sx: p.x, sy: p.y, x0: p.x, y0: p.y, wasShelf, prev: b.grp.position.clone() };
   makeBody(b, 'kin');
   R.cb.onHold && R.cb.onHold(true);
   navigator.vibrate && navigator.vibrate(8);
@@ -534,7 +534,9 @@ function endHold(x, y, v) {
   const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy);
-  const toOptions = overOptions(x, y);
+  // let go without moving (a plain long-press) also opens the book's options
+  const still = d.x0 != null && Math.hypot(x - d.x0, y - d.y0) < 14 && speed < 400;
+  const toOptions = still || overOptions(x, y);
   const scale = R.wpp;
   if (toOptions) {
     placeOnShelf(b, d.wasShelf ? d.from : -1);
