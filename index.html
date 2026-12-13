@@ -976,7 +976,7 @@ function onScroll(){
   else p=Math.round(sc.scrollLeft/R.W);
   p=clamp(p,0,R.num-1);
   if(p!==R.cur){R.cur=p;onPageChange();}
-  if(R.userScroll&&R.chrome&&!R.panel&&!R.inkMode&&!R.searchOpen)setChrome(false);
+  if(R.userScroll&&!R.scrubbing&&R.chrome&&!R.panel&&!R.inkMode&&!R.searchOpen)setChrome(false);
   saveProgress();
 }
 function onPageChange(){
@@ -1207,6 +1207,10 @@ function updateScrub(p=R.cur){
 function scrubAt(x){
   const r=$('#scrub .track').getBoundingClientRect();const f=clamp((x-r.left)/r.width,0,1);const p=Math.round(f*(R.num-1));
   if(p===R.scrubP&&R.scrubbing)return;R.scrubP=p;updateScrub(p);
+  if(!R.scrubRaf)R.scrubRaf=requestAnimationFrame(()=>{R.scrubRaf=0;if(R.scrubP!==R.cur){goTo(R.scrubP);scrubLabel(R.scrubP);}});
+  scrubLabel(p);
+}
+function scrubLabel(p){
   let label=`${p+1} of ${R.num}`;if(R.outline&&R.outline.length){const sec=[...R.outline].reverse().find(o=>o.p!=null&&o.p<=p);if(sec)label=`${sec.title.slice(0,28)} · ${p+1}`;}
   $('#pagepill').textContent=label;
 }
