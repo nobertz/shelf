@@ -348,6 +348,19 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .l3-opt{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;background:rgba(40,23,11,.9);border:1px solid rgba(240,196,106,.45);color:var(--gold);font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;pointer-events:none;transition:transform .15s,background .15s;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .l3-opt span{font-size:20px;line-height:1}
 .l3-opt.hot{transform:translateX(-50%) scale(1.12);background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608}
+/* ===== hoops HUD ===== */
+.hud{display:flex;gap:10px;padding:0 20px 8px}
+.hs{flex:1;background:rgba(40,23,11,.82);border:1px solid rgba(240,196,106,.3);border-radius:14px;padding:6px 0 5px;text-align:center;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.hs b{display:block;font:700 22px/1.1 var(--serif);color:var(--gold);font-variant-numeric:tabular-nums}
+.hs span{font-size:11px;color:var(--ink2);text-transform:uppercase;letter-spacing:.6px}
+.spotbar{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 20px 0}
+.spotbar span{color:var(--parch);font-weight:600;font-size:15px;min-width:180px;text-align:center;text-shadow:0 2px 8px #000}
+.spotbar button{width:36px;height:36px;border-radius:50%;background:rgba(40,23,11,.85);border:1px solid rgba(240,196,106,.35);color:var(--gold);font-size:22px;line-height:1}
+.hmsg{position:fixed;left:0;right:0;top:38%;text-align:center;font:800 64px/1 var(--serif);color:var(--gold);text-shadow:0 0 24px rgba(255,170,60,.8),0 4px 12px #000;opacity:0;transform:scale(.6);pointer-events:none!important;transition:opacity .25s,transform .35s cubic-bezier(.2,1.6,.4,1)}
+.hmsg.miss{font-size:30px;color:#d8c19c;text-shadow:0 2px 10px #000}
+.hmsg.show{opacity:1;transform:scale(1)}
+.htip{margin:10px 20px 0;text-align:center;color:var(--ink2);font-size:13px;text-shadow:0 2px 6px #000;pointer-events:none!important;transition:opacity .4s}
+#tabbar .tab{font-size:10px}
 /* ===== bookshelves ===== */
 .case{margin:4px 12px 0;border-radius:6px;padding:0 9px;position:relative;
   background:linear-gradient(90deg,#4a2b14,#7a4c25 30%,#5c3719 70%,#3a210f);
@@ -437,6 +450,8 @@ const I={
  home:sv('<path d="M12 3 2.6 10.6c-.5.4-.2 1.2.4 1.2H5v7.7c0 .8.7 1.5 1.5 1.5H10v-6.2h4V21h3.5c.8 0 1.5-.7 1.5-1.5v-7.7h2c.6 0 .9-.8.4-1.2z"/>',{fill:1,s:30}),
  lib:sv('<rect x="2.5" y="3.5" width="4.5" height="17" rx="1"/><rect x="8.5" y="3.5" width="4.5" height="17" rx="1"/><path d="m14.4 5.3 4.2-1.1 4 15.6-4.2 1.1z"/>',{fill:1,s:30}),
  search:sv('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',{w:2.6,s:30}),
+ hoop:sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/>',{w:1.8,s:30}),
+ reset:sv('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',{w:2.2,s:24}),
  back:sv('<path d="M15 4.5 7.5 12l7.5 7.5"/>',{w:2.8,s:26}),
  toc:sv('<path d="M9.5 6h11M9.5 12h11M9.5 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor" stroke="none"/>',{s:26}),
  markup:sv('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 16.8.8-3.3 5.6-6.6 2.4 2-5.6 6.7z"/>',{s:27,w:1.8}),
@@ -861,14 +876,14 @@ async function storageSheet(){
 function render(){
   l3Init();
   const v=$('#view');
-  if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else renderLibrary(v);
+  if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else if(SET.tab==='hoops')renderHoops(v);else renderLibrary(v);
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
-  const lib3=SET.tab==='library'&&L3.want;
+  const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok);
   v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);
   if(L3.ok&&!R.open){
     const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
-    Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{}});
+    Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{},slots:SET.slots||{}});
     requestAnimationFrame(l3Insets);
   }
   ensureFx();
@@ -880,7 +895,7 @@ function renderTabbar(){
     nb.innerHTML=`<div class="selfoot" style="position:static;flex:1"><button data-s="coll" ${n?'':'disabled'}>${I.folder}Add to…</button><button data-s="want" ${n?'':'disabled'}>${I.plusc}Want to Read</button><button data-s="fin" ${n?'':'disabled'}>${I.checkc}Finished</button><button class="d" data-s="del" ${n?'':'disabled'}>${I.trash}Remove</button></div>`;
     return;
   }
-  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'?' on':''}" data-tab="library">${I.lib}Library</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
+  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'?' on':''}" data-tab="library">${I.lib}Library</button><button class="tab${SET.tab==='hoops'?' on':''}" data-tab="hoops">${I.hoop}Hoops</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import PDFs</button></div>`;}
 function renderLibrary(v){
@@ -962,6 +977,9 @@ function onViewClick(e){
     if(act==='libmore')return libMoreMenu(t.closest('[data-a]'));
     if(act==='import')return doImport();
     if(act==='newcoll')return newCollection();
+    if(act==='hreset'){Lib3D.hoopReset();return;}
+    if(act==='hprev'){Lib3D.hoopSpot(-1);return;}
+    if(act==='hnext'){Lib3D.hoopSpot(1);return;}
     if(act==='seldone'){S.select=null;render();return;}
     if(act==='selall'){const list=BOOKS.filter(b=>inColl(b,SET.coll));S.select=S.select.size===list.length?new Set():new Set(list.map(b=>b.id));render();return;}
     if(act==='resume'){openBookFx(card.dataset.id,card);return;}
@@ -991,10 +1009,12 @@ function l3Init(){
     Lib3D.init($('#scene'),{assetBase:'assets/',
       onOpen:id=>openBookFx(id),
       onOpenStart:id=>{openBook(id);},
-      onOrder:(order,loose)=>saveShelfOrder(order,loose),
+      onOrder:(order,loose,slots)=>saveShelfOrder(order,loose,slots),
       onMenu:id=>{const r=Lib3D.bookRect(id)||{x:innerWidth/2,y:innerHeight/2};const a=el(`<div style="position:fixed;left:${r.x-20}px;top:${r.y-20}px;width:40px;height:40px;pointer-events:none"></div>`);document.body.append(a);const b=book(id);if(b)bookMenu(a,b);setTimeout(()=>a.remove(),50);},
       onHold:on=>{Lib3D.showOptions(on);document.body.classList.toggle('holding3d',on);},
-      onSwipe:dir=>switchTab(dir)});
+      onSwipe:dir=>switchTab(dir),
+      onHoop:(ev,st)=>hoopHud(ev,st)});
+    Lib3D.setHoopBest(SET.hoopBest||0);
     L3.ok=true;
   }catch(e){console.warn('3D unavailable',e);L3.ok=false;}
   return L3.ok;
@@ -1009,11 +1029,11 @@ function l3Insets(){
   Lib3D.setInsets(top,bot);
 }
 let shelfSaveT=0;
-function saveShelfOrder(order,loose){
-  SET.loose=loose||{};
+function saveShelfOrder(order,loose,slots){
+  SET.loose=loose||{};if(slots)SET.slots=slots;
   const full=sortBooks(BOOKS);const inSub=new Set(order);
-  const slots=[];full.forEach((b,i)=>{if(inSub.has(b.id))slots.push(i);});
-  const merged=full.slice();order.forEach((id,k)=>{if(k<slots.length)merged[slots[k]]=book(id);});
+  const at=[];full.forEach((b,i)=>{if(inSub.has(b.id))at.push(i);});
+  const merged=full.slice();order.forEach((id,k)=>{if(k<at.length)merged[at[k]]=book(id);});
   // books thrown off the shelves keep their place in the list after shelved ones
   const seen=new Set(merged.filter(Boolean).map(b=>b.id));const rest=full.filter(b=>!seen.has(b.id));
   const final=[...merged.filter(Boolean),...rest];
@@ -1026,10 +1046,32 @@ function ensureFx(){
   const use=L3.ok&&!R.open;
   $('#stage').classList.toggle('on',use);
   if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
-  Lib3D.setMode(lib&&L3.want?'library':'home');
+  Lib3D.setMode(SET.tab==='hoops'?'hoops':lib&&L3.want?'library':'home');
   Lib3D.setActive(!document.hidden);
 }
 document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden);});
+function renderHoops(v){
+  if(!L3.ok){v.innerHTML=`<div class="hdr"><h1 class="big">Hoops</h1></div><div class="empty-s">Hoops needs 3D graphics, which aren’t available on this device right now.</div>`;return;}
+  v.innerHTML=`<div class="hdr"><h1 class="big">Hoops</h1><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
+  <div class="hud"><div class="hs"><b id="hScore">0</b><span>Score</span></div><div class="hs"><b id="hStreak">0</b><span>Streak</span></div><div class="hs"><b id="hBest">${SET.hoopBest||0}</b><span>Best</span></div></div>
+  <div class="spotbar"><button data-a="hprev" aria-label="Previous spot">‹</button><span id="hSpot">Free throw</span><button data-a="hnext" aria-label="Next spot">›</button></div>
+  <div id="hMsg" class="hmsg"></div><div class="htip">Flick a book upward to shoot · swipe sideways to leave</div>`;
+  setTimeout(()=>hoopHud({type:'init'},Lib3D.hoopState()),60);
+}
+let hMsgT=0;
+function hoopHud(ev,st){
+  if(!st)return;
+  if(st.best>(SET.hoopBest||0)){SET.hoopBest=st.best;saveSettings();}
+  const q=id=>document.getElementById(id);if(!q('hScore'))return;
+  q('hScore').textContent=st.score;q('hStreak').textContent=st.streak;q('hBest').textContent=Math.max(st.best,SET.hoopBest||0);
+  q('hSpot').textContent=`${st.name} · ${st.pts} pt${st.pts>1?'s':''}`;
+  const m=q('hMsg');let txt='',cls='';
+  if(ev.type==='make'){txt=`+${ev.pts}`+(ev.onFire?' 🔥':'');cls='make';}
+  else if(ev.type==='miss'){txt='Miss';cls='miss';}
+  else if(ev.type==='reset'){txt='New game';cls='miss';}
+  if(txt){m.textContent=txt;m.className='hmsg '+cls;void m.offsetWidth;m.classList.add('show');clearTimeout(hMsgT);hMsgT=setTimeout(()=>m.classList.remove('show'),1100);}
+  const tip=document.querySelector('.htip');if(tip&&st.att>0)tip.style.opacity='0';
+}
 function switchTab(dir){
   const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;const n=k+dir;if(n<0||n>=TAB_ORDER.length)return;
   SET.tab=TAB_ORDER[n];saveSettings();render();const v=$('#view');v.scrollTop=0;
@@ -1055,7 +1097,7 @@ async function openBookFx(id,card){
 }
 
 /* swipe left/right between Home and Library */
-const TAB_ORDER=['home','library'];
+const TAB_ORDER=['home','library','hoops'];
 function initTabSwipe(){
   const v=$('#view');let st=null;
   v.addEventListener('touchstart',e=>{

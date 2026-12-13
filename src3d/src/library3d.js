@@ -2,6 +2,7 @@
 // pick up, drag between shelves, and throw around (cannon-es physics).
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import * as Hoop from './hoop.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -197,17 +198,23 @@ function makeBook(info) {
   const edgeMat = new THREE.MeshStandardMaterial({ map: R.tex.edge, roughness: .9 });
   const paperMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
   // page block
-  const pages = new THREE.Mesh(new THREE.BoxGeometry(w - .03, h - .035, t - coverT * 2), [edgeMat, spineMat, edgeMat, edgeMat, paperMat, paperMat]);
-  pages.position.x = .01; pages.castShadow = true; pages.receiveShadow = true; inner.add(pages);
-  // back cover + spine
-  const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, coverT), spineMat); back.position.z = -t / 2 + coverT / 2; back.castShadow = true; inner.add(back);
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(coverT * 1.4, h, t), spineMat); spine.position.x = -w / 2 + coverT * .7; spine.castShadow = true; inner.add(spine);
+  const sx = -w / 2 + .006;           // where the flat covers meet the rounded spine
+  const pw = w - .04, pd = t - coverT * 2 - .008;
+  const pages = new THREE.Mesh(new THREE.BoxGeometry(pw, h - .04, pd), [edgeMat, spineMat, edgeMat, edgeMat, paperMat, paperMat]);
+  pages.position.x = w / 2 - .008 - pw / 2; pages.castShadow = true; pages.receiveShadow = true; inner.add(pages);
+  const fill = new THREE.Mesh(new THREE.BoxGeometry(pages.position.x - pw / 2 - sx, h - .04, pd), spineMat);
+  fill.position.x = sx + (pages.position.x - pw / 2 - sx) / 2; inner.add(fill);
+  // back cover
+  const back = new THREE.Mesh(new THREE.BoxGeometry(w - .006, h, coverT), spineMat); back.position.set(.003, 0, -t / 2 + coverT / 2); back.castShadow = true; inner.add(back);
+  // rounded spine (half cylinder) wrapping the cover edges
+  const spineGeo = new THREE.CylinderGeometry(t / 2 + .002, t / 2 + .002, h + .002, 14, 1, false, Math.PI, Math.PI);
+  const spine = new THREE.Mesh(spineGeo, spineMat); spine.position.x = sx; spine.scale.x = .38; spine.castShadow = true; inner.add(spine);
   // front cover on a hinge at the spine
-  const hinge = new THREE.Group(); hinge.position.set(-w / 2, 0, t / 2 - coverT / 2); inner.add(hinge);
+  const hinge = new THREE.Group(); hinge.position.set(sx, 0, t / 2 - coverT / 2); inner.add(hinge);
   const coverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45, metalness: 0 });
   const insideMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
-  const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, coverT), [spineMat, spineMat, spineMat, spineMat, coverMat, insideMat]);
-  front.position.x = w / 2; front.castShadow = true; hinge.add(front);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(w - .006, h, coverT), [spineMat, spineMat, spineMat, spineMat, coverMat, insideMat]);
+  front.position.x = (w - .006) / 2; front.castShadow = true; hinge.add(front);
   // glow over the first page (used by the opening animation)
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 1.3), new THREE.MeshBasicMaterial({ map: R.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.position.set(.02, 0, t / 2 - coverT * 1.5 + .004); inner.add(glow);
@@ -351,19 +358,39 @@ function slotPos(i, b) {
   const z = FRONT_Z - .13 - b.t / 2;
   return new THREE.Vector3(x, y, z);
 }
+function shelfBooks() { const out = []; for (const b of R.books.values()) if (b.state === 'shelf') out.push(b); return out; }
+function occMap(excl) { const m = new Map(); for (const b of shelfBooks()) if (b !== excl && b.slot >= 0) m.set(b.slot, b); return m; }
+function firstFree(occ, from = 0) { let i = from; while (occ.has(i)) i++; return i; }
+// Where everything goes if `b` is dropped on slot t: empty spot -> just place it;
+// occupied -> nudge that shelf's books toward a gap on the same shelf, else swap.
+function planDrop(t, b, fromSlot) {
+  const occ = occMap(b), plan = new Map(); plan.set(b, t);
+  const x = occ.get(t); if (!x) return plan;
+  const row = Math.floor(t / R.cols), r0 = row * R.cols, r1 = r0 + R.cols - 1;
+  let gap = -1;
+  for (let i = t + 1; i <= r1; i++) if (!occ.has(i)) { gap = i; break; }
+  if (gap >= 0) { for (let i = t; i < gap; i++) plan.set(occ.get(i), i + 1); return plan; }
+  for (let i = t - 1; i >= r0; i--) if (!occ.has(i)) { gap = i; break; }
+  if (gap >= 0) { for (let i = gap + 1; i <= t; i++) plan.set(occ.get(i), i - 1); return plan; }
+  if (fromSlot != null && fromSlot >= 0) { plan.set(x, fromSlot); return plan; }
+  plan.set(x, firstFree(occ, t + 1)); return plan;
+}
 function relayoutShelf() {
-  const list = R.order.map(id => R.books.get(id)).filter(b => b && b.state === 'shelf');
-  let i = 0;
-  for (const b of list) {
-    if (R.drag && R.drag.insert === i) i++;
-    b.slot = i; b.target.copy(slotPos(i, b)); i++;
+  const plan = R.drag && R.drag.plan;
+  for (const b of shelfBooks()) {
+    if (b.slot < 0) b.slot = firstFree(occMap(b));
+    const s = plan && plan.has(b) ? plan.get(b) : b.slot;
+    b.target.copy(slotPos(s, b));
   }
-  R.shelfCount = i;
+  R.order = shelfBooks().sort((a, b) => a.slot - b.slot).map(b => b.id);
 }
 function neededRows() {
-  const n = R.order.filter(id => R.books.get(id)?.state === 'shelf').length + (R.drag ? 1 : 0);
-  return Math.max(4, Math.ceil((n + 1) / R.cols) + 1);
+  let m = -1; for (const b of shelfBooks()) m = Math.max(m, b.slot);
+  if (R.drag && R.drag.plan) for (const v of R.drag.plan.values()) m = Math.max(m, v);
+  return Math.max(4, Math.floor(m / R.cols) + 3);
 }
+function slotsObj() { const o = {}; for (const b of shelfBooks()) if (b.slot >= 0) o[b.id] = b.slot; return o; }
+function emitOrder() { relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap(), slotsObj()); }
 
 /* ---------------- physics helpers ---------------- */
 function makeBody(b, type) {
@@ -379,7 +406,7 @@ function onCollide(b, e) {
   const other = e.body.userData?.book; let v = 0;
   try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { }
   if (v > 2.2) R.cb.onImpact && R.cb.onImpact(Math.min(1, v / 10));
-  if (other && other.state === 'shelf' && v > 4.2 && R.order.length) R.knock.push({ b: other, v: b.body.velocity.clone() });
+  if (other && other.state === 'shelf' && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
 }
 function setLoose(b, vel, angVel) {
   b.state = 'loose';
@@ -405,7 +432,11 @@ function worldAt(x, y, z) {
   return ray.ray.intersectPlane(pl, out) || out.set(0, 0, z);
 }
 function onDown(e) {
-  if (!R.active || R.opening || R.mode !== 'library') return;
+  if (R.active && R.view === 'hoops' && R.mode === 'hoops' && R.hoop && !R.xfading) {
+    R.canvas.setPointerCapture?.(e.pointerId); R.hptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY };
+    Hoop.hoopDown(R.hoop, e.clientX, e.clientY); return;
+  }
+  if (!R.active || R.opening || R.mode !== 'library' || R.view !== 'room') return;
   R.canvas.setPointerCapture?.(e.pointerId);
   const p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending' };
   p.book = pickBook(e.clientX, e.clientY);
@@ -413,6 +444,7 @@ function onDown(e) {
   if (p.book) p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') startHold(p); }, 230);
 }
 function onMove(e) {
+  if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY); return; }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return;
   const now = performance.now();
   p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 8) p.hist.shift();
@@ -436,6 +468,11 @@ function fingerVel(p) {
   return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt };
 }
 function onUp(e) {
+  if (R.hptr && R.hptr.id === e.pointerId) {
+    const h = R.hptr; R.hptr = null; const dx = e.clientX - h.sx, dy = e.clientY - h.sy;
+    if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 2) { R.hoop.aim = null; R.cb.onSwipe && R.cb.onSwipe(dx < 0 ? 1 : -1); return; }
+    Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt); return;
+  }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
   const v = fingerVel(p);
   if (p.mode === 'pending') { if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id); return; }
@@ -449,7 +486,7 @@ function startHold(p) {
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
   b.state = 'held';
   const goal = worldAt(p.x, p.y, HOLD_Z);
-  R.drag = { b, goal, insert: wasShelf ? b.slot : null, from: wasShelf ? b.slot : null, sx: p.x, sy: p.y, wasShelf, prev: b.grp.position.clone() };
+  R.drag = { b, goal, insert: undefined, plan: null, from: wasShelf ? b.slot : -1, sx: p.x, sy: p.y, wasShelf, prev: b.grp.position.clone() };
   makeBody(b, 'kin');
   R.cb.onHold && R.cb.onHold(true);
   navigator.vibrate && navigator.vibrate(8);
@@ -457,54 +494,46 @@ function startHold(p) {
 }
 function overOptions(x, y) { const el = R.optEl; if (!el) return false; const r = el.getBoundingClientRect(); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 30; }
 function dropIndexAt(pos) {
-  // shelf row whose book band contains y
   const r = Math.floor((R.caseTop - pos.y) / P);
   if (r < 0 || r >= R.rows || Math.abs(pos.x) > R.caseW / 2 + .2) return null;
   const c = clamp(Math.floor((pos.x + R.caseW / 2 - .08) / S), 0, R.cols - 1);
-  const shelfN = R.order.filter(id => { const b = R.books.get(id); return b && b.state === 'shelf'; }).length;
-  return clamp(r * R.cols + c, 0, shelfN);
+  return r * R.cols + c;
 }
 function updateDrop() {
   const d = R.drag; if (!d) return;
   const over = overOptions(d.sx, d.sy);
   R.optEl && R.optEl.classList.toggle('hot', over);
   const idx = over ? null : dropIndexAt(d.goal);
-  if (idx !== d.insert) { d.insert = idx; relayoutShelf(); }
+  if (idx !== d.insert) { d.insert = idx; d.plan = idx == null ? null : planDrop(idx, d.b, d.from); relayoutShelf(); }
 }
 function endHold(x, y, v) {
-  const d = R.drag; const b = d.b; R.drag = null;
+  const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy);
   const toOptions = overOptions(x, y);
   const scale = R.wpp;
   if (toOptions) {
-    putOnShelf(b, d.wasShelf ? d.from : null);
+    placeOnShelf(b, d.wasShelf ? d.from : -1);
     R.cb.onMenu && R.cb.onMenu(b.id);
   } else if (speed > 650) {
     const vel = new CANNON.Vec3(v.vx * scale * 1.15, -v.vy * scale * 1.15 + 2, -(1.5 + Math.random() * 2.5));
     const spin = speed * scale * .9;
-    setLoose(b, vel, new CANNON.Vec3((Math.random() - .5) * spin, (Math.random() - .5) * spin, (Math.random() - .5) * spin));
+    b.slot = -1; setLoose(b, vel, new CANNON.Vec3((Math.random() - .5) * spin, (Math.random() - .5) * spin, (Math.random() - .5) * spin));
     b.coverVel += .4;
-    removeFromOrder(b.id); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
-  } else if (d.insert != null) {
-    putOnShelf(b, d.insert);
+  } else if (plan) {
+    for (const [bk, sl] of plan) bk.slot = sl;
+    placeOnShelf(b, plan.get(b));
   } else {
-    setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
-    removeFromOrder(b.id); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+    b.slot = -1; setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
   }
-  relayoutShelf(); ensureRows(); R.dirty = true;
+  ensureRows(); emitOrder(); R.dirty = true;
 }
 function removeFromOrder(id) { const k = R.order.indexOf(id); if (k >= 0) R.order.splice(k, 1); }
-function putOnShelf(b, idx) {
+function placeOnShelf(b, slot) {
   if (b.body) { R.world.removeBody(b.body); b.body = null; }
-  removeFromOrder(b.id);
-  const shelfIds = R.order.filter(id => R.books.get(id)?.state === 'shelf');
-  idx = idx == null ? shelfIds.length : clamp(idx, 0, shelfIds.length);
-  const before = shelfIds[idx];
-  const k = before ? R.order.indexOf(before) : R.order.length;
-  R.order.splice(k, 0, b.id);
-  b.state = 'shelf'; makeBody(b, 'kin');
-  R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+  b.state = 'shelf';
+  b.slot = slot != null && slot >= 0 && !occMap(b).has(slot) ? slot : firstFree(occMap(b));
+  makeBody(b, 'kin');
 }
 function looseMap() {
   const m = {};
@@ -534,7 +563,7 @@ function fitCamera() {
   R.wpp = R.visH / h;
   R.insetTopW = R.insetTop * R.wpp; R.insetBotW = R.insetBot * R.wpp;
   R.camera.updateProjectionMatrix();
-  R.scene.fog.near = R.dist + 1.5; R.scene.fog.far = R.dist + 14;
+  R.scene.fog.near = R.dist + 1.5; R.scene.fog.far = R.dist + 14; R.dust.material.uniforms.uBox.value.set(6, 7, 4);
   const sc = R.key.shadow.camera; sc.top = R.visH / 2 + .8; sc.bottom = -R.visH / 2 - .8; sc.left = -2.8; sc.right = 2.8; sc.far = 20; sc.updateProjectionMatrix();
   R.dust.material.uniforms.uPx.value = R.renderer.getPixelRatio() * h / 700;
   updateScrollRange(); R.dirty = true;
@@ -619,11 +648,28 @@ function tickOpen(now, dt) {
 function resetAfterOpen(id) {
   const b = R.books.get(id); if (!b) return;
   b.coverAng = 0; b.glow.material.opacity = 0; b.grp.scale.setScalar(1);
-  if (b.state === 'opening') { b.state = 'shelf'; if (!R.order.includes(b.id)) R.order.push(b.id); makeBody(b, 'kin'); }
+  if (b.state === 'opening') { b.state = 'shelf'; if (b.slot < 0 || occMap(b).has(b.slot)) b.slot = firstFree(occMap(b)); makeBody(b, 'kin'); }
   relayoutShelf();
   const pos = b.target; b.grp.position.copy(pos);
   R.dim = 0; R.fade = 0; R.dirty = true;
 }
+
+/* ---------------- hoop corner ---------------- */
+function ensureHoop() {
+  if (R.hoop) return R.hoop;
+  R.hoop = Hoop.createHoop(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot });
+  if (R.hoopBest) R.hoop.best = R.hoopBest;
+  Hoop.ensureReady(R.hoop);
+  return R.hoop;
+}
+function applyViewSettings() {
+  const sc = R.key.shadow.camera;
+  if (R.view === 'hoops') { R.scene.fog.near = 16; R.scene.fog.far = 40; sc.top = 6; sc.bottom = -6; sc.left = -7; sc.right = 7; sc.far = 30; R.camera.fov = 58; }
+  else { R.camera.fov = 44; fitCamera(); return; }
+  sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix();
+  R.dust.material.uniforms.uBox.value.set(9, 6, 9);
+}
+function hoopEvt(ev) { R.cb.onHoop && R.cb.onHoop(ev, Hoop.hoopStats(R.hoop)); }
 
 /* ---------------- main loop ---------------- */
 const tmpPose = { p: new THREE.Vector3(), t: new THREE.Vector3() };
@@ -632,9 +678,17 @@ function frame(now) {
   if (!R.active) { R.raf = 0; return; }
   R.raf = requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - (R.last || now)) / 1000); R.last = now;
+  const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
+  if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
   // mode transition
-  const goalMode = R.mode === 'library' ? 1 : 0;
+  // switching between the bookcase room and the hoop corner: quick fade through black
+  const wantView = R.mode === 'hoops' ? 'hoops' : 'room';
+  if (wantView !== R.view) {
+    R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22);
+    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); R.view = wantView; applyViewSettings(); }
+  } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
+  const goalMode = R.mode === 'library' ? 1 : (R.mode === 'home' ? 0 : R.modeT);
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
   // scroll inertia + bounds
   if (!R.ptr || R.ptr.mode !== 'scroll') {
@@ -651,7 +705,9 @@ function frame(now) {
     R.drag.goal.copy(worldAt(R.drag.sx, R.drag.sy, HOLD_Z)); updateDrop();
   }
   // camera
-  cameraPose(tmpPose);
+  if (R.view === 'hoops' && R.hoop) { tmpPose.p.copy(R.hoop.cam.p); tmpPose.t.copy(R.hoop.cam.t); }
+  else if (R.closeup) { const c = R.closeup.grp.position; tmpPose.t.copy(c); tmpPose.p.set(c.x - 1.5, c.y + .35, c.z + 2.4); }
+  else cameraPose(tmpPose);
   R.camera.position.copy(tmpPose.p);
   // gentle handheld sway for a cinematic feel
   R.camera.position.x += Math.sin(R.time * .23) * .012; R.camera.position.y += Math.sin(R.time * .31) * .008;
@@ -659,8 +715,8 @@ function frame(now) {
   // knocked books
   while (R.knock.length) {
     const k = R.knock.shift(); if (k.b.state !== 'shelf') continue;
-    removeFromOrder(k.b.id); const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
-    relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap());
+    k.b.slot = -1; const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
+    emitOrder();
   }
   // held book follows finger
   if (R.drag) {
@@ -678,7 +734,7 @@ function frame(now) {
   let anyAwake = false;
   for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { anyAwake = true; break; }
   if (anyAwake || R.drag) { R.world.step(1 / 60, dt, 3); R.dirty = true; R.settled = false; }
-  else if (!R.settled) { R.settled = true; R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap()); }
+  else if (!R.settled) { R.settled = true; emitOrder(); }
   // books
   for (const b of R.books.values()) {
     if (b.state === 'shelf') {
@@ -706,19 +762,26 @@ function frame(now) {
     b.hinge.rotation.y = b.coverAng;
   }
   tickOpen(now, dt);
+  if (R.view === 'hoops' && R.hoop) Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt);
   // lights follow the view
   const cy = R.camera.position.y - .12;
+  if (R.view === 'hoops') {
+    const cx = Hoop.HX;
+    R.key.position.set(cx - 4, 9, 7); R.key.target.position.set(cx, 1.5, 1.5); R.key.target.updateMatrixWorld();
+    R.lampL.position.set(cx - 2.6, 3.6, .6); R.lampR.position.set(cx + 2.6, 3.2, 1.2);
+  } else {
   R.key.position.set(-3.2, cy + 4.5, 4.5); R.key.target.position.set(.3, cy - .6, 0); R.key.target.updateMatrixWorld();
   R.lampL.position.set(-R.caseW / 2 - .1, cy + 1.1, 1.4); R.lampR.position.set(R.caseW / 2 + .2, cy - 1.2, 1.5);
+  }
   const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03;
   R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick);
   for (const s of R.sconces) { const f = .85 + Math.sin(R.time * 9 + s.ph) * .08 + Math.sin(R.time * 23 + s.ph) * .05; s.flame.material.opacity = f; s.core.scale.set(.16 * f, .24 * f, 1); }
   // light shafts + dust follow the camera region
-  R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
+  if (R.view === 'hoops') R.shafts.position.set(Hoop.HX - 1, 2.5, 1.5); else R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
   R.shafts.children.forEach((m, i) => { m.material.opacity = (.055 + Math.sin(R.time * .4 + i * 1.7) * .02) * (1 - R.dim); });
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = 1 - R.dim * .7;
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
-  R.canvas.style.opacity = String(1 - R.fade);
+  R.canvas.style.opacity = String(1 - Math.max(R.fade, R.xf));
   R.renderer.render(R.scene, R.camera);
 }
 
@@ -737,7 +800,7 @@ export function init(canvas, cb) {
   const physMat = new CANNON.Material('m'); world.addContactMaterial(new CANNON.ContactMaterial(physMat, physMat, { friction: .45, restitution: .22 }));
   world.defaultContactMaterial.friction = .45;
   R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
-    insetTop: 120, insetBot: 100, mode: 'library', modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true, sconces: [] };
+    insetTop: 120, insetBot: 100, mode: 'library', view: 'room', xf: 0, xfading: false, modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true, sconces: [] };
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: pageEdgeTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
   // lights
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a1408, .75));
@@ -781,8 +844,14 @@ export function setBooks(list, opts = {}) {
       if (L) { b.grp.position.set(L[0], L[1], L[2]); b.grp.quaternion.set(L[3], L[4], L[5], L[6]); setLoose(b); }
     } else updateBookInfo(b, info);
   }
-  // order = given list order for shelved books
-  R.order = list.map(b => b.id).filter(id => R.books.get(id).state !== 'loose');
+  // shelf spots: keep saved spots, then fill the rest in list order
+  const saved = opts.slots || {}; const taken = new Set();
+  for (const info of list) { const b = R.books.get(info.id); if (b.state !== 'shelf') continue;
+    const sv = saved[info.id];
+    if (Number.isInteger(sv) && sv >= 0 && !taken.has(sv)) { b.slot = sv; taken.add(sv); }
+    else if (b.slot >= 0 && !taken.has(b.slot)) taken.add(b.slot);
+    else b.slot = -1; }
+  for (const info of list) { const b = R.books.get(info.id); if (b.state === 'shelf' && b.slot < 0) { let i = 0; while (taken.has(i)) i++; b.slot = i; taken.add(i); } }
   for (const b of R.books.values()) if (b.state === 'shelf' && !b.body) makeBody(b, 'kin');
   const fresh = !R.rows || R.firstLayout !== true;
   ensureRows(); relayoutShelf(); fitCamera();
@@ -791,7 +860,16 @@ export function setBooks(list, opts = {}) {
   R.dirty = true;
 }
 export function setInsets(top, bot) { if (!R) return; R.insetTop = top; R.insetBot = bot; fitCamera(); }
-export function setMode(m, instant) { if (!R) return; R.mode = m; if (instant) R.modeT = m === 'library' ? 1 : 0; }
+export function setMode(m, instant) {
+  if (!R) return; R.mode = m;
+  if (instant) { R.modeT = m === 'library' ? 1 : 0; R.view = m === 'hoops' ? 'hoops' : 'room'; if (R.view === 'hoops') ensureHoop(); applyViewSettings(); }
+  if (m === 'hoops' && R.woodReady) ensureHoop();
+}
+export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }
+export function hoopReset() { if (R && R.hoop) { Hoop.resetGame(R.hoop); hoopEvt({ type: 'reset' }); } }
+export function hoopState() { return R && R.hoop ? Hoop.hoopStats(R.hoop) : null; }
+export function setHoopBest(v) { if (!R) return; R.hoopBest = v; if (R.hoop) R.hoop.best = Math.max(R.hoop.best, v); }
+export function _shoot(vx, vy) { if (R && R.hoop) { Hoop.ensureReady(R.hoop); R.hoop.ready.position.copy(R.camera.position).add(new THREE.Vector3(0, -.34, -.85).applyQuaternion(R.camera.quaternion)); Hoop.shoot(R.hoop, vx, vy, hoopEvt); } }
 export function setActive(on) {
   if (!R) return; R.active = on;
   if (on && !R.raf) { R.last = 0; R.raf = requestAnimationFrame(frame); }
@@ -814,3 +892,11 @@ export function _throw(id, vx, vy) {
   b.state = 'held'; b.grp.position.z = HOLD_Z; makeBody(b, 'kin');
   endHold(200, 400, { vx, vy });
 }
+// test hook: pick up a book and drop it on shelf spot `slot`
+export function _dropAt(id, slot) {
+  const b = R.books.get(id); if (!b) return;
+  const from = b.state === 'shelf' ? b.slot : -1;
+  b.state = 'held'; R.drag = { b, goal: b.grp.position.clone(), insert: slot, plan: planDrop(slot, b, from), from, sx: 0, sy: 0, wasShelf: from >= 0 };
+  endHold(200, 400, { vx: 0, vy: 0 });
+}
+export function _bookCloseup(id) { const b = R.books.get(id); R.closeup = b; }
