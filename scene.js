@@ -67,11 +67,52 @@ function burnPixels(src, map, L, kind, live, t, out) {
   }
 }
 
+/* ============ water damage ============ */
+// W: how wet it is right now (darker, greyer, see-through paper). C: how badly it was ever soaked (tide lines, ripples)
+function wetArt(c, W, C, seed, see) {
+  if (!(W > .01 || C > .01)) return;
+  const g = c.getContext('2d'), w = c.width, h = c.height, r = rng(seed || 1), u = Math.min(w, h);
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  if (W > .01 && see) { g.globalAlpha = .1 * W; g.translate(w, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; }
+  if (C > .01) {
+    // tide lines: where the water wicked in from the edges and stopped, a wavy brown line with a yellowed band outside it
+    const edges = [['b', .16 + .42 * C], [r() < .5 ? 'l' : 'r', .08 + .3 * C]]; if (C > .5) edges.push(['t', .05 + .12 * C]);
+    for (const [e, depth] of edges) {
+      const horiz = e === 'b' || e === 't', len = horiz ? w : h, across = horiz ? h : w, ph = r() * 9;
+      for (let line = 0; line < 3; line++) {
+        const d = depth * (1 - line * .22) * across, pts = [];
+        for (let i = 0; i <= 48; i++) { const t = i / 48, wob = (Math.sin(t * 11 + ph + line) * .5 + Math.sin(t * 27 + ph * 2) * .3 + Math.sin(t * 5 - ph) * .6) * across * .035; pts.push([t * len, d + wob]); }
+        const map = ([a, dd]) => e === 'b' ? [a, h - dd] : e === 't' ? [a, dd] : e === 'l' ? [dd, a] : [w - dd, a];
+        g.beginPath(); pts.forEach((pt, i) => { const [x, y] = map(pt); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+        if (!line) { const c1 = map([len, 0]), c0 = map([0, 0]); g.lineTo(c1[0], c1[1]); g.lineTo(c0[0], c0[1]); g.closePath(); g.fillStyle = `rgba(170,130,60,${.09 * C})`; g.fill(); g.beginPath(); pts.forEach((pt, i) => { const [x, y] = map(pt); i ? g.lineTo(x, y) : g.moveTo(x, y); }); }
+        g.strokeStyle = `rgba(110,74,28,${(.5 - line * .15) * C})`; g.lineWidth = u * (.006 - line * .0015); g.stroke();
+      }
+    }
+    // the paper dried in ripples: soft light and dark bands
+    for (let k = 0; k < 16; k++) {
+      const y0 = (k + .5) / 16 * h, ph = r() * 6, dark = k % 2;
+      g.strokeStyle = dark ? `rgba(40,30,15,${.07 * C})` : `rgba(255,250,235,${.09 * C})`; g.lineWidth = h / 16 * .55;
+      g.beginPath(); for (let x = 0; x <= w; x += w / 24) { const y = y0 + Math.sin(x / w * 7 + ph) * h * .02; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    }
+    g.fillStyle = `rgba(190,160,100,${.1 * C})`; g.fillRect(0, 0, w, h);
+  }
+  if (W > .01) {
+    g.fillStyle = `rgba(60,68,72,${.38 * W})`; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 6; k++) { const x = r() * w, y = r() * h, R = u * (.1 + r() * .3), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(30,36,40,${.25 * W})`); gr.addColorStop(1, 'rgba(30,36,40,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); }
+  }
+  g.restore();
+}
+const wetCover = (c, W, C, seed) => wetArt(c, W, C, (seed || 1) * 7 + 3, false);
+const wetPage = (c, p, W, C, seed) => wetArt(c, W, C, (seed || 1) + p * 131, true);
+// how wet a copy is now: it dries over three days (the ripples and tide lines stay)
+const wetNow = d => d && d.wet ? d.wet * clamp(1 - (Date.now() - (d.wetAt || 0)) / (3 * 864e5), 0, 1) : 0;
+
 /* ============ persistent damage art ============ */
 async function damagedCover(coverSrc, dmg, title) {
   const burn = clamp(dmg && dmg.burn || 0, 0, 1);
   let img = null; try { if (coverSrc) img = await loadImg(coverSrc); } catch (e) { }
   const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
+  wetCover(ch.canvas, wetNow(dmg), dmg && dmg.crinkle || 0, dmg && dmg.seed || 1);
   return burn > .4 ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
 // how a burnt copy's pages look: an overlay (multiplied on) and a mask (what's left of the page).
@@ -143,10 +184,11 @@ const Snd = {
   },
   fireStart() {
     if (!this.ctx || this.fire) return;
+    if (this.kind === 'rain') return this.rainStart();
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .6);
     const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(); return { s, g }; };
     const rumble = loop(this.brown, 'lowpass', 380, .5, .55), hiss = loop(this.white, 'bandpass', 2600, .5, .018);
-    const F = this.fire = { bus, rumble, hiss, level: 0, next: c.currentTime, iv: 0 };
+    const F = this.fire = { kind: 'fire', bus, rumble, hiss, level: 0, next: c.currentTime, iv: 0 };
     F.iv = setInterval(() => {
       if (!this.ctx || !this.fire) return;
       const tnow = c.currentTime; if (F.next < tnow) F.next = tnow;
@@ -158,8 +200,43 @@ const Snd = {
       }
     }, 60);
   },
-  fireLevel(k) { const F = this.fire; if (!F) return; F.level = k; const t = this.ctx.currentTime; F.rumble.g.gain.setTargetAtTime(.55 + k * .9, t, .3); F.hiss.g.gain.setTargetAtTime(.018 + k * .06, t, .3); },
-  fireStop() { const F = this.fire; if (!F) return; this.fire = null; clearInterval(F.iv); const t = this.ctx.currentTime; F.bus.gain.setTargetAtTime(0, t, .25); setTimeout(() => { try { F.rumble.s.stop(); F.hiss.s.stop(); F.bus.disconnect(); } catch (e) { } }, 1500); },
+  fireLevel(k) { const F = this.fire; if (!F || F.kind !== 'fire') return; F.level = k; const t = this.ctx.currentTime; F.rumble.g.gain.setTargetAtTime(.55 + k * .9, t, .3); F.hiss.g.gain.setTargetAtTime(.018 + k * .06, t, .3); },
+  fireStop() { const F = this.fire; if (!F) return; this.fire = null; clearInterval(F.iv); const t = this.ctx.currentTime; F.bus.gain.setTargetAtTime(0, t, .25); setTimeout(() => { try { for (const l of F.loops || [F.rumble, F.hiss]) l.s.stop(); F.bus.disconnect(); } catch (e) { } }, 1500); },
+  // steady rain on gravel and leaves, drops ticking on the eave and the porch, the odd far-off roll of thunder
+  rainStart() {
+    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .8);
+    const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(0, Math.random() * buf.duration); return { s, g }; };
+    const loops = [loop(this.brown, 'lowpass', 700, .5, .42), loop(this.white, 'bandpass', 2400, .35, .07), loop(this.white, 'highpass', 6500, .5, .018), loop(this.brown, 'bandpass', 260, .7, .25)];
+    const F = this.fire = { kind: 'rain', bus, loops, next: c.currentTime, iv: 0, thunder: c.currentTime + 20 + Math.random() * 40 };
+    F.iv = setInterval(() => {
+      if (!this.ctx || this.fire !== F) return;
+      const tnow = c.currentTime; if (F.next < tnow) F.next = tnow;
+      while (F.next < tnow + .15) {
+        const t = F.next, r = Math.random();
+        if (r < .07) { // a fat drop off the eave onto the boards
+          const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(700 + Math.random() * 700, t); o.frequency.exponentialRampToValueAtTime(260, t + .05);
+          g.gain.setValueAtTime(.06 + Math.random() * .08, t); g.gain.exponentialRampToValueAtTime(.0001, t + .07); o.connect(g); g.connect(bus); o.start(t); o.stop(t + .08);
+        } else this.noise(this.white, t, .004 + Math.random() * .012, 'bandpass', 1800 + Math.random() * 5000, 1, Math.pow(Math.random(), 2) * .16, .001, bus);
+        F.next += -Math.log(1 - Math.random()) / 45;
+      }
+      if (tnow > F.thunder) {
+        F.thunder = tnow + 45 + Math.random() * 80;
+        const n = this.noise(this.brown, tnow, 3.6, 'lowpass', 140, .6, .6, 1.2, bus); n.fl.frequency.setValueAtTime(90, tnow); n.fl.frequency.linearRampToValueAtTime(220, tnow + 1.2); n.fl.frequency.linearRampToValueAtTime(80, tnow + 3.4);
+      }
+    }, 60);
+  },
+  splash(k = 1) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    this.noise(this.brown, t, .5 * k + .2, 'lowpass', 700, .7, .7 * k, .004);
+    this.noise(this.white, t, .3 * k + .1, 'bandpass', 1400, .8, .25 * k, .003);
+    for (let i = 0; i < 3 + k * 6; i++) { const at = t + .05 + Math.random() * .5 * k, o = c.createOscillator(), g = c.createGain(), f = 300 + Math.random() * 500; o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 2.2, at + .05); g.gain.setValueAtTime(.05 * k, at); g.gain.exponentialRampToValueAtTime(.0001, at + .06); o.connect(g); g.connect(this.out); o.start(at); o.stop(at + .07); }
+  },
+  // a soggy page flopping over
+  slap() {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime + .12;
+    this.noise(this.white, t, .07, 'lowpass', 1300, .7, .4, .002);
+    const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + .09); g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + .14);
+  },
   tear(k = 1, dur = .12) { if (!this.ok()) return; const t = this.ctx.currentTime, n = Math.round(dur / .007); for (let i = 0; i < n; i++) this.noise(this.white, t + i * .007 + Math.random() * .004, .01 + Math.random() * .018, 'bandpass', 1800 + Math.random() * 3800, 1.1, (.12 + Math.random() * .3) * k, .001); },
   rip() { if (!this.ok()) return; this.tear(1.3, .32); const t = this.ctx.currentTime; this.noise(this.white, t, .35, 'bandpass', 900, .7, .25, .01); },
   crumple() { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 46; i++) { const at = t + Math.pow(Math.random(), 1.4) * .55; this.noise(this.white, at, .008 + Math.random() * .03, 'bandpass', 2000 + Math.random() * 5000, 1.4, .1 + Math.random() * .25, .001); } },
@@ -197,12 +274,16 @@ function charrer(img, seed, title) {
 }
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
-  start(sound) { Hearth.on = true; Snd.on = sound !== false; if (Snd.ctx && Snd.on) Snd.fireStart(); },
+  start(sound, kind) {
+    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' ? 'rain' : 'fire';
+    if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
+    if (Snd.ctx && Snd.on) Snd.fireStart();
+  },
   stop() { Hearth.on = false; Snd.fireStop(); },
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
-  damagedCover, edgeArt, creaseArt, charrer,
+  damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow,
 };
 window.Hearth = Hearth;
 document.addEventListener('visibilitychange', () => {

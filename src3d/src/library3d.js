@@ -192,7 +192,7 @@ function hashHue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.ch
 function makeBook(info) {
   const ratio = info.ratio || 1.45;
   const h = 1.0, w = clamp(h / ratio, .55, .85);
-  const t = clamp(0.07 + (info.pages || 200) * 0.00075, 0.09, 0.32);
+  const t = clamp(0.07 + (info.pages || 200) * 0.00075, 0.09, 0.32) * (1 + .95 * (info.swell || 0)); // a waterlogged book swells
   const coverT = 0.018;
   const grp = new THREE.Group(); grp.userData.id = info.id;
   const inner = new THREE.Group(); grp.add(inner); // inner lets us offset pivot for opening
@@ -253,9 +253,10 @@ function updateBookInfo(b, info) {
     if (b.plate.material.map) b.plate.material.map.dispose();
     b.plate.material.map = plateTex(info.plate || '', info.plateKind); b.plate.material.needsUpdate = true;
   }
-  if ((b.info.burn || 0) !== (info.burn || 0)) {
-    // scorched page edges: the paper darkens toward charcoal as the burn level rises
+  if ((b.info.burn || 0) !== (info.burn || 0) || (b.info.swell || 0) !== (info.swell || 0) || (b.info.wet || 0) !== (info.wet || 0)) {
+    // scorched page edges: the paper darkens toward charcoal as the burn level rises; water yellows and greys it
     const k = clamp(info.burn || 0, 0, 1), c = new THREE.Color(1, 1, 1).lerp(new THREE.Color(.16, .11, .08), Math.pow(k, .7));
+    c.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.9, .8, .6), (info.swell || 0) * .6).lerp(new THREE.Color(.6, .62, .6), (info.wet || 0) * .7));
     b.edgeMat.color.copy(c); b.paperMat.color.copy(c); b.insideMat.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), k));
     R.dirty = true;
   }
@@ -902,8 +903,10 @@ export function setBooks(list, opts = {}) {
   const loose = opts.loose || {};
   for (const info of list) {
     let b = R.books.get(info.id);
+    if (b && b.state === 'shelf' && (b.info.swell || 0) !== (info.swell || 0)) { const slot = b.slot; disposeBook(b); R.books.delete(info.id); b = null; R.reslot = R.reslot || {}; R.reslot[info.id] = slot; }
     if (!b) {
       b = makeBook(info); R.books.set(info.id, b);
+      if (R.reslot && R.reslot[info.id] != null) { b.slot = R.reslot[info.id]; delete R.reslot[info.id]; }
       const L = loose[info.id];
       if (L) { b.grp.position.set(L[0], L[1], L[2]); b.grp.quaternion.set(L[3], L[4], L[5], L[6]); setLoose(b); }
     } else updateBookInfo(b, info);

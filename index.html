@@ -274,6 +274,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .finbar .pbtn{padding:8px 14px;font-size:14px}
 .disp{padding:6px 0;width:min(330px,calc(100vw - 24px))}
 .d-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:.5px solid rgba(84,84,88,.45)}
+.d-row .seg{margin:0;flex:0 0 auto}.d-row .seg button{padding:5px 10px;font-size:13px}
 .d-row:last-child{border-bottom:0}
 .d-row input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:#555;outline:0}
 .d-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
@@ -491,8 +492,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=31"></script>
-<script src="lib3d.js?v=31" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=32"></script>
+<script src="lib3d.js?v=32" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1110,7 +1111,7 @@ function l3Init(){
 addEventListener('lib3d',()=>{if(!R.open)render();});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
-function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
+function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
 function l3Insets(){
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
   const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
@@ -1640,8 +1641,8 @@ function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
-    <div class="d-row"><span>Fireplace</span><button class="sw${SET.scene?' on':''}" data-d="scene" aria-label="Fireplace scene"></button></div>
-    <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Fire Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Fire sounds"></button></div>
+    <div class="d-row"><span>Scene</span><div class="seg">${[['','Off'],['fire','Fireplace'],['rain','Garden']].map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
+    <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
     ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Buy a New Copy</button></div>':''}
@@ -1652,7 +1653,7 @@ function openDisplay(anchor){
   c.onclick=e=>{
     const t=e.target;
     if(t.closest('[data-d=newcopy]')){closeOverlays();newCopy(R.book);return;}
-    if(t.closest('[data-d=scene]')){setScene(!SET.scene);t.closest('.sw').classList.toggle('on',!!SET.scene);$('#sndrow',c).hidden=!SET.scene;}
+    const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
     const th=t.closest('[data-th]');if(th){SET.theme=th.dataset.th;saveSettings();const rc=$('#reader').classList;THEMES.forEach(x=>rc.remove('th-'+x.id));rc.add('th-'+SET.theme);$$('.th',c).forEach(x=>x.classList.toggle('on',x===th));}
@@ -1916,14 +1917,14 @@ window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout()
 
 
 /* ================= fireplace scene + book damage ================= */
-const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||Object.keys(b.damage.torn||{}).length));
+const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||Object.keys(b.damage.torn||{}).length));
 function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
 async function newCopy(b){
   if(!await ask({title:'Buy a New Copy?',message:'Your damaged copy goes away and a clean one takes its place. Your highlights, notes and progress stay.',buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
   b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();if(SET.scene)startFireside();}render();toast('A fresh copy is on your shelf');
 }
-function setScene(on){
-  SET.scene=on?'fire':'';saveSettings();
+function setScene(kind){
+  SET.scene=kind==='rain'?'rain':kind?'fire':'';saveSettings();
   if(!R.open)return;
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
   applyDmgReader();
@@ -1939,13 +1940,18 @@ function startFireside(){
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
       onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
       onTap:()=>setChrome(!R.chrome),
-      onTurn:()=>{if(SET.sceneSound)Hearth.swish();},
+      onTurn:()=>{if(!SET.sceneSound)return;if(Hearth.wetNow(R.book?.damage)>.12)Hearth.snd.slap();else Hearth.swish();},
       onInteract:()=>Hearth.unlock(),
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
       onNewCopy:()=>newCopy(R.book),
-      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn};},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0};},
+      wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
+      // pulled out of a puddle: it's soaked now, dries over a few days, and stays rippled and stained
+      onBookSoak:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.wet=Math.max(Hearth.wetNow(d),Math.min(1,L));d.wetAt=Date.now();d.crinkle=Math.max(d.crinkle||0,Math.min(1,L));
+        try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
+        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
       // a leaf torn out in the room: both of its sides go with it
       onTear:leaf=>{const b=R.book;if(!b)return;const d=dmgOf(b),at=Date.now();for(const q of leaf)d.torn[q]={fate:'torn',taped:false,at,leaf:[...leaf]};saveBook(b);applyDmgReader();},
       onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b);let ch=false;for(const q of leaf){const t=d.torn[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
@@ -1958,8 +1964,8 @@ function startFireside(){
     },{assetBase:'assets/'});
     const s0=R.sizes[0]||{w:1,h:1.45};
     // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
-    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan,skipFirst:R.book.coverPage==null||R.book.coverPage===1});
-    rd.classList.add('scene');Hearth.start(SET.sceneSound);
+    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan,skipFirst:R.book.coverPage==null||R.book.coverPage===1,env:SET.scene});
+    rd.classList.add('scene');Hearth.start(SET.sceneSound,SET.scene);
   }catch(e){firesideFailed(e);}
 }
 function firesideFailed(e){
@@ -1984,16 +1990,17 @@ async function pageCanvasFor(p,w,o={}){
     g.save();if(o.side<0){g.translate(c.width,0);g.scale(-1,1);}
     g.fillStyle='#f1ebe0';g.beginPath();g.moveTo(0,0);for(let y=0;y<=c.height;y+=c.height/40)g.lineTo(c.width*(.05+((y*7)%13)/13*.035),y);g.lineTo(0,c.height);g.fill();g.restore();
     g.fillStyle='rgba(240,225,200,.8)';g.font=`italic ${Math.round(w/22)}px Georgia,serif`;g.textAlign='center';
-    g.fillText(t.fate==='burned'?`Page ${p+1} went in the fire`:t.fate==='crumpled'?`Page ${p+1} is a paper ball`:`Page ${p+1} was torn out`,c.width/2,c.height/2);
+    g.fillText(t.fate==='burned'?`Page ${p+1} went in the fire`:t.fate==='soggy'?`Page ${p+1} turned to mush`:t.fate==='crumpled'?`Page ${p+1} is a paper ball`:`Page ${p+1} was torn out`,c.width/2,c.height/2);
     return c;
   }
   if(doc!==R.doc)return null;
   await page.render({canvasContext:g,viewport:vp}).promise;
   if(o.raw)return c;
-  if(t&&t.fate==='burned'){const im=g.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11);const v=l>150?Math.min(255,l*1.08):l*.7;d[i]=d[i+1]=d[i+2]=v;}g.putImageData(im,0,0);}
+  if(t&&(t.fate==='burned'||t.fate==='soggy')){const im=g.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11);const v=l>150?Math.min(255,l*1.08):l*.7;d[i]=d[i+1]=d[i+2]=v;}g.putImageData(im,0,0);}
   if(t&&t.fate==='crumpled'){try{const im=await loadImgP(creaseFor(p));g.globalCompositeOperation='multiply';g.drawImage(im,0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
   if(t&&t.taped){g.fillStyle='rgba(250,240,190,.55)';for(const fy of [.08,.47,.85]){g.save();g.translate(0,c.height*fy);g.rotate((fy-.5)*.08);g.fillRect(-c.width*.02,0,c.width*.15,c.height*.05);g.restore();}}
   await charPage(c,p);
+  const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
   return c;
 }
 // burn this copy's damage into a page canvas: charred, with the burnt-away parts left transparent (ragged edges)
@@ -2030,13 +2037,13 @@ function applyDmgPage(p){
   if(!t)return;
   if(!t.taped){
     pg.classList.add('torn');
-    const msg=t.fate==='burned'?`Page ${p+1} went in the fire.`:t.fate==='crumpled'?`Page ${p+1} is a crumpled ball by the fireplace.`:`Page ${p+1} was torn out.`;
-    const tape=t.fate==='burned'?'Tape In a Photocopy':'Tape It Back In';
+    const msg=t.fate==='burned'?`Page ${p+1} went in the fire.`:t.fate==='soggy'?`Page ${p+1} turned to mush in a puddle.`:t.fate==='crumpled'?`Page ${p+1} is a crumpled ball by the fireplace.`:`Page ${p+1} was torn out.`;
+    const tape=t.fate==='burned'||t.fate==='soggy'?'Tape In a Photocopy':'Tape It Back In';
     pg.append(el(`<div class="tornui"><svg class="stub" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M0 0H7L5 3L8 6L6 9L9 13L5 17L8 21L6 25L9 30L5 34L7 38L5 42L9 46L6 51L8 55L5 59L8 63L6 68L9 72L5 76L8 80L6 85L9 89L5 93L8 97L6 100H0Z"/></svg><div class="tcard"><p>${msg}</p><button data-torn="tape" data-p="${p}">${tape}</button><button data-torn="peek" data-p="${p}">Read It Anyway</button></div></div>`));
   }else{
-    pg.classList.add('taped');if(t.fate==='burned')pg.classList.add('photocopy');
+    pg.classList.add('taped');if(t.fate==='burned'||t.fate==='soggy')pg.classList.add('photocopy');
     const crease=t.fate==='crumpled'?`style="background-image:url(${creaseFor(p)})"`:'';
-    pg.append(el(`<div class="tapeui" ${crease}><i class="tape t1"></i><i class="tape t2"></i><i class="tape t3"></i><svg class="tearline" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M3 0L5 4L2 8L4 12L1 17L5 21L2 25L4 30L1 34L4 38L2 42L5 47L2 51L4 55L1 59L4 63L2 68L5 72L1 76L4 81L2 85L5 89L1 93L4 97L2 100"/></svg>${t.fate==='burned'?'<span class="pcopy">COPY</span>':''}</div>`));
+    pg.append(el(`<div class="tapeui" ${crease}><i class="tape t1"></i><i class="tape t2"></i><i class="tape t3"></i><svg class="tearline" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M3 0L5 4L2 8L4 12L1 17L5 21L2 25L4 30L1 34L4 38L2 42L5 47L2 51L4 55L1 59L4 63L2 68L5 72L1 76L4 81L2 85L5 89L1 93L4 97L2 100"/></svg>${t.fate==='burned'||t.fate==='soggy'?'<span class="pcopy">COPY</span>':''}</div>`));
   }
 }
 const creaseCache=new Map();
@@ -2046,7 +2053,7 @@ function onTornClick(e){
   const p=+b.dataset.p,t=R.book?.damage?.torn?.[p];if(!t)return;
   if(b.dataset.torn==='peek'){R.pgs[p].classList.add('peek');return;}
   const at=Date.now(),leaf=(t.leaf||[p]).filter(q=>R.book.damage.torn[q]);for(const q of leaf){const u=R.book.damage.torn[q];u.taped=true;u.tapedAt=at;applyDmgPage(q);}
-  saveBook(R.book);if(window.Fireside&&Fireside.active())Fireside.refreshPages(leaf);toast(t.fate==='burned'?'Photocopy taped in':'Taped back in');
+  saveBook(R.book);if(window.Fireside&&Fireside.active())Fireside.refreshPages(leaf);toast(t.fate==='burned'||t.fate==='soggy'?'Photocopy taped in':'Taped back in');
 }
 
 /* ================= init ================= */

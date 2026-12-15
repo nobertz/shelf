@@ -1,6 +1,7 @@
 // Fireside reading room: a stone fireplace with a real fire, and an open 3D book in your lap.
 // Pages are the PDF's own pages (rendered by the app and handed in as canvases).
 import * as THREE from 'three';
+import { buildGarden, GD, inPuddle, sashikoTex } from './garden.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -245,10 +246,12 @@ function buildLap(scene) {
 const BOOK = { pw: .16, ph: .235 };
 const OVER = .0022; // how far the covers reach past the pages
 const PAGE_EMI = new THREE.Color(0xffe2c4);
-function pageGeom(side) { const g = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 24, 1); g.translate(side * BOOK.pw / 2, 0, 0); return g; }
+function pageGeom(side) { const g = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 24, 12); g.translate(side * BOOK.pw / 2, 0, 0); return g; }
+// a waterlogged page dries wavy: ripples that grow away from the spine
+function wave(s, y) { const A = .0065 * ((F && F.crinkle) || 0); if (!A) return 0; return A * Math.min(1, s * 4) * (1 + Math.sin(s * 9 + y * 26 + 1.3) * .6 + Math.sin(y * 41 - s * 6) * .4) * .5; }
 function curvePage(geom, side, lift) {
   const pos = geom.attributes.position;
-  for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw; pos.setZ(i, lift - Math.min(lift + .001, .007) * Math.exp(-s * 12) + .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4)); }
+  for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw; pos.setZ(i, lift - Math.min(lift + .001, .007) * Math.exp(-s * 12) + .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4) + wave(s, pos.getY(i))); }
   pos.needsUpdate = true; geom.computeVertexNormals();
 }
 function pageMat(side = THREE.FrontSide) { return new THREE.MeshStandardMaterial({ roughness: .92, emissive: PAGE_EMI, emissiveIntensity: .3, side, alphaTest: .5 }); }
@@ -266,7 +269,7 @@ function buildBook(scene) {
   const blocks = [-1, 1].map(s => { const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), edge); grp.add(b); return b; });
   const mk = side => { const mesh = new THREE.Mesh(pageGeom(side), pageMat()); grp.add(mesh); return mesh; };
   const left = mk(-1), right = mk(1);
-  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 10), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   const turnF = new THREE.Mesh(tg, pageMat(THREE.FrontSide)), turnB = new THREE.Mesh(tb, pageMat(THREE.BackSide)); turnF.visible = turnB.visible = false; grp.add(turnF, turnB);
   // firelight on the page: a warm light in front that flickers with the fire
   const lamp = new THREE.PointLight(0xffb878, .8, 0, 1.2); lamp.position.set(-.2, .28, .38); grp.add(lamp);
@@ -315,7 +318,7 @@ const maxSpread = () => Math.floor((F.num - F.first) / 2);
 function showSpread(k) {
   F.spread = k = clamp(k, 0, maxSpread());
   setMat(F.book.left.material, Lp(k)); setMat(F.book.right.material, Rp(k));
-  const frac = F.num > 1 ? clamp((2 * k) / (F.num - F.first), 0, 1) : 0, T = clamp(F.num * .00009, .006, .028); F.lift.T = T;
+  const frac = F.num > 1 ? clamp((2 * k) / (F.num - F.first), 0, 1) : 0, T = clamp(F.num * .00009, .006, .028) * (1 + .9 * (F.crinkle || 0)); F.lift.T = T;
   const tl = Math.max(.0012, T * frac), tr = Math.max(.0012, T * (1 - frac));
   F.lift.l = tl; F.lift.r = tr;
   const [bl, br] = F.book.blocks; bl.scale.z = tl; bl.position.z = tl / 2; br.scale.z = tr; br.position.z = tr / 2;
@@ -327,7 +330,7 @@ function shapeTurn(theta) {
   const zb = lerp(F.lift.r, F.lift.l, theta / PI) + .0012, cols = 33, ds = pw / (cols - 1), bend = Math.sin(theta) * .9;
   const xs = [], zs = []; let x = 0, z = zb;
   for (let i = 0; i < cols; i++) { const s = i / (cols - 1); xs.push(x); zs.push(z); const a = theta + bend * s * s * (F.turn && F.turn.dir < 0 ? -1 : 1); x += Math.cos(a) * ds; z += Math.sin(a) * ds; }
-  for (const g of gs) { const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) { const col = i % cols; pos.setX(i, xs[col]); pos.setZ(i, zs[col]); } pos.needsUpdate = true; g.computeVertexNormals(); }
+  for (const g of gs) { const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) { const col = i % cols; pos.setX(i, xs[col]); pos.setZ(i, zs[col] + wave(col / (cols - 1), pos.getY(i))); } pos.needsUpdate = true; g.computeVertexNormals(); }
 }
 // dir +1: right page flips over to the left (forward). dir -1: left page flips back to the right.
 function beginTurn(dir) {
@@ -353,7 +356,7 @@ function animateTurn(dt) {
   shapeTurn(t.theta);
   if (Math.abs(t.target - t.theta) < .002) endTurn(t.target === (t.dir > 0 ? PI : 0));
 }
-function turnPage(dir) { if (F.turn || F.rip || F.closed || F.fly || F.burning || F.toss || F.grounded) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
+function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
 function reportPage() {
   const k = F.spread, side = F.view.side;
   let p = side < 0 ? Lp(k) : Rp(k); if (p >= F.num) p = Lp(k); if (p < F.first) p = F.first;
@@ -362,7 +365,7 @@ function reportPage() {
 
 /* ---------------- the front cover: closing and opening ---------------- */
 function closeCover() {
-  if (F.turn || F.rip || F.fly || F.burning || F.ashes) return;
+  if (F.turn || F.rip || F.fly || F.burning || F.soaking || F.ashes) return;
   F.viewBefore = F.view.side; F.cover.target = 0; F.closing = true; setSide(0); F.hooks.sfx && F.hooks.sfx('swish');
 }
 function openCover() { F.cover.target = PI; F.closed = false; if (F.viewBefore) setSide(F.viewBefore); F.hooks.sfx && F.hooks.sfx('swish'); }
@@ -378,18 +381,18 @@ function stepCover(dt) {
   b.hinge.rotation.y = -c.ang; b.hinge.position.z = lerp(F.lift.T + .0017, -.0025, open);
   const flat = c.ang > PI - .01;
   b.left.visible = flat; b.blocks[0].visible = flat; b.right.visible = c.ang > PI * .5;
-  if (!F.fly && !F.burning && !F.lifting && !F.toss && !F.grounded) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
+  if (!F.fly && !F.burning && !F.soaking && !F.lifting && !F.toss && !F.grounded) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
 }
 
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
-  F.coverInfo = info; F.burnL = info.burn || 0; F.charrer = null; setBurnLook(F.burnL); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = 0; F.book.inside.needsUpdate = true;
+  F.coverInfo = info; F.burnL = info.burn || 0; F.wetL = info.wet || 0; F.crinkle = info.crinkle || 0; F.charrer = null; setWetLook(); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = 0; F.book.inside.needsUpdate = true;
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
     if (!F.charrer) return;
-    F.charrer.set(F.burnL, false, 0);
+    charSet(F.burnL, false, 0);
     if (F.burnL >= .999) { F.ashes = true; F.book.grp.visible = false; setAshPile(BOOK_POS.clone().add(new THREE.Vector3(0, -.03, .02)), 1.4); label('Only ashes left. Tap here to buy a new copy', true); }
     if (F.coverTex) F.coverTex.dispose();
     F.coverTex = tex(F.charrer.canvas); F.book.coverMat.map = F.coverTex; F.book.coverMat.emissiveMap = F.coverTex; F.book.coverMat.needsUpdate = true;
@@ -400,6 +403,10 @@ function loadCover() {
     }
   };
   if (info.src) { const img = new Image(); img.onload = () => apply(img); img.onerror = () => apply(null); img.src = info.src; } else apply(null);
+}
+function charSet(L, live, t) {
+  F.charrer.set(L, live, t);
+  if ((F.wetL > 0 || F.crinkle > 0) && F.hooks.wetCover) F.hooks.wetCover(F.charrer.canvas, F.wetL, F.crinkle, F.coverInfo ? F.coverInfo.seed : 1);
 }
 function updateBody() {
   if (!F.charrer) return;
@@ -428,6 +435,13 @@ function setBurnLook(L) {
   b.front.material[5] = ragged ? b.body : b.inside;
   b.spine.visible = L < .6;
   if (L > .7) b.edge.color.lerp(new THREE.Color(.08, .06, .05), clamp((L - .7) / .2, 0, 1));
+  // soaked: darker, greyer paper and leather; dried: yellowed, tide-stained edges
+  const W = F.wetL || 0, C = F.crinkle || 0;
+  if (W || C) { b.edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.9, .82, .64), C * .6).lerp(new THREE.Color(.62, .62, .58), W * .8)); b.leather.color.multiplyScalar(1 - .45 * W); }
+}
+function setWetLook() {
+  setBurnLook(F.burnL);
+  const sw = Math.round((F.crinkle || 0) * 30); if (sw !== F.swellK) { F.swellK = sw; if (!F.turn) showSpread(F.spread); }
 }
 function stageLabel() {
   const pct = Math.round(F.burnL * 100), L = F.burnL;
@@ -445,7 +459,7 @@ function ashPile() {
 function setAshPile(at, k) { const a = F.ash; a.visible = k > 0; a.position.copy(at); a.position.y -= .02; a.scale.set(.09 * k + .001, .09 * k + .001, .07 * k + .001); }
 // a real throw: the flick sets the book's speed and spin, then gravity, stone, the hearth and the coals decide where it ends up
 function throwBook(vxPx, vyPx) {
-  const sp = clamp(-vyPx, 0, 4.5), vx = clamp(vxPx * 1.4, -2.2, 2.2);
+  const sp = clamp(-vyPx, 0, 4.5) * (F.env === 'rain' ? 1.25 : 1), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   F.lifting = null; F.watch = null;
   F.toss = { v: new THREE.Vector3(vx * .95, .45 + sp * 1.15, -sp * 1.85), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
@@ -453,6 +467,7 @@ function throwBook(vxPx, vyPx) {
 const BED_Y = () => FLOOR_Y() + .1;
 function stepToss(dt) {
   const T = F.toss; if (!T) return;
+  if (F.env === 'rain') return stepTossGarden(dt);
   const g = F.book.grp, R = .06, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2;
   let contact = false, hard = 0;
   const n = 4, h = dt / n;
@@ -526,7 +541,7 @@ function stepBurn(dt) {
   if (!B) return;
   if (B.ash) return;
   B.t += dt; F.burnL = Math.min(1, F.burnL + dt / 24); B.rt += dt;
-  if (B.rt > .1 && F.charrer) { B.rt = 0; F.charrer.set(F.burnL, true, F.time); F.coverTex.needsUpdate = true; setBurnLook(F.burnL); }
+  if (B.rt > .1 && F.charrer) { B.rt = 0; charSet(F.burnL, true, F.time); F.coverTex.needsUpdate = true; setBurnLook(F.burnL); }
   if (!F.fly) F.fireSpot.copy(F.book.grp.position);
   // the last few percent: it crumbles into a pile of ash
   const crumble = clamp((F.burnL - .93) / .07, 0, 1);
@@ -543,7 +558,7 @@ function stepBurn(dt) {
 }
 function pullOut() {
   if (!F.burning || F.burning.ash) return; holdPoker(false); F.burning = null; F.bookVel.set(0, 0, 0); F.bookSpin = 0;
-  if (F.charrer) { F.charrer.set(F.burnL, false, 0); F.coverTex.needsUpdate = true; }
+  if (F.charrer) { charSet(F.burnL, false, 0); F.coverTex.needsUpdate = true; }
   F.hooks.sfx && (F.hooks.sfx('hiss'), F.hooks.sfx('fireLevel', 0));
   label(''); flyHome(.85, .45);
   F.hooks.onBookBurn && F.hooks.onBookBurn(F.burnL);
@@ -558,7 +573,7 @@ function ripBaseZ(a, lift) { return lift - Math.min(lift + .001, .007) * Math.ex
 function raggedA(b, s) { return STUB + (Math.sin(b * 37 + s) * .5 + Math.sin(b * 91 + s * 3) * .3 + Math.sin(b * 173 + s * 7) * .2) * .012; }
 const handPos = () => BOOK_POS.clone().add(new THREE.Vector3(.085, .0, .18));
 function tornMap() { try { return (F.hooks.coverInfo && F.hooks.coverInfo().torn) || {}; } catch (e) { return {}; } }
-function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting; }
+function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.soaking && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting; }
 function tryGrab(P) {
   if (!F || F.ptr !== P || P.mode !== 'pending' || !canGrab()) return;
   if (startRip(P)) P.mode = 'rip';
@@ -694,8 +709,9 @@ function spawnBalls(torn) {
   for (const k of Object.keys(torn || {})) {
     const t = torn[k]; if (!t || t.taped || t.fate !== 'crumpled') continue;
     const leaf = t.leaf || [+k], key = Math.min(...leaf); if (seen.has(key)) continue; seen.add(key);
-    const b = makeBall(null, key, leaf), x = -1.15 + rr() * 1.75, z = FP.z + .14 + rr() * .26;
-    b.m.position.set(x, FP.y0 + R_BALL, z);
+    const b = makeBall(null, key, leaf);
+    if (F.env === 'rain') { let x, z, k = 0; do { x = -1.6 + rr() * 3.2; z = -4.5 - rr() * .9; } while (inPuddle(x, z, .15) && ++k < 20); b.m.position.set(x, GD.groundY + R_BALL, z); }
+    else b.m.position.set(-1.15 + rr() * 1.75, FP.y0 + R_BALL, FP.z + .14 + rr() * .26);
     Promise.resolve(F.hooks.pageCanvas && F.hooks.pageCanvas(key, 420, { raw: true })).then(c => {
       if (!c || !F.balls.includes(b)) return; b.map = tex(c); const m = b.m.material; m.map = m.emissiveMap = b.map; m.color.set(0xffffff); m.needsUpdate = true;
     }).catch(() => { });
@@ -703,12 +719,12 @@ function spawnBalls(torn) {
 }
 function throwBall(vxPx, vyPx) {
   const b = F.ballHeld; if (!b) return; F.ballHeld = null; b.held = false;
-  const sp = clamp(-vyPx, 0, 4.5), vx = clamp(vxPx * 1.4, -2.2, 2.2);
+  const sp = clamp(-vyPx, 0, 4.5) * (F.env === 'rain' ? 1.25 : 1), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   b.v = new THREE.Vector3(vx * .95, .45 + sp * 1.15, -sp * 1.85); b.w.set(-4 - Math.random() * 6, (Math.random() - .5) * 6, (Math.random() - .5) * 6); b.still = 0; b.thrown = true;
   if (!F.burning) label(''); F.hooks.sfx && F.hooks.sfx('swish');
 }
 function pickBall(b) {
-  if (F.ballHeld || b.burn != null) return;
+  if (F.ballHeld || b.burn != null || b.sog != null) return;
   b.v = null; b.fly = { t: 0, from: b.m.position.clone() }; F.ballHeld = b;
   if (F.poker.held) holdPoker(false);
   setSide(0); F.hooks.sfx && F.hooks.sfx('tap');
@@ -716,7 +732,7 @@ function pickBall(b) {
 function ballAt(x, y) {
   const r = F.canvas.getBoundingClientRect(); let best = null, bd = 44;
   for (const b of F.balls) {
-    if (b.held || b.fly || b.burn != null) continue;
+    if (b.held || b.fly || b.burn != null || b.sog != null) continue;
     const v = b.m.position.clone().project(F.camera); if (v.z > 1) continue;
     const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - x, r.top + (1 - v.y) / 2 * r.height - y); if (d < bd) { bd = d; best = b; }
   }
@@ -729,7 +745,34 @@ function igniteBall(b) {
   sparksAt(b.m.position, 22, 1); F.hooks.sfx && F.hooks.sfx('whoosh', .45);
   if (!F.burning && b.thrown) tempLabel(`Page ${b.p + 1} is burning`);
 }
+function stepBallPhysGarden(b, dt) {
+  const p = b.m.position, r = b.r, v = b.v; let contact = false; const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const z0 = p.z; v.y -= 9.8 * h; p.addScaledVector(v, h);
+    if (p.y > GD.eaveY - r && p.z > GD.eaveZ) { p.y = GD.eaveY - r; v.y = -Math.abs(v.y) * .3; }
+    if (z0 >= GD.edgeZ && p.z < GD.edgeZ && p.y < GD.porchY - r * .3) { p.z = GD.edgeZ; v.z = Math.abs(v.z) * .35; }
+    const onPorch = p.z > GD.edgeZ && Math.abs(p.x) < GD.porchW, top = (onPorch ? GD.porchY : GD.groundY) + r;
+    if (p.y < top) {
+      p.y = top; contact = true;
+      if (!onPorch && inPuddle(p.x, p.z) && b.sog == null) { b.sog = 0; F.garden.splash(p, .3); F.hooks.sfx && F.hooks.sfx('splash', .3); v.set(v.x * .2, 0, v.z * .2); }
+      else { v.y = Math.abs(v.y) > .5 ? -v.y * .35 : 0; v.x *= .8; v.z *= .8; }
+    }
+    if (Math.abs(p.x) > 6) { p.x = Math.sign(p.x) * 6; v.x *= -.3; }
+    if (p.z < -10.7) { p.z = -10.7; v.z *= -.3; }
+    if (p.z > .8) { p.z = .8; v.z *= -.3; }
+  }
+  const hs = Math.hypot(v.x, v.z);
+  if (contact) { const f = b.sog != null ? .02 : .12; v.x *= Math.pow(f, dt); v.z *= Math.pow(f, dt); b.w.multiplyScalar(Math.pow(.02, dt)); if (hs > .01) b.m.rotateOnWorldAxis(new THREE.Vector3(v.z, 0, -v.x).normalize(), hs / r * dt); }
+  else if (b.w.lengthSq() > 1e-4) b.m.rotateOnWorldAxis(b.w.clone().normalize(), b.w.length() * dt);
+  b.still = contact && v.length() < .05 ? b.still + dt : 0;
+  if (b.still > .2) {
+    b.v = null;
+    // a miss in the garden comes back to you; one in a puddle turns to mush
+    if (b.thrown && b.sog == null) { b.thrown = false; if (!F.ballHeld) { F.ballHeld = b; b.back = F.time + .7; tempLabel('Missed!'); } }
+  }
+}
 function stepBallPhys(b, dt) {
+  if (F.env === 'rain') return stepBallPhysGarden(b, dt);
   const p = b.m.position, r = b.r, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2, v = b.v;
   let contact = false, hard = 0; const n = 4, h = dt / n;
   for (let i = 0; i < n; i++) {
@@ -779,6 +822,19 @@ function stepBalls(dt) {
       if (b.fly.t >= 1) { b.fly = null; b.held = true; b.inFire = false; if (!F.burning) label('Flick the paper ball into the fire'); }
     } else if (b.held) { m.position.copy(handPos()); m.position.y += Math.sin(F.time * 2.2) * .002; m.rotateY(dt * .25); }
     else if (b.v) stepBallPhys(b, dt);
+    if (b.sog != null) {
+      // soaks through, goes grey and slumps flat, then sinks into the puddle
+      b.sog = Math.min(1, b.sog + dt / 2.6); const k = b.sog, mt = m.material;
+      mt.color.setRGB(1, 1, 1).lerp(new THREE.Color(.55, .57, .56), k); mt.emissiveIntensity = .18 * (1 - k);
+      m.scale.set(R_BALL * (1 + k * .35), R_BALL * (1 - k * .7), R_BALL * (1 + k * .35));
+      if (!b.v) m.position.y = GD.groundY + R_BALL * (1 - k * .7) - k * .02;
+      if (!b.sr || F.time - b.sr > .9) { b.sr = F.time; F.garden.ripple(m.position.x, m.position.z, .12); }
+      if (k >= 1) {
+        removeBall(b); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'soggy');
+        if (!F.ballHeld) tempLabel(`Page ${b.p + 1} turned to mush`);
+      }
+      continue;
+    }
     if (b.burn != null) {
       b.burn = Math.min(1, b.burn + dt / 2.4); const k = b.burn, mt = m.material;
       mt.color.setRGB(1, 1, 1).lerp(new THREE.Color(.09, .07, .06), Math.min(1, k * 1.6));
@@ -831,7 +887,7 @@ function buildPoker(scene) {
   const hit = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .75, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .36; stand.add(hit);
   return Object.assign(grp, { shaft, hook, ring, glow, stand, hung, hit, tip: new THREE.Vector3(), vel: new THREE.Vector3(), heat: 0, held: false });
 }
-function hitStand(x, y) { setRay(x, y); return ray.intersectObject(F.poker.hit, false).length > 0; }
+function hitStand(x, y) { if (F.env !== 'fire') return false; setRay(x, y); return ray.intersectObject(F.poker.hit, false).length > 0; }
 function holdPoker(on) {
   const P = F.poker; if (P.held === on) return; P.held = on; P.hung.visible = !on; P.visible = on; F.poking = false;
   if (on) {
@@ -929,6 +985,76 @@ function stepPoke(dt) {
   else if (F.restQ) g.quaternion.slerp(F.restQ, Math.min(1, dt * 5));
 }
 
+/* ---------------- which room: the fireplace, or the rainy garden porch ---------------- */
+function setEnv(env) {
+  env = env === 'rain' ? 'rain' : 'fire';
+  if (env === 'rain' && !F.garden) F.garden = buildGarden(F.scene, F.renderer, F.assetBase);
+  F.env = env; const rain = env === 'rain';
+  F.fireGrp.visible = !rain; if (F.garden) F.garden.grp.visible = rain;
+  F.scene.background.set(rain ? 0x7c868b : 0x070403); F.scene.fog.color.set(rain ? 0x7c868b : 0x070403); F.scene.fog.near = rain ? 3 : 5; F.scene.fog.far = rain ? 24 : 11;
+  F.renderer.toneMappingExposure = rain ? 1.05 : 1.25;
+  const b = F.book; b.lamp.color.set(rain ? 0xffe2c0 : 0xffb878); b.glow.color.set(rain ? 0xa8bccb : 0xff8a40);
+  if (rain && !F.sashiko) { F.sashiko = sashikoTex(); F.sashiko.repeat.set(2.4, 1.7); }
+  if (!F.plaid) F.plaid = F.lap.material.map;
+  F.lap.material.map = rain ? F.sashiko : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : 0xc0b8b0); F.lap.material.needsUpdate = true;
+}
+// a book thrown out into the garden: the porch, the gravel, the eave above, and the puddles
+function stepTossGarden(dt) {
+  const T = F.toss, g = F.book.grp, R = .03;
+  let contact = false, hard = 0; const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const p = g.position, z0 = p.z;
+    T.v.y -= 9.8 * h; p.addScaledVector(T.v, h);
+    if (T.w.lengthSq() > 1e-4) g.rotateOnWorldAxis(T.w.clone().normalize(), T.w.length() * h);
+    if (p.y > GD.eaveY - .06 && p.z > GD.eaveZ) { p.y = GD.eaveY - .06; T.v.y = -Math.abs(T.v.y) * .3; }
+    if (z0 >= GD.edgeZ && p.z < GD.edgeZ && p.y < GD.porchY - .01) { p.z = GD.edgeZ; hard = Math.max(hard, Math.abs(T.v.z)); T.v.z = Math.abs(T.v.z) * .3; }
+    const onPorch = p.z > GD.edgeZ && Math.abs(p.x) < GD.porchW, top = (onPorch ? GD.porchY : GD.groundY) + R;
+    if (p.y < top) {
+      p.y = top; contact = true; hard = Math.max(hard, -T.v.y);
+      const pd = !onPorch && inPuddle(p.x, p.z);
+      if (pd) {
+        if (!T.wet) { T.wet = pd; F.garden.splash(p, clamp(-T.v.y / 3, .35, 1)); F.hooks.sfx && F.hooks.sfx('splash', clamp(-T.v.y / 3, .4, 1)); }
+        T.v.y = 0; T.v.x *= .25; T.v.z *= .25; T.w.multiplyScalar(.2);
+      } else { T.v.y = Math.abs(T.v.y) > .6 ? -T.v.y * .3 : 0; T.v.x *= .7; T.v.z *= .7; T.w.multiplyScalar(.55); }
+    }
+    if (Math.abs(p.x) > 6) { p.x = Math.sign(p.x) * 6; T.v.x *= -.3; }
+    if (p.z < -10.7) { p.z = -10.7; T.v.z *= -.3; }
+    if (p.z > .8) { p.z = .8; T.v.z *= -.3; }
+  }
+  if (hard > 1.1 && !T.wet) F.hooks.sfx && F.hooks.sfx('thud', Math.min(1, hard / 4));
+  T.still = contact && T.v.length() < .3 ? T.still + dt : 0;
+  if (T.still > .2 || (T.wet && contact && T.v.length() < .6)) {
+    F.toss = null; const yaw = new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y;
+    if (T.wet) {
+      // in the puddle: it lies there soaking up water
+      F.restQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ'));
+      F.soaking = { t: 0, rt: 0, rip: 0, y: GD.groundY - .003 }; F.fireSpot = g.position.clone(); F.watch = 'fire'; aimCamera();
+      label(soakLabel(), null);
+    } else {
+      F.grounded = { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ')), t: F.time };
+      label('Missed!');
+    }
+  }
+}
+function soakLabel() { const p = Math.round(F.wetL * 100); return (F.wetL >= 1 ? 'Completely waterlogged' : `Soaking up water ${p}%`) + '. Tap the book to pull it out'; }
+function stepSoak(dt) {
+  const S = F.soaking; if (!S) return;
+  const g = F.book.grp;
+  S.t += dt; S.rt += dt; S.rip += dt;
+  F.wetL = Math.min(1, F.wetL + dt / 12); F.crinkle = Math.max(F.crinkle, F.wetL);
+  g.quaternion.slerp(F.restQ, Math.min(1, dt * 4));
+  // floats, then slowly sinks as it fills with water
+  g.position.y += ((S.y - F.wetL * .012 + Math.sin(F.time * 1.7) * .0015) - g.position.y) * Math.min(1, dt * 3);
+  if (S.rip > .8) { S.rip = 0; F.garden.ripple(g.position.x, g.position.z, .25); }
+  if (S.rt > .3) { S.rt = 0; if (F.charrer) { charSet(F.burnL, false, 0); F.coverTex.needsUpdate = true; } setWetLook(); if (F.label.textContent !== soakLabel()) label(soakLabel(), null); }
+}
+function pullOutWater() {
+  if (!F.soaking) return; F.soaking = null; label('');
+  F.hooks.sfx && F.hooks.sfx('splash', .35); F.garden.splash(F.book.grp.position, .35);
+  flyHome(.85, .45);
+  F.hooks.onBookSoak && F.hooks.onBookSoak(F.wetL);
+}
+
 /* ---------------- camera ---------------- */
 const BOOK_POS = new THREE.Vector3(0, .66, -.36), BOOK_TILT = -PI / 2 + 1.05;
 function bookFrame() {
@@ -944,6 +1070,10 @@ function panLimits() {
 const topLeft = () => { const l = panLimits(); return { x: -l.x, y: l.y }; };
 function poseFor(side, pan) {
   const cam = F.camera, vf = Math.tan(cam.fov * PI / 360), hf = vf * cam.aspect, { q, n, up } = bookFrame();
+    if (F.watch === 'fire' && F.env === 'rain') { // lean out over the garden toward the puddle
+      const P = F.fireSpot && F.soaking ? F.fireSpot : new THREE.Vector3(GD.puddles[0].x, GD.groundY, GD.puddles[0].z);
+      return { pos: new THREE.Vector3(P.x * .6, GD.groundY + 1.3, P.z + 2.1), tgt: new THREE.Vector3(P.x, GD.groundY + .05, P.z - .1), up: new THREE.Vector3(0, 1, 0) };
+    }
     if (F.watch === 'fire') { // lean in toward the fire so you can see (and poke) what's burning
       const fz = FP.z - FP.depth * .45;
       return { pos: new THREE.Vector3(.12, FP.y0 + .55, FP.z + 1.2), tgt: new THREE.Vector3(.09, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
@@ -1035,7 +1165,7 @@ function onMove(e) {
   if (F.touches.has(e.pointerId)) F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (F.pinch && F.touches.size >= 2 && !F.pinch.done) {
     const k = pinchDist() / Math.max(1, F.pinch.d0);
-    if (F.fly || F.burning || F.ashes) return;
+    if (F.fly || F.burning || F.soaking || F.ashes) return;
     if (F.closed || F.cover.target < PI) { if (k > 1.18) { F.pinch.done = true; openCover(); } return; }
     if (k < .85 && !F.view.side && !F.turn) { F.pinch.done = true; closeCover(); return; }
     if (k > 1.18 && !F.view.side) { F.pinch.done = true; const L = bookLocal(F.pinch.mx, F.pinch.my); setSide(L && L.x < 0 && F.spread > 0 ? -1 : (hasRight(F.spread) ? 1 : -1)); }
@@ -1054,7 +1184,7 @@ function onMove(e) {
     clearTimeout(P.hold);
     if (F.ballHeld && !F.ballHeld.fly && !F.view.side && dy < 0 && Math.abs(dy) > Math.abs(dx) && !(F.closed && inBook(P.L0))) P.mode = 'ball';
     else if (F.poker.held && !F.fly && !F.toss) { P.mode = 'poke'; F.poking = true; const t = pokerTarget(e.clientX, e.clientY); if (t) F.poker.goal = t; }
-    else if (F.burning) P.mode = 'none';
+    else if (F.burning || F.soaking) P.mode = 'none';
     else if (F.closed && !F.fly && !F.burning && !F.toss && !F.grounded && inBook(P.L0)) {
       // pick the closed book up
       P.mode = 'lift'; const g = F.book.grp; F.lifting = { base: g.position.clone() }; F.hooks.sfx && F.hooks.sfx('tap');
@@ -1134,6 +1264,7 @@ function onUp(e) {
   if (F.grounded) { if (hitBook(e.clientX, e.clientY)) { F.grounded = null; label(''); flyHome(.8, .35); } return; }
   if (F.ashes) { F.hooks.onTap && F.hooks.onTap(); return; }
   if (F.burning) { if (hitBook(e.clientX, e.clientY)) pullOut(); return; }
+  if (F.soaking) { if (hitBook(e.clientX, e.clientY)) pullOutWater(); return; }
   if (F.fly) return;
   const L = bookLocal(e.clientX, e.clientY), on = inBook(L);
   if (F.closed || F.cover.target < PI) { if (on) openCover(); else F.hooks.onTap && F.hooks.onTap(); return; }
@@ -1154,7 +1285,10 @@ function frame(now) {
   if (!F || !F.active) return;
   F.raf = requestAnimationFrame(safeFrame);
   const dt = Math.min(.05, (now - (F.last || now)) / 1000); F.last = now; F.time += dt;
-  const R = F.room, t = F.time;
+  const R = F.room, t = F.time, b = F.book;
+  if (F.env === 'rain') {
+    F.garden.update(t, dt, F.camera); b.lamp.intensity = .75; b.glow.intensity = .9; for (const m of F.mats) m.emissiveIntensity = .2;
+  } else {
   for (const m of R.flames) m.material.uniforms.T.value = t;
   for (const m of R.bookFlames) m.material.uniforms.T.value = t * 1.2;
   R.ember.material.uniforms.T.value = t;
@@ -1163,7 +1297,7 @@ function frame(now) {
   R.fire.intensity = 11 * fl * boost; R.fire2.intensity = 1.2 * (1.6 - fl); R.halo.material.opacity = (.32 + .12 * fl) * boost; R.logMat.emissiveIntensity = .9 + .5 * Math.sin(t * 1.7) * Math.sin(t * .9);
   R.fire.position.x = Math.sin(t * 3.1) * .03;
   // firelight on the pages
-  const b = F.book; b.lamp.intensity = .55 + .35 * fl; b.glow.intensity = (1.1 + .6 * (fl - .82) * 5) * boost;
+  b.lamp.intensity = .55 + .35 * fl; b.glow.intensity = (1.1 + .6 * (fl - .82) * 5) * boost;
   const ei = .27 + .05 * fl; for (const m of F.mats) m.emissiveIntensity = ei;
   // embers
   const pos = R.embers.geometry.attributes.position;
@@ -1173,7 +1307,8 @@ function frame(now) {
     const alive = p.y < FP.y0 + FP.h + .3; pos.setXYZ(i, p.x, alive ? p.y : -10, p.z);
   });
   pos.needsUpdate = true;
-  animateTurn(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepBurn(dt); stepCamera(dt);
+  }
+  animateTurn(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepSoak(dt); stepBurn(dt); stepCamera(dt);
   if (F.grounded) { F.book.grp.quaternion.slerp(F.grounded.q, Math.min(1, dt * 6)); if (F.time - F.grounded.t > .7) { F.grounded = null; label(''); F.watch = null; flyHome(.75, .4); } }
   F.renderer.render(F.scene, F.camera);
   if (!F.checked) {
@@ -1197,12 +1332,13 @@ export function init(container, hooks, opts = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070403); scene.fog = new THREE.Fog(0x070403, 5, 11);
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
   F = { canvas, label: lab, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002, T: .01 }, first: 0, turn: null, ptr: null, touches: new Map(), pinch: null,
-    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map() };
+    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0 };
   F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
-  F.room = buildRoom(scene, opts.assetBase || 'assets/');
-  F.room.bookFlames = [0, 1].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.38, .5), flameMat(7.3 + i * 2.1)); m.rotation.y = i ? .5 : -.4; m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
+  F.assetBase = opts.assetBase || 'assets/'; F.env = 'fire'; F.fireGrp = new THREE.Group(); scene.add(F.fireGrp);
+  F.room = buildRoom(F.fireGrp, F.assetBase);
+  F.room.bookFlames = [0, 1].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.38, .5), flameMat(7.3 + i * 2.1)); m.rotation.y = i ? .5 : -.4; m.visible = false; m.renderOrder = 3; F.fireGrp.add(m); return m; });
   F.lap = buildLap(scene);
-  F.book = buildBook(scene); F.poker = buildPoker(scene); F.ash = ashPile();
+  F.book = buildBook(scene); F.poker = buildPoker(F.fireGrp); F.ash = ashPile();
   lab.addEventListener('click', e => { e.stopPropagation(); if (F.labelAct) F.labelAct(); });
   F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material];
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
@@ -1222,11 +1358,12 @@ export function open(info) {
   clearBalls();
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear();
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
+  setEnv(info.env); F.soaking = null;
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
   for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
-  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 10), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   F.book.turnF.geometry.dispose(); F.book.turnB.geometry.dispose(); F.book.turnF.geometry = tg; F.book.turnB.geometry = tb;
   sizeBook(); showSpread(spreadOf(info.page || 0));
   F.view.side = info.close ? sideFor(info.page || 0) : 0; F.touches.clear(); F.pinch = null;
@@ -1236,6 +1373,7 @@ export function open(info) {
 export function close() {
   if (!F) return;
   if (F.burning && !F.burning.ash) pullOut();
+  if (F.soaking) pullOutWater();
   if (F.poker.held) holdPoker(false);
   if (F.ptr) clearTimeout(F.ptr.hold);
   if (F.rip) { const R = F.rip; if (R.phase === 'free' || R.phase === 'crumple') F.hooks.onPageFate && F.hooks.onPageFate(R.leaf, 'crumpled'); for (const t of R.own) t.dispose(); F.active = false; endRip(); }
@@ -1255,7 +1393,7 @@ export function refreshPages(pages) {
 }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, fly: !!b.fly || !!b.back, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first }; }
+export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, fly: !!b.fly || !!b.back, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
@@ -1266,3 +1404,5 @@ export function _burn(L) { if (F) F.burnL = L; }
 export function _standScreen() { const v = F.poker.stand.localToWorld(new THREE.Vector3(0, .36, 0)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
 export function _throwBall(vx = 0, vy = -2) { if (F) throwBall(vx, vy); }
 export function _ballScreen(i = 0) { const b = F.balls[i]; if (!b) return null; const v = b.m.position.clone().project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
+export function _soak(L) { if (F) { F.wetL = L; F.crinkle = Math.max(F.crinkle, L); setWetLook(); } }
+export function _close() { if (F) closeCover(); }

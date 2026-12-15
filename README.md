@@ -30,13 +30,19 @@ Upload the new `index.html` to the same repository, replacing the old one. Then 
 
 ## Fireplace
 
-In a book, tap **Aa → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap.
+In a book, tap **Aa → Scene → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. (**Garden** is the rainy zen garden porch, below.)
 
 - **Turn pages:** tap the outer edge of a page, or drag the page across.
 - **Lean in / sit back:** tap a page to read it up close; tap above the page, swipe down, or pinch in to sit back.
 - **Zoom:** up close, pinch to zoom the page in or out (drag to move around when zoomed in). Your zoom and the spot you're zoomed in on stay the same as you turn pages.
 - **Close the book:** pinch in while sitting back (or go back past the first page). Tap the cover, or pinch out, to open it again where you were.
 - **Into the fire:** with the book closed, pick it up and flick it toward the fireplace. How hard you flick decides where it lands: too soft and it falls short, too hard and it bounces off the stone. It scorches, catches fire around 30%, is charred black by 70%, and crumbles to ash at 100%. Tap the poker stand (against the stone, right of the opening) to pick it up any time, then drag to push the logs, the book or its ashes around. Tap the message at the bottom to put it back, or to grab it while the book is burning. Tap the book to pull it out.
-- **Healing:** damage stays on that copy until you choose **Buy a New Copy** (in **Aa** inside the book, or the book's menu in your library).
+- **Tear a page out:** hold a page still for a moment, then pull down hard. It rips out of the binding from the top down and leaves a stub. Let go and it crumples into a paper ball: flick it into the fire. A miss on the hearth stays there (tap it to pick it up, or push it in with the poker); anywhere else it comes back to you.
 
-**Fire Sounds** turns the audio off. Turn Fireplace off to go back to the normal reader (highlights and markup live there).
+## Garden
+
+**Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a zen garden on an overcast, rainy afternoon: raked wet gravel, moss, a lit stone lantern, clipped pines, rain dripping off the eave, and puddles rippling in the rain. Everything from the fireplace works here too: reading, zooming, tearing pages out.
+
+- **Into the puddle:** close the book, pick it up and flick it at the big puddle. It soaks up water while it sits there (tap it to pull it out). Misses come back to you.
+- **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until you **Buy a New Copy**.
+- **Paper balls** thrown into a puddle go soggy and sink. That page "turned to mush"; you can tape in a photocopy.
