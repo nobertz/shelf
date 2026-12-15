@@ -272,7 +272,7 @@ function buildBook(scene) {
   const lamp = new THREE.PointLight(0xffb878, .8, 0, 1.2); lamp.position.set(-.2, .28, .38); grp.add(lamp);
   const glow = new THREE.PointLight(0xff8a40, 1.4, 0, 1.4); glow.position.set(.35, .05, .5); grp.add(glow);
   const body = new THREE.MeshStandardMaterial({ roughness: 1, alphaTest: .5, color: 0xffffff });
-  return { grp, left, right, blocks, turnF, turnB, lamp, glow, back, hinge, front, spine, coverMat, edge, leather, body };
+  return { grp, left, right, blocks, turnF, turnB, lamp, glow, back, hinge, front, spine, coverMat, edge, leather, body, inside: insideMat };
 }
 function sizeBook() {
   const b = F.book, { pw, ph } = BOOK, W = pw + OVER, H = ph + OVER * 2;
@@ -381,7 +381,7 @@ function stepCover(dt) {
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
-  F.coverInfo = info; F.burnL = info.burn || 0; F.charrer = null; setBurnLook(F.burnL); F.endBurnt = null; F.book.front.material[5].map = F.endpaper; F.book.front.material[5].alphaTest = 0;
+  F.coverInfo = info; F.burnL = info.burn || 0; F.charrer = null; setBurnLook(F.burnL); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = 0; F.book.inside.needsUpdate = true;
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
@@ -393,7 +393,7 @@ function loadCover() {
     setBurnLook(F.burnL);
     if (F.burnL > 0 && F.hooks.charPage) {
       const c = cv(F.endpaper.image.width * 2, F.endpaper.image.height * 2); c.getContext('2d').drawImage(F.endpaper.image, 0, 0, c.width, c.height);
-      Promise.resolve(F.hooks.charPage(c, -1)).then(() => { if (!F || F.coverInfo !== info) return; F.endBurnt = tex(c); F.book.front.material[5].map = F.endBurnt; F.book.front.material[5].alphaTest = .5; F.book.front.material[5].needsUpdate = true; for (const m of F.mats) if (m.userData.p != null && m.userData.p < F.first) setMat(m, m.userData.p); });
+      Promise.resolve(F.hooks.charPage(c, -1)).then(() => { if (!F || F.coverInfo !== info) return; F.endBurnt = tex(c); F.book.inside.map = F.endBurnt; F.book.inside.alphaTest = .5; F.book.inside.needsUpdate = true; for (const m of F.mats) if (m.userData.p != null && m.userData.p < F.first) setMat(m, m.userData.p); });
     }
   };
   if (info.src) { const img = new Image(); img.onload = () => apply(img); img.onerror = () => apply(null); img.src = info.src; } else apply(null);
@@ -422,6 +422,7 @@ function setBurnLook(L) {
   b.blocks.forEach(bl => { bl.material = ragged ? b.body : b.edge; });
   b.back.material = ragged ? b.body : b.leather;
   for (let i = 0; i < 4; i++) b.front.material[i] = ragged ? b.body : b.leather;
+  b.front.material[5] = ragged ? b.body : b.inside;
   b.spine.visible = L < .6;
   if (L > .7) b.edge.color.lerp(new THREE.Color(.08, .06, .05), clamp((L - .7) / .2, 0, 1));
 }
@@ -443,7 +444,7 @@ function setAshPile(at, k) { const a = F.ash; a.visible = k > 0; a.position.copy
 function throwBook(vxPx, vyPx) {
   const sp = clamp(-vyPx, 0, 4.5), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   F.lifting = null; F.watch = null;
-  F.toss = { v: new THREE.Vector3(vx * 1.15, .5 + sp * 1.42, -sp * 2.3), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
+  F.toss = { v: new THREE.Vector3(vx * .95, .45 + sp * 1.15, -sp * 1.85), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -697,7 +698,7 @@ function poseFor(side, pan) {
   }
   // up close: your own zoom level, and where you've panned to on the page
   const d = closeDist() / F.zoom, lim = panLimits(), pn = pan || F.pan;
-  const px = clamp(pn.x, -lim.x, lim.x), py = clamp(pn.y, -lim.y, lim.y);
+  const slack = Math.max(0, vf * d - BOOK.ph / 2), px = clamp(pn.x, -lim.x, lim.x), py = clamp(pn.y, -lim.y, lim.y) + slack * .55;
   // aim at the top page of that side, so the left and right stacks are the same distance away however thick each is
   const top = (side < 0 ? F.lift.l : F.lift.r) + .0045;
   const local = new THREE.Vector3(side * BOOK.pw / 2 + px, py, top).applyQuaternion(q).add(BOOK_POS);
