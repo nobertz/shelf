@@ -491,8 +491,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=20"></script>
-<script src="lib3d.js?v=20" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=21"></script>
+<script src="lib3d.js?v=21" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1940,6 +1940,12 @@ function startFireside(){
       onInteract:()=>Hearth.unlock(),
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title};},
+      makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
+      sfx:(n,a)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a);}catch(e){}},
+      onBookBurn:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.burn=Math.max(d.burn||0,Math.min(1,L));
+        try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
+        await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
     },{assetBase:'assets/'});
     const s0=R.sizes[0]||{w:1,h:1.45};
     Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar});

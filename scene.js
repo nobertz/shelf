@@ -167,6 +167,14 @@ const Snd = {
 };
 
 
+// a cover that can char live in the 3D fire; matches damagedCover() so the saved cover looks the same
+function charrer(img, seed, title) {
+  const W = 300, Hh = img ? Math.round(W * img.height / img.width) : 440, c = cvs(W, Hh), g = c.getContext('2d');
+  if (img) g.drawImage(img, 0, 0, W, Hh);
+  else { g.fillStyle = '#5a3420'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#e8d2a8'; g.font = '600 26px Georgia,serif'; g.textAlign = 'center'; g.fillText(String(title || '').slice(0, 18), W / 2, Hh / 2); }
+  const base = g.getImageData(0, 0, W, Hh), out = g.createImageData(W, Hh); let map = null;
+  return { canvas: c, set(L, live, t) { if (!map && L > 0) map = burnMap(W, Hh, 'edge', seed || 1); if (!map) { g.putImageData(base, 0, 0); return; } burnPixels(base.data, map, clamp(L, 0, 1), 'char', live, t || 0, out.data); g.putImageData(out, 0, 0); } };
+}
 const Hearth = {
   unlock() { Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound) { Hearth.on = true; Snd.on = sound !== false; if (Snd.ctx && Snd.on) Snd.fireStart(); },
@@ -174,7 +182,7 @@ const Hearth = {
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
-  damagedCover, edgeArt, creaseArt,
+  damagedCover, edgeArt, creaseArt, charrer,
 };
 window.Hearth = Hearth;
 })();
