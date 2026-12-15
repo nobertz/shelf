@@ -271,7 +271,8 @@ function buildBook(scene) {
   // firelight on the page: a warm light in front that flickers with the fire
   const lamp = new THREE.PointLight(0xffb878, .8, 0, 1.2); lamp.position.set(-.2, .28, .38); grp.add(lamp);
   const glow = new THREE.PointLight(0xff8a40, 1.4, 0, 1.4); glow.position.set(.35, .05, .5); grp.add(glow);
-  return { grp, left, right, blocks, turnF, turnB, lamp, glow, back, hinge, front, spine, coverMat, edge, leather };
+  const body = new THREE.MeshStandardMaterial({ roughness: 1, alphaTest: .5, color: 0xffffff });
+  return { grp, left, right, blocks, turnF, turnB, lamp, glow, back, hinge, front, spine, coverMat, edge, leather, body };
 }
 function sizeBook() {
   const b = F.book, { pw, ph } = BOOK, W = pw + OVER, H = ph + OVER * 2;
@@ -380,7 +381,7 @@ function stepCover(dt) {
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
-  F.coverInfo = info; F.burnL = info.burn || 0; F.endBurnt = null; F.book.front.material[5].map = F.endpaper; F.book.front.material[5].alphaTest = 0;
+  F.coverInfo = info; F.burnL = info.burn || 0; F.charrer = null; setBurnLook(F.burnL); F.endBurnt = null; F.book.front.material[5].map = F.endpaper; F.book.front.material[5].alphaTest = 0;
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
@@ -397,6 +398,14 @@ function loadCover() {
   };
   if (info.src) { const img = new Image(); img.onload = () => apply(img); img.onerror = () => apply(null); img.src = info.src; } else apply(null);
 }
+function updateBody() {
+  if (!F.charrer) return;
+  const src = F.charrer.canvas, w = src.width, h = src.height;
+  if (!F.bodyCv || F.bodyCv.width !== w || F.bodyCv.height !== h) { F.bodyCv = cv(w, h); if (F.bodyTex) F.bodyTex.dispose(); F.bodyTex = tex(F.bodyCv); F.book.body.map = F.bodyTex; F.book.body.needsUpdate = true; }
+  const d = src.getContext('2d').getImageData(0, 0, w, h), o = d.data;
+  for (let i = 0; i < o.length; i += 4) { const n = ((i * 2654435761) >>> 24) / 255; o[i] = 18 + n * 22; o[i + 1] = 13 + n * 14; o[i + 2] = 10 + n * 10; }
+  F.bodyCv.getContext('2d').putImageData(d, 0, 0); F.bodyTex.needsUpdate = true;
+}
 function setBurnLook(L) {
   // black by 70%; past 40% the outline burns away, so the square parts underneath pull in behind the ragged cover
   const k = clamp(L / .7, 0, 1), b = F.book;
@@ -407,6 +416,14 @@ function setBurnLook(L) {
   b.blocks.forEach(bl => { bl.scale.y = (BOOK.ph - .003) * shrink; });
   b.blocks[1].scale.x = (BOOK.pw - .022) * shrink;
   b.coverMat.alphaTest = L > .4 ? .5 : 0; b.coverMat.needsUpdate = true;
+  // past 45% the whole book burns away along the cover's ragged outline, not just the cover
+  const ragged = L > .45 && F.charrer;
+  if (ragged) updateBody();
+  b.blocks.forEach(bl => { bl.material = ragged ? b.body : b.edge; });
+  b.back.material = ragged ? b.body : b.leather;
+  for (let i = 0; i < 4; i++) b.front.material[i] = ragged ? b.body : b.leather;
+  b.spine.visible = L < .6;
+  if (L > .7) b.edge.color.lerp(new THREE.Color(.08, .06, .05), clamp((L - .7) / .2, 0, 1));
 }
 function stageLabel() {
   const pct = Math.round(F.burnL * 100), L = F.burnL;
@@ -426,7 +443,7 @@ function setAshPile(at, k) { const a = F.ash; a.visible = k > 0; a.position.copy
 function throwBook(vxPx, vyPx) {
   const sp = clamp(-vyPx, 0, 4.5), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   F.lifting = null; F.watch = null;
-  F.toss = { v: new THREE.Vector3(vx, .4 + sp * 1.2, -sp * 1.95), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
+  F.toss = { v: new THREE.Vector3(vx * 1.15, .5 + sp * 1.42, -sp * 2.3), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -437,7 +454,7 @@ function stepToss(dt) {
   const n = 4, h = dt / n;
   for (let i = 0; i < n; i++) {
     const p = g.position, z0 = p.z;
-    T.v.y -= 7 * h; p.addScaledVector(T.v, h);
+    T.v.y -= 9.8 * h; p.addScaledVector(T.v, h);
     if (T.w.lengthSq() > 1e-4) g.rotateOnWorldAxis(T.w.clone().normalize(), T.w.length() * h);
     const inOpen = Math.abs(p.x) < FP.w / 2 - .07 && p.y < y1 - .05 && p.y > FP.y0 - .05;
     // the stone face around the opening
@@ -469,9 +486,8 @@ function stepToss(dt) {
       sparksAt(g.position, 40, 1.2); label(stageLabel());
     } else {
       // missed: it lies where it fell until you pick it up
-      F.grounded = { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ')) };
-      F.spot = g.position.clone(); F.watch = 'spot'; aimCamera();
-      label('Missed! Tap the book to pick it up');
+      F.grounded = { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ')), t: F.time };
+      label('Missed!');
     }
   }
 }
@@ -885,7 +901,7 @@ function frame(now) {
   });
   pos.needsUpdate = true;
   animateTurn(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepBurn(dt); stepCamera(dt);
-  if (F.grounded) F.book.grp.quaternion.slerp(F.grounded.q, Math.min(1, dt * 6));
+  if (F.grounded) { F.book.grp.quaternion.slerp(F.grounded.q, Math.min(1, dt * 6)); if (F.time - F.grounded.t > .7) { F.grounded = null; label(''); F.watch = null; flyHome(.75, .4); } }
   F.renderer.render(F.scene, F.camera);
   if (!F.checked) {
     F.checked = true; const gl = F.renderer.getContext();
