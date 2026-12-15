@@ -429,9 +429,9 @@ function setBurnLook(L) {
 function stageLabel() {
   const pct = Math.round(F.burnL * 100), L = F.burnL;
   const s = L < .3 ? `Scorched ${pct}%` : L < .7 ? `On fire! ${pct}%` : `Charred black ${pct}%`;
-  return `${s}. Tap the book to pull it out, or grab the poker from its stand`;
+  return `${s}. Tap the book to pull it out, or tap here to grab the poker`;
 }
-function label(t, button) { F.label.textContent = t || ''; F.label.style.opacity = t ? 1 : 0; F.label.style.pointerEvents = button ? 'auto' : 'none'; F.label.dataset.btn = button ? 1 : ''; }
+function label(t, button) { F.label.textContent = t || ''; F.label.style.opacity = t ? 1 : 0; F.label.style.pointerEvents = button ? 'auto' : 'none'; F.labelAct = typeof button === 'function' ? button : button ? () => F.hooks.onNewCopy && F.hooks.onNewCopy() : null; }
 function ashPile() {
   const g = new THREE.SphereGeometry(1, 24, 12, 0, PI * 2, 0, PI / 2), pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), n = 1 + .25 * Math.sin(x * 9) * Math.cos(z * 7) + .15 * Math.sin(x * 23 + z * 19); pos.setXYZ(i, x * n, y * .35 * n, z * n); }
@@ -484,7 +484,7 @@ function stepToss(dt) {
       g.position.y = BED_Y(); F.bookVel.set(0, 0, 0); F.bookSpin = 0;
       F.burning = { t: 0, rt: 0 }; F.fireSpot = g.position.clone(); F.watch = 'fire'; aimCamera();
       F.hooks.sfx && (F.hooks.sfx('whoosh'), F.hooks.sfx('fireLevel', .9));
-      sparksAt(g.position, 40, 1.2); label(stageLabel());
+      sparksAt(g.position, 40, 1.2); label(stageLabel(), () => holdPoker(true));
     } else {
       // missed: it lies where it fell until you pick it up
       F.grounded = { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ')), t: F.time };
@@ -507,7 +507,7 @@ function stepFly(dt) {
     if (f.then === 'fire') {
       F.burning = { t: 0, rt: 0 }; F.fireSpot = F.book.grp.position.clone(); F.restQ = F.book.grp.quaternion.clone(); F.hooks.sfx && (F.hooks.sfx('thud'), F.hooks.sfx('whoosh'), F.hooks.sfx('fireLevel', .9));
       for (const e of F.room.ev) { e.life = e.max; }
-      label(stageLabel());
+      label(stageLabel(), () => holdPoker(true));
     } else { F.watch = null; aimCamera(); }
   }
 }
@@ -536,7 +536,7 @@ function stepBurn(dt) {
     label('Burned to ashes. Tap here to buy a new copy', true);
     return;
   }
-  if (!F.poker.held) label(stageLabel());
+  if (!F.poker.held && F.label.textContent !== stageLabel()) label(stageLabel(), () => holdPoker(true));
 }
 function pullOut() {
   if (!F.burning || F.burning.ash) return; holdPoker(false); F.burning = null; F.bookVel.set(0, 0, 0); F.bookSpin = 0;
@@ -565,7 +565,7 @@ function buildPoker(scene) {
   const hs = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .66, 10), iron); hs.position.set(.032, .3, 0); hung.add(hs);
   const hr = new THREE.Mesh(new THREE.TorusGeometry(.03, .007, 8, 20), brass); hr.position.set(.032, .66, 0); hr.rotation.y = PI / 2; hung.add(hr);
   const hk = new THREE.Mesh(new THREE.CylinderGeometry(.006, .004, .06, 8), iron); hk.position.set(.05, .0, 0); hk.rotation.z = .9; hung.add(hk);
-  stand.position.set(.3, FP.y0, FP.z + .2); stand.rotation.y = -.5;
+  stand.position.set(FP.w / 2 + .07, FP.y0, FP.z + .09); stand.rotation.y = -.7;
   // an invisible, bigger target so it's easy to tap
   const hit = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .75, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .36; stand.add(hit);
   return Object.assign(grp, { shaft, hook, ring, glow, stand, hung, hit, tip: new THREE.Vector3(), vel: new THREE.Vector3(), heat: 0, held: false });
@@ -577,8 +577,8 @@ function holdPoker(on) {
     const t = new THREE.Vector3(.12, FLOOR_Y() + .2, F.room.fz + .25); P.goal = t.clone(); P.tip.copy(t); P.vel.set(0, 0, 0); placePoker(t); P.heat = 0; F.hooks.sfx && F.hooks.sfx('tap');
     if (!F.burning) { F.watch = 'fire'; aimCamera(); }
   } else if (!F.burning && !F.toss && !F.grounded && F.active) { F.watch = null; aimCamera(); }
-  if (F.burning && !F.burning.ash) label(on ? 'Drag to poke the book. Tap the stand to put the poker back' : stageLabel());
-  else if (!F.burning && !F.ashes) label(on ? 'Drag to poke the fire. Tap the stand to put the poker back' : '');
+  if (F.burning && !F.burning.ash) on ? label('Drag to poke the book. Tap here to put the poker back', () => holdPoker(false)) : label(stageLabel(), () => holdPoker(true));
+  else if (!F.burning && !F.ashes) label(on ? 'Drag to poke the fire. Tap here to put the poker back' : '', on ? () => holdPoker(false) : null);
 }
 const FLOOR_Y = () => F.room.gy + .07;
 const ZMIN = .7, ZMAX = 2.6;
@@ -931,7 +931,7 @@ export function init(container, hooks, opts = {}) {
   F.room.bookFlames = [0, 1].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.38, .5), flameMat(7.3 + i * 2.1)); m.rotation.y = i ? .5 : -.4; m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
   F.lap = buildLap(scene);
   F.book = buildBook(scene); F.poker = buildPoker(scene); F.ash = ashPile();
-  lab.addEventListener('click', () => { if (lab.dataset.btn && F.hooks.onNewCopy) F.hooks.onNewCopy(); });
+  lab.addEventListener('click', e => { e.stopPropagation(); if (F.labelAct) F.labelAct(); });
   F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material];
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
