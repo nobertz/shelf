@@ -682,7 +682,9 @@ function poseFor(side, pan) {
   // up close: your own zoom level, and where you've panned to on the page
   const d = closeDist() / F.zoom, lim = panLimits(), pn = pan || F.pan;
   const px = clamp(pn.x, -lim.x, lim.x), py = clamp(pn.y, -lim.y, lim.y);
-  const local = new THREE.Vector3(side * BOOK.pw / 2 + px, py, .004).applyQuaternion(q).add(BOOK_POS);
+  // aim at the top page of that side, so the left and right stacks are the same distance away however thick each is
+  const top = (side < 0 ? F.lift.l : F.lift.r) + .0045;
+  const local = new THREE.Vector3(side * BOOK.pw / 2 + px, py, top).applyQuaternion(q).add(BOOK_POS);
   return { pos: local.clone().add(n.clone().multiplyScalar(d)), tgt: local, up };
 }
 function aimCamera(instant) {
