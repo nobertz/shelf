@@ -340,7 +340,7 @@ function beginTurn(dir) {
 function endTurn(done) {
   const t = F.turn; if (!t) return; F.turn = null; const b = F.book; b.turnF.visible = b.turnB.visible = false;
   showSpread(done ? t.from + t.dir : t.from);
-  if (t.follow) { if (done) { F.view.side = -t.follow; F.pan = topLeft(); } aimCamera(true); }
+  if (t.follow) { if (done) F.view.side = -t.follow; aimCamera(true); }
   if (done) { F.hooks.onTurn && F.hooks.onTurn(t.dir); reportPage(); }
 }
 function animateTurn(dt) {
@@ -696,7 +696,7 @@ function stepCamera(dt) {
   const C = F.camCur, t = F.turn;
   if (t && t.follow && !F.watch) {
     // follow the page across the spread as it turns
-    const k = t.dir > 0 ? t.theta / PI : 1 - t.theta / PI, ks = k * k * (3 - 2 * k), A = poseFor(t.follow), B = poseFor(-t.follow, topLeft());
+    const k = t.dir > 0 ? t.theta / PI : 1 - t.theta / PI, ks = k * k * (3 - 2 * k), A = poseFor(t.follow), B = poseFor(-t.follow);
     C.pos.lerpVectors(A.pos, B.pos, ks); C.tgt.lerpVectors(A.tgt, B.tgt, ks); C.up.lerpVectors(A.up, B.up, ks).normalize();
     F.camT = 1;
   } else {
@@ -724,7 +724,7 @@ function inBook(L) {
   return F.closed || F.cover.target < PI ? (L.x > -.006 && L.x < BOOK.pw + .008) : Math.abs(L.x) < BOOK.pw + .008;
 }
 const sideFor = p => (p - F.first > 0 && (p - F.first) % 2 === 1) ? -1 : 1;
-function setSide(side) { if (F.view.side === side) return; F.view.side = side; F.pan = topLeft(); aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(side); }
+function setSide(side) { if (F.view.side === side) return; F.view.side = side; aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(side); }
 function pinchDist() { const a = [...F.touches.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
 // tap on the outer part of a page: turn it (or move across the spread when up close)
 function step(dir) {
@@ -805,7 +805,7 @@ function onMove(e) {
   }
 }
 function onUp(e) {
-  F.touches.delete(e.pointerId); if (F.pinch) { if (F.touches.size === 0) { if (F.pinch.zoomed) F.hooks.onZoom && F.hooks.onZoom(F.zoom); F.pinch = null; } return; }
+  F.touches.delete(e.pointerId); if (F.pinch) { if (F.touches.size === 0) { if (F.pinch.zoomed) { const l = panLimits(); F.pan = { x: clamp(F.pan.x, -l.x, l.x), y: clamp(F.pan.y, -l.y, l.y) }; F.hooks.onZoom && F.hooks.onZoom(F.zoom, F.pan); } F.pinch = null; } return; }
   const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null;
   const h = P.hist, last = h[h.length - 1], first = h[0], dtm = h.length > 1 ? Math.max(1, last[2] - first[2]) : 1;
   const vx = h.length > 1 ? (last[0] - first[0]) / dtm : 0, vy = h.length > 1 ? (last[1] - first[1]) / dtm : 0; // px per ms
@@ -823,6 +823,7 @@ function onUp(e) {
     return;
   }
   if (P.mode === 'pan') {
+    F.hooks.onZoom && F.hooks.onZoom(F.zoom, F.pan);
     const o = P.over; if (!o) return;
     if (o.x / o.mpp > 70) step(1); else if (o.x / o.mpp < -70) step(-1); else if (o.y / o.mpp > 90 && Math.abs(o.x / o.mpp) < 40) setSide(0);
     return;
@@ -927,7 +928,7 @@ function resize() {
 export function open(info) {
   if (!F) return;
   for (const [, v] of F.cache) if (v.tex) v.tex.dispose(); F.cache.clear();
-  F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = { x: -1, y: 1 };
+  F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
   for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
@@ -948,7 +949,7 @@ export function setPage(p) { if (!F || !F.active || F.turn || F.closed) return; 
 export function refreshPages() { if (!F) return; for (const [, v] of F.cache) if (v.tex) v.tex.dispose(); F.cache.clear(); for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p); }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, held: F.poker.held, ashes: F.ashes, first: F.first }; }
+export function state() { return F && { spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
