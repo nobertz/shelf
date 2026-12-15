@@ -1,0 +1,512 @@
+// Fireside reading room: a stone fireplace with a real fire, and an open 3D book in your lap.
+// Pages are the PDF's own pages (rendered by the app and handed in as canvases).
+import * as THREE from 'three';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const PI = Math.PI;
+
+let F = null;
+
+/* ---------------- procedural textures ---------------- */
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function tex(c, srgb = true, rep) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } return t; }
+
+// rubble stone wall: colour + bump from the same stones
+function stoneTex(seed, warm = 0) {
+  const N = 1024, col = cv(N, N), bmp = cv(N, N), g = col.getContext('2d'), b = bmp.getContext('2d'), r = rng(seed);
+  g.fillStyle = '#2c251f'; g.fillRect(0, 0, N, N); b.fillStyle = '#000'; b.fillRect(0, 0, N, N);
+  const rows = []; let y = 0; while (y < N) { let h = 64 + r() * 60; if (N - y - h < 50) h = N - y; rows.push([y, h]); y += h; }
+  for (const [ry, rh] of rows) {
+    let x = -r() * 120; const start = x; const widths = [];
+    while (x < N + start) { const w = rh * (1 + r() * 1.4); widths.push([x, w]); x += w; }
+    for (const [sx, sw] of widths) for (const ox of [0, N, -N]) {
+      const x0 = sx + ox + 3 + r() * 3, x1 = sx + ox + sw - 3 - r() * 3, y0 = ry + 3 + r() * 3, y1 = ry + rh - 3 - r() * 3;
+      if (x1 < 0 || x0 > N) continue;
+      const c = Math.min(x1 - x0, y1 - y0) * (.12 + r() * .14), j = () => (r() - .5) * 8;
+      const pts = [[x0 + c, y0 + j()], [(x0 + x1) / 2 + j() * 2, y0 + j() * .6], [x1 - c, y0 + j()], [x1 + j() * .5, y0 + c], [x1 + j() * .6, (y0 + y1) / 2], [x1 + j() * .5, y1 - c], [x1 - c, y1 + j()], [(x0 + x1) / 2, y1 + j() * .6], [x0 + c, y1 + j()], [x0 + j() * .5, y1 - c], [x0 + j() * .6, (y0 + y1) / 2], [x0 + j() * .5, y0 + c]];
+      const path = ctx => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); };
+      const hue = 20 + r() * 22, sat = 4 + r() * 12 + warm, lit = 26 + r() * 22;
+      path(g); g.fillStyle = `hsl(${hue},${sat}%,${lit}%)`; g.fill();
+      g.save(); path(g); g.clip();
+      const sh = g.createLinearGradient(x0, y0, x1 * .3 + x0 * .7, y1); sh.addColorStop(0, 'rgba(255,240,220,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = sh; g.fillRect(x0 - 5, y0 - 5, x1 - x0 + 10, y1 - y0 + 10);
+      for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(${r() < .55 ? '0,0,0' : '255,235,210'},${r() * .08})`; g.fillRect(x0 + r() * (x1 - x0), y0 + r() * (y1 - y0), 1 + r() * 3, 1 + r() * 2.5); }
+      for (let k = 0; k < 3; k++) { g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 1; g.beginPath(); const ax = x0 + r() * (x1 - x0), ay = y0 + r() * (y1 - y0); g.moveTo(ax, ay); g.lineTo(ax + (r() - .5) * 60, ay + (r() - .5) * 30); g.stroke(); }
+      g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.2)'; path(g); g.stroke();
+      g.restore();
+      path(b); b.fillStyle = `rgb(${190 + r() * 50 | 0},${190 + r() * 50 | 0},${190 + r() * 50 | 0})`; b.fill();
+      b.save(); path(b); b.clip(); b.lineWidth = 14; b.strokeStyle = 'rgba(0,0,0,.55)'; path(b); b.stroke();
+      for (let k = 0; k < 160; k++) { b.fillStyle = `rgba(${r() < .5 ? '0,0,0' : '255,255,255'},${r() * .12})`; b.fillRect(x0 + r() * (x1 - x0), y0 + r() * (y1 - y0), 1 + r() * 3, 1 + r() * 3); }
+      b.restore();
+    }
+  }
+  return { map: tex(col, true, 1), bump: tex(bmp, false, 1) };
+}
+function plaidTex() {
+  const N = 512, c = cv(N, N), g = c.getContext('2d');
+  g.fillStyle = '#2a2e38'; g.fillRect(0, 0, N, N);
+  const bands = [[0, 60, 'rgba(70,78,96,.7)'], [90, 14, 'rgba(150,130,110,.45)'], [140, 40, 'rgba(25,28,36,.7)'], [210, 8, 'rgba(160,60,40,.35)'], [260, 60, 'rgba(70,78,96,.7)'], [350, 14, 'rgba(150,130,110,.45)'], [400, 40, 'rgba(25,28,36,.7)'], [470, 8, 'rgba(160,60,40,.35)']];
+  for (const [p, w, c2] of bands) { g.fillStyle = c2; g.fillRect(p, 0, w, N); g.fillRect(0, p, N, w); }
+  const im = g.getImageData(0, 0, N, N), d = im.data;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, tw = ((x + y) % 4 < 2) ? 10 : -10, n = (Math.random() - .5) * 26 + tw; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(im, 0, 0);
+  return tex(c, true, 1);
+}
+function barkTex() {
+  const c = cv(256, 512), g = c.getContext('2d'), r = rng(3);
+  g.fillStyle = '#2b1a0f'; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(${r() < .5 ? '10,6,3' : '90,60,36'},${.2 + r() * .4})`; g.fillRect(r() * 256, r() * 512, 2 + r() * 6, 20 + r() * 90); }
+  return tex(c, true, 1);
+}
+function barkGlow() {
+  const c = cv(256, 512), g = c.getContext('2d'), r = rng(9);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 90; i++) { const x = r() * 256, y = r() * 512; g.strokeStyle = `rgba(255,${80 + r() * 100 | 0},20,${.4 + r() * .6})`; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 10 + r() * 50); g.stroke(); }
+  return tex(c, true, 1);
+}
+function ringTex() {
+  const c = cv(128, 128), g = c.getContext('2d');
+  g.fillStyle = '#7a5030'; g.fillRect(0, 0, 128, 128);
+  for (let k = 1; k < 9; k++) { g.strokeStyle = `rgba(50,25,10,${.25 + (k % 2) * .2})`; g.lineWidth = 2; g.beginPath(); g.arc(64, 64, k * 7, 0, 7); g.stroke(); }
+  g.strokeStyle = '#140a05'; g.lineWidth = 10; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.stroke();
+  return tex(c);
+}
+function leatherTex() {
+  const c = cv(256, 256), g = c.getContext('2d');
+  g.fillStyle = '#4a2414'; g.fillRect(0, 0, 256, 256);
+  const im = g.getImageData(0, 0, 256, 256), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 18; d[i] += n; d[i + 1] += n * .7; d[i + 2] += n * .5; } g.putImageData(im, 0, 0);
+  return tex(c, true, 1);
+}
+function edgeTex() {
+  const c = cv(64, 256), g = c.getContext('2d');
+  g.fillStyle = '#e9dcc0'; g.fillRect(0, 0, 64, 256);
+  for (let x = 0; x < 64; x++) { g.fillStyle = `rgba(120,95,60,${Math.random() * .35})`; g.fillRect(x, 0, 1, 256); }
+  return tex(c);
+}
+function glowTex() {
+  const c = cv(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c);
+}
+function blankPage(label) {
+  const c = cv(256, 380), g = c.getContext('2d');
+  g.fillStyle = '#f4ecdc'; g.fillRect(0, 0, 256, 380);
+  if (label) { g.fillStyle = 'rgba(120,90,50,.45)'; g.font = 'italic 22px Georgia,serif'; g.textAlign = 'center'; g.fillText(label, 128, 196); }
+  return tex(c);
+}
+
+/* ---------------- fire ---------------- */
+const NOISE = `
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*n(p);p=p*2.02+vec2(3.1,1.7);a*=.5;}return v;}`;
+function flameMat(seed) {
+  return new THREE.ShaderMaterial({
+    uniforms: { T: { value: 0 }, S: { value: seed }, P: { value: 1 } },
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `precision mediump float;varying vec2 vUv;uniform float T,S,P;${NOISE}
+void main(){
+ float x=vUv.x,y=vUv.y,t=T+S*13.;
+ float base=smoothstep(.0,.3,x)*smoothstep(1.,.7,x);
+ float wx=fbm(vec2(x*3.+S,y*2.-t*1.2))-.5;
+ float xd=x+wx*.22*y;
+ vec2 q=vec2(xd*6.+S*3.,y*3.6-t*2.6);
+ float d=fbm(q+vec2(fbm(q*.5+t*.2)*1.5,0.));
+ float tong=n(vec2(xd*5.+S*7.,t*1.3))*.7+n(vec2(xd*2.5,t*.6+5.+S))*.3;
+ tong=smoothstep(.2,.85,tong);
+ float top=(.38+.6*tong)*base*P;
+ float heat=1.-y/max(top,.02)+(d-.5)*1.1;
+ heat*=smoothstep(0.,.25,base);
+ heat=clamp(heat,0.,1.);
+ vec3 c=mix(vec3(.5,.04,0.),vec3(1.,.36,.03),smoothstep(.1,.45,heat));
+ c=mix(c,vec3(1.,.72,.26),smoothstep(.45,.75,heat));
+ c=mix(c,vec3(1.,.94,.75),smoothstep(.85,1.,heat));
+ float a=smoothstep(.06,.42,heat);
+ gl_FragColor=vec4(c*a*1.25,1.);
+}`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
+function emberMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { T: { value: 0 } },
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `precision mediump float;varying vec2 vUv;uniform float T;${NOISE}
+void main(){vec2 p=vUv*vec2(14.,6.);float c=n(p*2.+vec2(0.,T*.2));float g=n(p*.7-vec2(T*.15,0.));
+ float k=smoothstep(.45,.9,c*.6+g*.6);float e=smoothstep(.5,.1,length((vUv-.5)*vec2(1.,1.8)));
+ vec3 col=mix(vec3(.08,.05,.04),vec3(1.,.32,.05),k)+vec3(1.,.7,.3)*pow(k,4.)*.6;
+ gl_FragColor=vec4(col*e,e);}`,
+    transparent: true, depthWrite: false,
+  });
+}
+
+/* ---------------- room ---------------- */
+// fireplace opening, in metres; the viewer sits at the origin looking toward -z
+const FP = { z: -3.0, w: 1.6, h: 1.1, y0: .32, depth: .75 };
+function worldUV(g, sc = 1.6) {
+  const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) { const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)); const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (ay > .5) uv.setXY(i, x / sc, z / sc); else if (ax > .5) uv.setXY(i, z / sc, y / sc); else uv.setXY(i, x / sc, y / sc); }
+  return g;
+}
+function wallPiece(mat, x0, x1, y0, y1, z) {
+  const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, z);
+  const uv = g.attributes.uv, pos = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 1.6, pos.getY(i) / 1.6);
+  return new THREE.Mesh(g, mat);
+}
+function buildRoom(scene, assetBase) {
+  const st = stoneTex(11), inner = stoneTex(23, 6);
+  const wallMat = new THREE.MeshStandardMaterial({ map: st.map, bumpMap: st.bump, bumpScale: 2, roughness: .95, color: 0xb0a49a });
+  const inMat = new THREE.MeshStandardMaterial({ map: inner.map, bumpMap: inner.bump, bumpScale: 2, roughness: .95, color: 0x9a8a7c });
+  const { z, w, h, y0, depth } = FP, x0 = -w / 2, x1 = w / 2, y1 = y0 + h, W = 4.5, TOP = 3.4;
+  const room = new THREE.Group(); scene.add(room);
+  // front wall around the opening
+  room.add(wallPiece(wallMat, -W, x0, 0, TOP, z), wallPiece(wallMat, x1, W, 0, TOP, z), wallPiece(wallMat, x0, x1, y1, TOP, z), wallPiece(wallMat, x0, x1, 0, y0, z));
+  // firebox: back, sides, floor, ceiling (sides splay outward)
+  const back = wallPiece(inMat, x0 + .2, x1 - .2, y0, y1, z - depth); room.add(back);
+  for (const s of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(Math.hypot(depth, .2), h); const m = new THREE.Mesh(g, inMat);
+    m.position.set(s * (w / 2 - .1), y0 + h / 2, z - depth / 2); m.rotation.y = s * (PI / 2 - Math.atan2(.2, depth) * -1) * -1;
+    m.rotation.y = -s * (PI / 2) + s * Math.atan2(.2, depth); room.add(m);
+  }
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, depth), new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 1 })); fl.rotation.x = -PI / 2; fl.position.set(0, y0 + .001, z - depth / 2); room.add(fl);
+  const ce = new THREE.Mesh(new THREE.PlaneGeometry(w, depth), new THREE.MeshStandardMaterial({ color: 0x0c0806, roughness: 1 })); ce.rotation.x = PI / 2; ce.position.set(0, y1, z - depth / 2); room.add(ce);
+  // stone lintel and raised hearth
+  const lint = new THREE.Mesh(worldUV(new THREE.BoxGeometry(w + .5, .26, .2)), wallMat); lint.position.set(0, y1 + .13, z + .06); room.add(lint);
+  const hearthMat = new THREE.MeshStandardMaterial({ map: st.map, bumpMap: st.bump, bumpScale: 2, roughness: .9, color: 0x9a8878 });
+  const hearth = new THREE.Mesh(worldUV(new THREE.BoxGeometry(w + 1.4, y0, .75), 1.1), hearthMat); hearth.position.set(0, y0 / 2, z + .37); room.add(hearth);
+  // floor and beams
+  const wood = new THREE.TextureLoader().load(assetBase + 'wood.jpg'); wood.colorSpace = THREE.SRGBColorSpace; wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(3, 3); wood.anisotropy = 8;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: wood, color: 0x6a4a34, roughness: .8 })); floor.rotation.x = -PI / 2; floor.position.z = -2; room.add(floor);
+  const beamTex = wood.clone(); beamTex.repeat.set(4, .5); beamTex.needsUpdate = true;
+  const beamMat = new THREE.MeshStandardMaterial({ map: beamTex, color: 0x5a3a24, roughness: .75 });
+  const mantel = new THREE.Mesh(new THREE.BoxGeometry(W * 2, .3, .32), beamMat); mantel.position.set(0, TOP - .15, z + .12); room.add(mantel);
+  for (const bx of [-1.4, 1.4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.28, .26, 4), beamMat); b.position.set(bx, TOP + .1, z + 2); room.add(b); }
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), new THREE.MeshStandardMaterial({ color: 0x140c07, roughness: 1 })); ceil.rotation.x = PI / 2; ceil.position.set(0, TOP + .24, -1); room.add(ceil);
+  // side walls (dark, lit by the fire)
+  for (const s of [-1, 1]) { const m = wallPiece(wallMat, -4, 4, 0, TOP, 0); m.rotation.y = -s * PI / 2; m.position.set(s * W, 0, z + 4); m.scale.set(1, 1, 1); room.add(m); }
+
+  // grate, logs, ember bed
+  const iron = new THREE.MeshStandardMaterial({ color: 0x141110, roughness: .5, metalness: .7 });
+  const fz = z - depth * .48, gy = y0 + .1;
+  for (let i = 0; i < 7; i++) { const bar = new THREE.Mesh(new THREE.CylinderGeometry(.009, .009, .34, 6), iron); bar.rotation.x = PI / 2; bar.position.set(-.33 + i * .11, gy, fz); room.add(bar); }
+  for (const s of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .72, 6), iron); rail.rotation.z = PI / 2; rail.position.set(0, gy, fz + s * .17); room.add(rail);
+    for (const fx of [-.36, .36]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, s > 0 ? .26 : .14, 6), iron); post.position.set(fx, gy + (s > 0 ? .1 : .04), fz + s * .17); room.add(post);
+      if (s > 0) { const knob = new THREE.Mesh(new THREE.SphereGeometry(.024, 10, 8), iron); knob.position.set(fx, gy + .24, fz + .17); room.add(knob); }
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(.01, .01, .12, 6), iron); leg.position.set(fx, y0 + .05, fz + s * .17); room.add(leg);
+    }
+  }
+  const ember = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), emberMat()); ember.rotation.x = -PI / 2; ember.position.set(0, y0 + .006, fz); room.add(ember);
+  const bark = barkTex(), glow = barkGlow(), ring = ringTex();
+  const logMat = new THREE.MeshStandardMaterial({ map: bark, emissiveMap: glow, emissive: 0xff7a30, emissiveIntensity: 1, roughness: .9, color: 0x8a7a6a });
+  const endMat = new THREE.MeshStandardMaterial({ map: ring, emissiveMap: ring, emissive: 0x401808, roughness: .9 });
+  const logs = [[-.05, gy + .06, fz + .02, .62, .055, 0, .25, 0], [.05, gy + .065, fz - .06, .58, .05, 0, -.4, .05], [0, gy + .14, fz - .02, .5, .045, .9, .1, .35]];
+  for (const [x, y, zz, len, r, rx, ry, rz] of logs) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, len, 14, 1), [logMat, endMat, endMat]); m.rotation.set(rx, ry, PI / 2 + rz); m.position.set(x, y, zz); room.add(m); }
+  // flames: crossed planes so the fire has volume from any angle
+  const flames = [];
+  const fdefs = [[0, 0, .78, 1.05, 0], [-.12, .03, .55, .8, .6], [.14, -.03, .55, .85, -.55], [0, -.08, .7, .95, .25]];
+  fdefs.forEach(([x, zz, fw, fh, ry], i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), flameMat(i * 1.37 + .2)); m.position.set(x, gy + .04 + fh / 2, fz + zz); m.rotation.y = ry; m.renderOrder = 2; room.add(m); flames.push(m); });
+  const gtex = glowTex();
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: gtex, color: 0xff7a30, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(2.6, 2, 1); halo.position.set(0, gy + .35, fz + .2); room.add(halo);
+  // embers rising
+  const NE = 70, ep = new Float32Array(NE * 3), ev = [];
+  for (let i = 0; i < NE; i++) ev.push({ life: Math.random() * 3, max: 1.5 + Math.random() * 2, x: 0, y: 0, z: 0, vx: 0, vy: 0 });
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ep, 3));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ map: gtex, color: 0xffa040, size: .025, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  room.add(embers);
+  // lights
+  const fire = new THREE.PointLight(0xffa868, 9, 0, 1.7); fire.position.set(0, gy + .4, fz + .45); room.add(fire);
+  const fire2 = new THREE.PointLight(0xff7a30, 1.2, 0, 2); fire2.position.set(0, gy + .2, fz - .1); room.add(fire2);
+  scene.add(new THREE.HemisphereLight(0x5a4030, 0x100804, .35));
+  return { flames, ember, embers, ev, fire, fire2, halo, logMat, fz, gy };
+}
+
+/* ---------------- blanket + book ---------------- */
+function buildLap(scene) {
+  const g = new THREE.PlaneGeometry(1.6, 1.1, 40, 30), pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const knees = Math.exp(-Math.pow((x - .17) / .17, 2)) * .07 + Math.exp(-Math.pow((x + .17) / .17, 2)) * .07;
+    const fold = Math.sin(x * 9 + y * 4) * .012 + Math.sin(x * 23 - y * 7) * .005;
+    const drop = -Math.pow(Math.max(0, Math.abs(x) - .32), 2) * 1.6;
+    pos.setZ(i, knees * (1 - Math.max(0, y - .2)) + fold + drop);
+  }
+  g.computeVertexNormals();
+  const t = plaidTex(); t.repeat.set(2.4, 1.7);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 1, color: 0xc0b8b0 }));
+  m.rotation.x = -PI / 2; m.position.set(0, .44, -.26); scene.add(m);
+  return m;
+}
+const BOOK = { pw: .16, ph: .235 };
+function pageGeom(side) { const g = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 24, 1); g.translate(side * BOOK.pw / 2, 0, 0); return g; }
+function curvePage(geom, side, lift) {
+  const pos = geom.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw; pos.setZ(i, lift - Math.min(lift + .001, .007) * Math.exp(-s * 12) + .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4)); }
+  pos.needsUpdate = true; geom.computeVertexNormals();
+}
+function buildBook(scene) {
+  const grp = new THREE.Group(); scene.add(grp);
+  const leather = new THREE.MeshStandardMaterial({ map: leatherTex(), roughness: .7 });
+  const edge = new THREE.MeshStandardMaterial({ map: edgeTex(), roughness: .95 });
+  const { pw, ph } = BOOK;
+  // covers (slightly bigger than the pages), hinged in the middle
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(pw + .008, ph + .012, .003), leather); c.position.set(s * (pw / 2 + .003), 0, -.0015); grp.add(c); }
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, ph + .012, 12, 1, false, 0, PI), leather); spine.rotation.set(0, 0, 0); spine.rotation.x = 0; spine.position.set(0, 0, -.004); spine.rotation.y = PI / 2; spine.rotation.z = 0; grp.add(spine);
+  // page blocks (scaled in z by how far through the book you are)
+  const blocks = [-1, 1].map(s => { const b = new THREE.Mesh(new THREE.BoxGeometry(pw - .026, ph - .004, 1), [edge, edge, edge, edge, edge, edge]); b.position.x = s * (pw / 2 + .0115); grp.add(b); return b; });
+  const mk = side => { const m = new THREE.MeshStandardMaterial({ roughness: .92, emissive: 0xffffff, emissiveIntensity: .32 }); const g = pageGeom(side); const mesh = new THREE.Mesh(g, m); grp.add(mesh); return mesh; };
+  const left = mk(-1), right = mk(1);
+  // the page being turned: front and back share positions, the back has mirrored UVs
+  const tg = new THREE.PlaneGeometry(pw, ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const tfm = new THREE.MeshStandardMaterial({ roughness: .92, emissive: 0xffffff, emissiveIntensity: .32, side: THREE.FrontSide });
+  const tbm = new THREE.MeshStandardMaterial({ roughness: .92, emissive: 0xffffff, emissiveIntensity: .32, side: THREE.BackSide });
+  const turnF = new THREE.Mesh(tg, tfm), turnB = new THREE.Mesh(tb, tbm); turnF.visible = turnB.visible = false; grp.add(turnF, turnB);
+  // a candle-ish fill light so the page can actually be read
+  const lamp = new THREE.PointLight(0xffd6a0, .9, 0, 1.2); lamp.position.set(-.25, .3, .35); grp.add(lamp);
+  return { grp, left, right, blocks, turnF, turnB, lamp };
+}
+
+/* ---------------- page textures ---------------- */
+function pageTex(p) {
+  const C = F.cache;
+  if (p < 0 || p >= F.num) return p < 0 ? F.endpaper : F.blank;
+  let e = C.get(p);
+  if (!e) {
+    e = { tex: null, loading: true, used: 0 }; C.set(p, e);
+    Promise.resolve(F.hooks.pageCanvas && F.hooks.pageCanvas(p, 1100)).then(c => {
+      if (!F || !c) return; e.loading = false; e.tex = tex(c); e.tex.anisotropy = F.renderer.capabilities.getMaxAnisotropy();
+      for (const m of F.mats) if (m.userData.p === p) setMat(m, p);
+    }).catch(() => { e.loading = false; });
+  }
+  e.used = performance.now();
+  if (C.size > 10) { // drop the least recently used
+    const old = [...C.entries()].filter(([k]) => !F.mats.some(m => m.userData.p === k)).sort((a, b) => a[1].used - b[1].used);
+    while (C.size > 10 && old.length) { const [k, v] = old.shift(); if (v.tex) v.tex.dispose(); C.delete(k); }
+  }
+  return e.tex || F.loadingTex;
+}
+function setMat(m, p) { m.userData.p = p; const t = pageTex(p); m.map = t; m.emissiveMap = t; m.needsUpdate = true; }
+function prefetch() { const k = F.spread; for (const p of [2 * k + 1, 2 * k + 2, 2 * k - 2, 2 * k - 3]) if (p >= 0 && p < F.num) pageTex(p); }
+
+/* ---------------- spreads + turning ---------------- */
+// spread k shows page 2k-1 on the left and 2k on the right (page 0 sits alone on the right, like a real book)
+const spreadOf = p => Math.floor((p + 1) / 2);
+const maxSpread = () => Math.floor(F.num / 2);
+function showSpread(k) {
+  F.spread = k = clamp(k, 0, maxSpread());
+  setMat(F.book.left.material, 2 * k - 1); setMat(F.book.right.material, 2 * k);
+  const frac = F.num > 1 ? clamp((2 * k) / F.num, 0, 1) : 0, T = clamp(F.num * .00009, .006, .028);
+  const tl = Math.max(.0012, T * frac), tr = Math.max(.0012, T * (1 - frac));
+  F.lift = { l: tl, r: tr };
+  const [bl, br] = F.book.blocks; bl.scale.z = tl; bl.position.z = tl / 2; br.scale.z = tr; br.position.z = tr / 2;
+  curvePage(F.book.left.geometry, -1, tl + .0004); curvePage(F.book.right.geometry, 1, tr + .0004);
+  prefetch();
+}
+function shapeTurn(theta) {
+  // the page bends as it lifts: its free edge lags behind the part near the spine
+  const { pw } = BOOK, gs = [F.book.turnF.geometry, F.book.turnB.geometry];
+  const zb = lerp(F.lift.r, F.lift.l, theta / PI) + .0012, cols = 33, ds = pw / (cols - 1), bend = Math.sin(theta) * .9;
+  const xs = [], zs = []; let x = 0, z = zb;
+  for (let i = 0; i < cols; i++) { const s = i / (cols - 1); xs.push(x); zs.push(z); const a = theta + bend * s * s * (F.turn && F.turn.dir < 0 ? -1 : 1); x += Math.cos(a) * ds; z += Math.sin(a) * ds; }
+  for (const g of gs) {
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const col = i % cols; pos.setX(i, xs[col]); pos.setZ(i, zs[col]); }
+    pos.needsUpdate = true; g.computeVertexNormals();
+  }
+}
+// dir +1: right page flips over to the left (forward). dir -1: left page flips back to the right.
+function beginTurn(dir) {
+  const k = F.spread; if (dir > 0 && k >= maxSpread()) return null; if (dir < 0 && k <= 0) return null;
+  const b = F.book;
+  if (dir > 0) { setMat(b.turnF.material, 2 * k); setMat(b.turnB.material, 2 * k + 1); setMat(b.right.material, 2 * k + 2); }
+  else { setMat(b.turnF.material, 2 * k - 2); setMat(b.turnB.material, 2 * k - 1); setMat(b.left.material, 2 * k - 3); }
+  b.turnF.visible = b.turnB.visible = true;
+  F.turn = { dir, theta: dir > 0 ? 0 : PI, target: null, from: k };
+  shapeTurn(F.turn.theta);
+  return F.turn;
+}
+function endTurn(done) {
+  const t = F.turn; if (!t) return; F.turn = null; const b = F.book; b.turnF.visible = b.turnB.visible = false;
+  showSpread(done ? t.from + t.dir : t.from);
+  if (done) { if (F.view.side) { F.view.side = t.dir > 0 ? -1 : 1; aimCamera(); } F.hooks.onTurn && F.hooks.onTurn(t.dir); reportPage(); }
+}
+function animateTurn(dt) {
+  const t = F.turn; if (!t || t.target == null) return;
+  const sp = 5.5 * dt, d = t.target - t.theta;
+  t.theta += Math.sign(d) * Math.min(Math.abs(d), sp * (.35 + Math.abs(d)));
+  shapeTurn(t.theta);
+  if (Math.abs(t.target - t.theta) < .002) endTurn(t.target === (t.dir > 0 ? PI : 0));
+}
+function reportPage() {
+  const k = F.spread, side = F.view.side;
+  let p = side < 0 ? 2 * k - 1 : 2 * k; if (p >= F.num) p = 2 * k - 1; if (p < 0) p = 0;
+  F.page = clamp(p, 0, F.num - 1); F.hooks.onPage && F.hooks.onPage(F.page);
+}
+
+/* ---------------- camera ---------------- */
+const BOOK_POS = new THREE.Vector3(0, .66, -.36), BOOK_TILT = -PI / 2 + 1.05;
+function bookFrame() {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(BOOK_TILT, 0, 0));
+  return { q, n: new THREE.Vector3(0, 0, 1).applyQuaternion(q), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q) };
+}
+function aimCamera(instant) {
+  const cam = F.camera, aspect = cam.aspect, vf = Math.tan(cam.fov * PI / 360), hf = vf * aspect, { n, up } = bookFrame();
+  let pos, tgt, u;
+  if (!F.view.side) {
+    // seated: look down at the book in your lap, with the fire above it
+    const spreadW = BOOK.pw * 2 + .04, d = (spreadW / 2) / (hf * .96);
+    const dir = new THREE.Vector3(0, -.5, -.87).normalize();
+    pos = BOOK_POS.clone().sub(dir.clone().multiplyScalar(d));
+    const right = new THREE.Vector3(1, 0, 0), aimUp = Math.atan(vf * .42);
+    tgt = pos.clone().add(dir.clone().applyAxisAngle(right, aimUp));
+    u = new THREE.Vector3(0, 1, 0);
+  } else {
+    const local = new THREE.Vector3(F.view.side * BOOK.pw / 2, 0, .004).applyQuaternion(bookFrame().q).add(BOOK_POS);
+    const d = Math.max((BOOK.pw / 2 * 1.1) / hf, (BOOK.ph / 2 * 1.08) / vf);
+    tgt = local; pos = local.clone().add(n.clone().multiplyScalar(d)); u = up;
+  }
+  F.camGoal = { pos, tgt, up: u };
+  if (instant || !F.camCur) F.camCur = { pos: pos.clone(), tgt: tgt.clone(), up: u.clone() };
+  F.camT = instant ? 1 : 0; F.camFrom = { pos: F.camCur.pos.clone(), tgt: F.camCur.tgt.clone(), up: F.camCur.up.clone() };
+}
+function stepCamera(dt) {
+  if (!F.camGoal) return;
+  F.camT = Math.min(1, F.camT + dt / .6); const k = ease(F.camT), A = F.camFrom, B = F.camGoal, C = F.camCur;
+  C.pos.lerpVectors(A.pos, B.pos, k); C.tgt.lerpVectors(A.tgt, B.tgt, k); C.up.lerpVectors(A.up, B.up, k).normalize();
+  const cam = F.camera; cam.position.copy(C.pos);
+  if (!F.view.side) { cam.position.x += Math.sin(F.time * .21) * .004; cam.position.y += Math.sin(F.time * .29) * .003; } // breathing
+  cam.up.copy(C.up); cam.lookAt(C.tgt);
+}
+
+/* ---------------- input ---------------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function bookLocal(x, y) {
+  const r = F.canvas.getBoundingClientRect(); ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, F.camera);
+  const { q, n } = bookFrame(); const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, BOOK_POS);
+  const hit = new THREE.Vector3(); if (!ray.ray.intersectPlane(plane, hit)) return null;
+  return hit.sub(BOOK_POS).applyQuaternion(q.clone().invert());
+}
+function onDown(e) {
+  F.hooks.onInteract && F.hooks.onInteract();
+  if (F.ptr) return; const L = bookLocal(e.clientX, e.clientY);
+  F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), L0: L, hist: [], mode: 'pending' };
+  try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { }
+}
+function onMove(e) {
+  const P = F.ptr; if (!P || P.id !== e.pointerId) return;
+  const dx = e.clientX - P.x0, dy = e.clientY - P.y0;
+  P.hist.push([e.clientX, e.timeStamp]); if (P.hist.length > 6) P.hist.shift();
+  if (P.mode === 'pending' && Math.hypot(dx, dy) > 8) {
+    if (Math.abs(dx) > Math.abs(dy) && !F.turn) {
+      // grab the page on the side you touched; dragging it across turns it
+      const onLeft = P.L0 ? P.L0.x < 0 : dx > 0;
+      const dir = onLeft ? -1 : 1;
+      if ((dir > 0 && dx < 0) || (dir < 0 && dx > 0)) { if (beginTurn(dir)) P.mode = 'turn'; else P.mode = 'none'; }
+      else P.mode = 'none';
+    } else P.mode = 'none';
+  }
+  if (P.mode === 'turn' && F.turn) {
+    const L = bookLocal(e.clientX, e.clientY);
+    let th;
+    if (L) th = Math.acos(clamp(L.x / (BOOK.pw * .92), -1, 1));
+    else th = F.turn.dir > 0 ? clamp(-dx / 200, 0, 1) * PI : PI - clamp(dx / 200, 0, 1) * PI;
+    F.turn.theta = clamp(th, 0, PI); F.turn.target = null; shapeTurn(F.turn.theta);
+  }
+}
+function onUp(e) {
+  const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null;
+  if (P.mode === 'turn' && F.turn) {
+    const h = P.hist, v = h.length > 1 ? (h[h.length - 1][0] - h[0][0]) / Math.max(1, h[h.length - 1][1] - h[0][1]) : 0; // px/ms
+    const t = F.turn, fwd = t.dir > 0;
+    let done = fwd ? (t.theta > PI / 2 || v < -.35) : (t.theta < PI / 2 || v > .35);
+    if (fwd && v > .35) done = false; if (!fwd && v < -.35) done = false;
+    t.target = fwd ? (done ? PI : 0) : (done ? 0 : PI);
+    return;
+  }
+  if (P.mode === 'pending' && performance.now() - P.t0 < 350) {
+    const now = performance.now();
+    if (F.lastTap && now - F.lastTap.t < 320 && Math.hypot(e.clientX - F.lastTap.x, e.clientY - F.lastTap.y) < 40) {
+      clearTimeout(F.tapT); F.lastTap = null;
+      // double tap: lean in to read the page you tapped, or sit back
+      if (F.view.side) F.view.side = 0; else { const L = P.L0; F.view.side = L && L.x < 0 ? (F.spread > 0 ? -1 : 1) : (2 * F.spread < F.num ? 1 : -1); }
+      aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(F.view.side);
+    } else {
+      F.lastTap = { t: now, x: e.clientX, y: e.clientY };
+      F.tapT = setTimeout(() => { F.lastTap = null; F.hooks.onTap && F.hooks.onTap(); }, 330);
+    }
+  }
+}
+
+/* ---------------- loop ---------------- */
+function frame(now) {
+  if (!F || !F.active) return;
+  F.raf = requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - (F.last || now)) / 1000); F.last = now; F.time += dt;
+  const R = F.room, t = F.time;
+  for (const m of R.flames) m.material.uniforms.T.value = t;
+  R.ember.material.uniforms.T.value = t;
+  const fl = .82 + .1 * Math.sin(t * 7.3) + .06 * Math.sin(t * 13.1 + 1) + .05 * Math.sin(t * 2.3);
+  R.fire.intensity = 9 * fl; R.fire2.intensity = 1.2 * (1.6 - fl); R.halo.material.opacity = .32 + .12 * fl; R.logMat.emissiveIntensity = .9 + .5 * Math.sin(t * 1.7) * Math.sin(t * .9);
+  R.fire.position.x = Math.sin(t * 3.1) * .03;
+  // embers
+  const pos = R.embers.geometry.attributes.position;
+  R.ev.forEach((p, i) => {
+    p.life += dt; if (p.life > p.max) { p.life = 0; p.max = 1.2 + Math.random() * 2.2; p.x = (Math.random() - .5) * .5; p.y = R.gy + .1; p.z = R.fz + (Math.random() - .5) * .2; p.vx = (Math.random() - .5) * .05; p.vy = .25 + Math.random() * .35; }
+    p.vx += Math.sin(t * 3 + i) * .08 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    const alive = p.y < FP.y0 + FP.h + .3; pos.setXYZ(i, p.x, alive ? p.y : -10, p.z);
+  });
+  pos.needsUpdate = true;
+  animateTurn(dt); stepCamera(dt);
+  F.renderer.render(F.scene, F.camera);
+}
+
+/* ---------------- public API ---------------- */
+export function init(container, hooks, opts = {}) {
+  if (F) { F.hooks = hooks; return; }
+  const canvas = document.createElement('canvas'); canvas.className = 'fside'; container.prepend(canvas);
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:none;touch-action:none';
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070403); scene.fog = new THREE.Fog(0x070403, 5, 11);
+  const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
+  F = { canvas, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002 }, turn: null, ptr: null };
+  F.room = buildRoom(scene, opts.assetBase || 'assets/');
+  F.lap = buildLap(scene);
+  F.book = buildBook(scene); F.book.grp.position.copy(BOOK_POS); F.book.grp.quaternion.copy(bookFrame().q);
+  F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material];
+  F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
+  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
+  addEventListener('resize', () => setTimeout(resize, 60));
+  document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { cancelAnimationFrame(F.raf); F.raf = 0; } else { F.last = 0; F.raf = requestAnimationFrame(frame); } });
+}
+function resize() {
+  if (!F) return; const w = F.canvas.clientWidth || innerWidth, h = F.canvas.clientHeight || innerHeight;
+  F.renderer.setSize(w, h, false); F.camera.aspect = w / h;
+  F.camera.fov = clamp(2 * Math.atan(Math.tan(18 * PI / 180) / F.camera.aspect) * 180 / PI, 40, 72); // about 36° across, whatever the shape of the screen
+  F.camera.updateProjectionMatrix(); aimCamera(true);
+}
+export function open(info) {
+  if (!F) return;
+  for (const [, v] of F.cache) if (v.tex) v.tex.dispose(); F.cache.clear();
+  F.num = info.num; F.view.side = 0; F.turn = null;
+  const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
+  for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
+  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  F.book.turnF.geometry.dispose(); F.book.turnB.geometry.dispose(); F.book.turnF.geometry = tg; F.book.turnB.geometry = tb;
+  F.book.blocks.forEach(b => { b.scale.y = (BOOK.ph - .004) / (.235 - .004); });
+  showSpread(spreadOf(info.page || 0)); F.view.side = 0;
+  F.canvas.style.display = 'block'; F.active = true; resize(); F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(frame);
+}
+export function close() { if (!F) return; F.active = false; cancelAnimationFrame(F.raf); F.raf = 0; F.canvas.style.display = 'none'; F.turn = null; F.ptr = null; }
+export function setPage(p) { if (!F || !F.active) return; const k = spreadOf(clamp(p, 0, F.num - 1)); if (k !== F.spread && !F.turn) showSpread(k); }
+export function refreshPage(p) { if (!F) return; const e = F.cache.get(p); if (e) { if (e.tex) e.tex.dispose(); F.cache.delete(p); } for (const m of F.mats) if (m.userData.p === p) setMat(m, p); }
+export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
+export function turnPage(dir) { if (!F || F.turn) return; if (beginTurn(dir)) F.turn.target = dir > 0 ? PI : 0; }
+export function state() { return F && { spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num }; }
+export function active() { return !!(F && F.active); }

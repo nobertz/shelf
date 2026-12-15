@@ -30,4 +30,4 @@ Upload the new `index.html` to the same repository, replacing the old one. Then 
 
 ## Fireplace
 
-In a book, tap **Aa → Fireplace** to read in front of a crackling fire (sounds can be turned off under **Fire Sounds**). Tap the flame button to lean in: tear out a page, crumple it, flick it into the fire, or throw the whole book in and pull it back out. Damage stays on that copy (scorched cover, charred edges, missing pages) until you choose **Buy a New Copy** in the book's menu. Your actual PDF is never changed.
+In a book, tap **Aa → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. Drag a page's edge across to turn it, double-tap a page to lean in and read it, and double-tap again to sit back. **Fire Sounds** turns the audio off. Turn Fireplace off to go back to the normal reader (highlights and markup live there).

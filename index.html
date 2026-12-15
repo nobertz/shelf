@@ -354,8 +354,9 @@ html,body{background:#120b07}
 .nookgap{height:max(30vh,190px)}
 #view.dimroom .homebody{background:linear-gradient(180deg,rgba(13,7,4,0) 0,rgba(13,7,4,.82) 70px,rgba(13,7,4,.93) 220px);min-height:75vh;padding-top:44px;margin-top:-24px}
 body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;pointer-events:none}
-#reader:not(.scene) .firebtn{display:none}
-.firebtn svg{color:#ff9a3c}
+#reader.scene{background:#070403}
+#reader.scene #scroller{visibility:hidden}
+#reader.scene [data-r=ink]{display:none}
 .pg.torn{background:transparent!important;box-shadow:none!important}
 .pg.torn:not(.peek)>:not(.tornui){visibility:hidden}
 .pg.torn.peek>.tornui .tcard{display:none}
@@ -1231,7 +1232,7 @@ function buildReaderDOM(){
   const r=$('#reader');
   r.innerHTML=`<div id="scroller"><div id="pages"></div></div><div id="dim"></div><div class="rload" id="rload"><div class="spin"></div></div>
   <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to Library">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
-  <div class="pill"><button data-r="fire" class="firebtn" aria-label="Go to the fire">${I.flame}</button><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
+  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy">${I.copy}</button></div>
@@ -1290,7 +1291,7 @@ async function openBook(id,page){
   R.io=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.i;if(e.isIntersecting)R.vis.add(i);else R.vis.delete(i);}schedule();},{root:$('#scroller'),rootMargin:'100% 60%'});
   R.slots.forEach(s=>R.io.observe(s));
   setLoading(false);buildScrubber();updateUI();
-  if(SET.scene)Hearth.start(SET.sceneSound);applyDmgReader();
+  applyDmgReader();if(SET.scene)startFireside();
   for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
   b.lastOpenedAt=Date.now();if(b.pages!==R.num)b.pages=R.num;saveBook(b);
   loadSizes(doc);
@@ -1322,8 +1323,7 @@ function layout(){
   pe.style.width=vert?(W*R.zoom)+'px':'';
   for(let i=0;i<R.num;i++){
     const {w,h}=R.sizes[i];let cw,ch;
-    const sc=!!SET.scene;
-    if(vert){cw=W*(sc?.9:1)*R.zoom;ch=cw*h/w;}else{const f=sc?Math.min(W*.92/w,Math.max(200,H*.66-SA.top-52)/h):Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
+    if(vert){cw=W*R.zoom;ch=cw*h/w;}else{const f=Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
     const pg=R.pgs[i],slot=R.slots[i];
     pg.style.width=cw+'px';pg.style.height=ch+'px';pg.style.setProperty('--scale-factor',String(cw/w));
     if(vert){slot.style.width=cw+'px';slot.style.height=ch+'px';}else{slot.style.width=W+'px';slot.style.height='';}
@@ -1369,7 +1369,7 @@ function onScroll(){
 }
 function onPageChange(){
   updateUI();schedule();
-  if(SET.scene&&SET.sceneSound&&!SET.vertical&&!R.hearth)Hearth.swish();
+  if(SET.scene&&!R.fsSync&&window.Fireside&&Fireside.active())Fireside.setPage(R.cur);
   if(!SET.vertical&&R.zoom>1.01&&R.slotF)for(const i of [R.cur-1,R.cur,R.cur+1])applySlotFrac(i,R.slotF);
   if(R.cur===R.num-1&&!R.finishPrompted&&!R.book.finished&&R.num>1){R.finishPrompted=true;$('#finbar').hidden=false;}
 }
@@ -1861,7 +1861,6 @@ function onReaderUIClick(e){
   const r=t.closest('[data-r]')?.dataset.r;if(!r)return;
   switch(r){
     case'close':closeReader();break;
-    case'fire':enterHearth();break;
     case'toc':openContents();break;
     case'ink':toggleInk();break;
     case'inkdone':toggleInk(false);break;
@@ -1903,7 +1902,7 @@ async function closeReader(){
   if(!R.open)return;
   saveProgress.now();recordSession();
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);
-  if(R.hearth)leaveHearth(true);Hearth.stop();$('#reader').classList.remove('scene','hearth');
+  stopFireside();
   R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
@@ -1919,47 +1918,55 @@ const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||Object.keys(b.damage.t
 function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
 async function newCopy(b){
   if(!await ask({title:'Buy a New Copy?',message:'Your damaged copy goes away and a clean one takes its place. Your highlights, notes and progress stay.',buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
-  b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();}render();toast('A fresh copy is on your shelf');
+  b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();if(SET.scene)startFireside();}render();toast('A fresh copy is on your shelf');
 }
 function setScene(on){
   SET.scene=on?'fire':'';saveSettings();
-  if(!R.open)return;const rd=$('#reader');rd.classList.toggle('scene',!!SET.scene);
-  if(SET.scene){Hearth.unlock();Hearth.start(SET.sceneSound);}else{if(R.hearth)leaveHearth(true);Hearth.stop();}
-  relayout();
+  if(!R.open)return;
+  if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
 }
+function startFireside(){
+  const rd=$('#reader');rd.classList.add('scene');Hearth.start(SET.sceneSound);
+  if(!window.Fireside){addEventListener('lib3d',()=>{if(R.open&&SET.scene)startFireside();},{once:true});return;}
+  Fireside.init(rd,{
+    pageCanvas:(p,w)=>pageCanvasFor(p,w),
+    onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
+    onTap:()=>setChrome(!R.chrome),
+    onTurn:()=>{if(SET.sceneSound)Hearth.swish();},
+    onInteract:()=>Hearth.unlock(),
+  },{assetBase:'assets/'});
+  const s0=R.sizes[0]||{w:1,h:1.45};
+  Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w});
+}
+function stopFireside(){$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();}
 function mountScene(r){
-  if(!window.Hearth)return;
   r.addEventListener('pointerdown',()=>{if(SET.scene&&SET.sceneSound)Hearth.unlock();},{capture:true,passive:true});
-  Hearth.mount(r,{
-    onBack:()=>leaveHearth(),
-    tearPage:async()=>{
-      const b=R.book,d=dmgOf(b);let p=R.cur;
-      const free=i=>!d.torn[i];
-      if(!free(p)){let k=-1;for(let i=p+1;i<R.num;i++)if(free(i)){k=i;break;}if(k<0)for(let i=p-1;i>=0;i--)if(free(i)){k=i;break;}p=k;}
-      if(p<0){toast('There are no pages left to tear out');return null;}
-      const page=await R.doc.getPage(p+1);const v1=page.getViewport({scale:1});const sc=380/v1.width;const vp=page.getViewport({scale:sc});
-      const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-      await page.render({canvasContext:g,viewport:vp}).promise;
-      if(d.burn>0){try{const art=await edgeArtFor(b);const [ov,mk]=await Promise.all([loadImgP(art[p%3].overlay),loadImgP(art[p%3].mask)]);g.globalCompositeOperation='multiply';g.drawImage(ov,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(mk,0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
-      return{p,canvas:c};
-    },
-    onTear:p=>{const b=R.book,d=dmgOf(b);d.torn[p]={fate:'torn',at:Date.now(),taped:false};saveBook(b);applyDmgPage(p);},
-    onPageFate:(p,fate)=>{const b=R.book,d=dmgOf(b);if(!d.torn[p])d.torn[p]={at:Date.now(),taped:false};d.torn[p].fate=fate;saveBook(b);applyDmgPage(p);},
-    bookArt:async()=>{const b=R.book,d=dmgOf(b);return{cover:b.cover||'',title:b.title,burn:d.burn||0,seed:d.seed};},
-    onBookBurn:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.burn=Math.max(d.burn||0,Math.min(1,L));
-      try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
-      await saveBook(b);R.edge=null;if(!R.hearth)applyDmgReader();},
-  });
+}
+// a page for the 3D book, with this copy's damage drawn on it
+async function pageCanvasFor(p,w){
+  const b=R.book,doc=R.doc;if(!doc)return null;
+  const t=b.damage?.torn?.[p];
+  const page=await doc.getPage(p+1);const v1=page.getViewport({scale:1});const vp=page.getViewport({scale:w/v1.width});
+  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const g=c.getContext('2d');
+  g.fillStyle='#fbf8f1';g.fillRect(0,0,c.width,c.height);
+  if(t&&!t.taped){
+    g.fillStyle='#2a1c12';g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='#f1ebe0';g.beginPath();g.moveTo(0,0);for(let y=0;y<=c.height;y+=c.height/40)g.lineTo(c.width*(.05+((y*7)%13)/13*.035),y);g.lineTo(0,c.height);g.fill();
+    g.fillStyle='rgba(240,225,200,.8)';g.font=`italic ${Math.round(w/22)}px Georgia,serif`;g.textAlign='center';
+    g.fillText(t.fate==='burned'?`Page ${p+1} went in the fire`:`Page ${p+1} was torn out`,c.width/2,c.height/2);
+    return c;
+  }
+  if(doc!==R.doc)return null;
+  await page.render({canvasContext:g,viewport:vp}).promise;
+  if(t&&t.fate==='burned'){const im=g.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11);const v=l>150?Math.min(255,l*1.08):l*.7;d[i]=d[i+1]=d[i+2]=v;}g.putImageData(im,0,0);}
+  if(t&&t.fate==='crumpled'){try{const im=await loadImgP(creaseFor(p));g.globalCompositeOperation='multiply';g.drawImage(im,0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
+  if(t&&t.taped){g.fillStyle='rgba(250,240,190,.55)';for(const fy of [.08,.47,.85]){g.save();g.translate(0,c.height*fy);g.rotate((fy-.5)*.08);g.fillRect(-c.width*.02,0,c.width*.15,c.height*.05);g.restore();}}
+  if((b.damage?.burn||0)>0){try{const art=await edgeArtFor(b);const [ov,mk]=await Promise.all([loadImgP(art[p%3].overlay),loadImgP(art[p%3].mask)]);
+    g.globalCompositeOperation='multiply';g.drawImage(ov,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(mk,0,0,c.width,c.height);
+    g.globalCompositeOperation='destination-over';g.fillStyle='#1a120c';g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
+  return c;
 }
 const loadImgP=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});
-function enterHearth(){
-  if(!SET.scene||R.hearth)return;closeOverlays();if(R.inkMode)toggleInk(false);if(R.searchOpen)closeSearch();
-  R.hearth=true;Hearth.unlock();$('#reader').classList.add('hearth');Hearth.enter();
-}
-function leaveHearth(quiet){
-  if(!R.hearth)return;R.hearth=false;Hearth.leave();$('#reader').classList.remove('hearth');
-  if(!quiet){applyDmgReader();setChrome(true);const t=R.book?.damage?.torn?.[R.cur];if(t&&!t.taped)goTo(R.cur);}
-}
 /* how damage shows in the reading view */
 async function edgeArtFor(b){
   const burn=Math.round((b.damage?.burn||0)*20)/20;
