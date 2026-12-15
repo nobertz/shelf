@@ -177,9 +177,10 @@ function buildRoom(scene, assetBase) {
   const hearthMat = new THREE.MeshStandardMaterial({ map: st.map, bumpMap: st.bump, bumpScale: 2, roughness: .9, color: 0x9a8878 });
   const hearth = new THREE.Mesh(worldUV(new THREE.BoxGeometry(w + 1.4, y0, .75), 1.1), hearthMat); hearth.position.set(0, y0 / 2, z + .37); room.add(hearth);
   // floor and beams
-  const wood = new THREE.TextureLoader().load(assetBase + 'wood.jpg'); wood.colorSpace = THREE.SRGBColorSpace; wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(3, 3); wood.anisotropy = 8;
+  const beamTex = new THREE.Texture();
+  const wood = new THREE.TextureLoader().load(assetBase + 'wood.jpg', t => { beamTex.image = t.image; beamTex.needsUpdate = true; }); wood.colorSpace = THREE.SRGBColorSpace; wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(3, 3); wood.anisotropy = 8;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: wood, color: 0x6a4a34, roughness: .8 })); floor.rotation.x = -PI / 2; floor.position.z = -2; room.add(floor);
-  const beamTex = wood.clone(); beamTex.repeat.set(4, .5); beamTex.needsUpdate = true;
+  beamTex.colorSpace = THREE.SRGBColorSpace; beamTex.wrapS = beamTex.wrapT = THREE.RepeatWrapping; beamTex.repeat.set(4, .5); beamTex.anisotropy = 8;
   const beamMat = new THREE.MeshStandardMaterial({ map: beamTex, color: 0x5a3a24, roughness: .75 });
   const mantel = new THREE.Mesh(new THREE.BoxGeometry(W * 2, .3, .32), beamMat); mantel.position.set(0, TOP - .15, z + .12); room.add(mantel);
   for (const bx of [-1.4, 1.4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.28, .26, 4), beamMat); b.position.set(bx, TOP + .1, z + 2); room.add(b); }
@@ -357,7 +358,7 @@ function aimCamera(instant) {
   let pos, tgt, u;
   if (!F.view.side) {
     // seated: look down at the book in your lap, with the fire above it
-    const spreadW = BOOK.pw * 2 + .04, d = (spreadW / 2) / (hf * .96);
+    const spreadW = BOOK.pw * 2 + .018, d = (spreadW / 2) / (hf * .995);
     const dir = new THREE.Vector3(0, -.5, -.87).normalize();
     pos = BOOK_POS.clone().sub(dir.clone().multiplyScalar(d));
     const right = new THREE.Vector3(1, 0, 0), aimUp = Math.atan(vf * .42);
@@ -365,7 +366,7 @@ function aimCamera(instant) {
     u = new THREE.Vector3(0, 1, 0);
   } else {
     const local = new THREE.Vector3(F.view.side * BOOK.pw / 2, 0, .004).applyQuaternion(bookFrame().q).add(BOOK_POS);
-    const d = Math.max((BOOK.pw / 2 * 1.1) / hf, (BOOK.ph / 2 * 1.08) / vf);
+    const d = Math.max((BOOK.pw / 2 * 1.02) / hf, (BOOK.ph / 2 * 1.04) / vf);
     tgt = local; pos = local.clone().add(n.clone().multiplyScalar(d)); u = up;
   }
   F.camGoal = { pos, tgt, up: u };
@@ -390,13 +391,30 @@ function bookLocal(x, y) {
   const hit = new THREE.Vector3(); if (!ray.ray.intersectPlane(plane, hit)) return null;
   return hit.sub(BOOK_POS).applyQuaternion(q.clone().invert());
 }
+const sideFor = p => (p > 0 && p % 2 === 1) ? -1 : 1;
+function setSide(side) { if (F.view.side === side) return; F.view.side = side; aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(side); }
+function pinchDist() { const a = [...F.touches.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
 function onDown(e) {
   F.hooks.onInteract && F.hooks.onInteract();
-  if (F.ptr) return; const L = bookLocal(e.clientX, e.clientY);
+  F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (F.touches.size === 2) { // second finger: this is a pinch, so let go of any page being turned
+    if (F.turn && F.turn.target == null) F.turn.target = F.turn.dir > 0 ? 0 : PI;
+    F.ptr = null; clearTimeout(F.tapT); F.lastTap = null;
+    const a = [...F.touches.values()]; F.pinch = { d0: pinchDist(), mx: (a[0].x + a[1].x) / 2, my: (a[0].y + a[1].y) / 2, done: false };
+    return;
+  }
+  if (F.ptr || F.pinch) return; const L = bookLocal(e.clientX, e.clientY);
   F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), L0: L, hist: [], mode: 'pending' };
   try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { }
 }
 function onMove(e) {
+  if (F.touches.has(e.pointerId)) F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (F.pinch && F.touches.size >= 2 && !F.pinch.done) {
+    const k = pinchDist() / Math.max(1, F.pinch.d0);
+    if (k > 1.18 && !F.view.side) { F.pinch.done = true; const L = bookLocal(F.pinch.mx, F.pinch.my); setSide(L && L.x < 0 && F.spread > 0 ? -1 : (2 * F.spread < F.num ? 1 : -1)); }
+    else if (k < .85 && F.view.side) { F.pinch.done = true; setSide(0); }
+    return;
+  }
   const P = F.ptr; if (!P || P.id !== e.pointerId) return;
   const dx = e.clientX - P.x0, dy = e.clientY - P.y0;
   P.hist.push([e.clientX, e.timeStamp]); if (P.hist.length > 6) P.hist.shift();
@@ -406,25 +424,33 @@ function onMove(e) {
       const onLeft = P.L0 ? P.L0.x < 0 : dx > 0;
       const dir = onLeft ? -1 : 1;
       if ((dir > 0 && dx < 0) || (dir < 0 && dx > 0)) { if (beginTurn(dir)) P.mode = 'turn'; else P.mode = 'none'; }
-      else P.mode = 'none';
+      else P.mode = F.view.side ? 'slide' : 'none';
     } else P.mode = 'none';
   }
   if (P.mode === 'turn' && F.turn) {
     const L = bookLocal(e.clientX, e.clientY);
-    let th;
-    if (L) th = Math.acos(clamp(L.x / (BOOK.pw * .92), -1, 1));
+    let th; const W = F.canvas.clientWidth || innerWidth;
+    if (F.view.side) th = F.turn.dir > 0 ? clamp(-dx / (W * .75), 0, 1) * PI : PI - clamp(dx / (W * .75), 0, 1) * PI; // up close, follow how far you swipe
+    else if (L) th = Math.acos(clamp(L.x / (BOOK.pw * .92), -1, 1));
     else th = F.turn.dir > 0 ? clamp(-dx / 200, 0, 1) * PI : PI - clamp(dx / 200, 0, 1) * PI;
     F.turn.theta = clamp(th, 0, PI); F.turn.target = null; shapeTurn(F.turn.theta);
   }
 }
 function onUp(e) {
+  F.touches.delete(e.pointerId); if (F.pinch) { if (F.touches.size === 0) F.pinch = null; return; }
   const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null;
   if (P.mode === 'turn' && F.turn) {
     const h = P.hist, v = h.length > 1 ? (h[h.length - 1][0] - h[0][0]) / Math.max(1, h[h.length - 1][1] - h[0][1]) : 0; // px/ms
     const t = F.turn, fwd = t.dir > 0;
-    let done = fwd ? (t.theta > PI / 2 || v < -.35) : (t.theta < PI / 2 || v > .35);
-    if (fwd && v > .35) done = false; if (!fwd && v < -.35) done = false;
+    let done = fwd ? (t.theta > PI / 2 || v < -.25) : (t.theta < PI / 2 || v > .25);
+    if (fwd && v > .25) done = false; if (!fwd && v < -.25) done = false;
     t.target = fwd ? (done ? PI : 0) : (done ? 0 : PI);
+    return;
+  }
+  if (P.mode === 'slide') { // up close: swipe over to the other page of the spread
+    const dx = e.clientX - P.x0;
+    if (dx < -50 && F.view.side < 0 && 2 * F.spread < F.num) setSide(1);
+    else if (dx > 50 && F.view.side > 0 && F.spread > 0) setSide(-1);
     return;
   }
   if (P.mode === 'pending' && performance.now() - P.t0 < 350) {
@@ -432,8 +458,7 @@ function onUp(e) {
     if (F.lastTap && now - F.lastTap.t < 320 && Math.hypot(e.clientX - F.lastTap.x, e.clientY - F.lastTap.y) < 40) {
       clearTimeout(F.tapT); F.lastTap = null;
       // double tap: lean in to read the page you tapped, or sit back
-      if (F.view.side) F.view.side = 0; else { const L = P.L0; F.view.side = L && L.x < 0 ? (F.spread > 0 ? -1 : 1) : (2 * F.spread < F.num ? 1 : -1); }
-      aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(F.view.side);
+      if (F.view.side) setSide(0); else { const L = P.L0; setSide(L && L.x < 0 ? (F.spread > 0 ? -1 : 1) : (2 * F.spread < F.num ? 1 : -1)); }
     } else {
       F.lastTap = { t: now, x: e.clientX, y: e.clientY };
       F.tapT = setTimeout(() => { F.lastTap = null; F.hooks.onTap && F.hooks.onTap(); }, 330);
@@ -444,7 +469,7 @@ function onUp(e) {
 /* ---------------- loop ---------------- */
 function frame(now) {
   if (!F || !F.active) return;
-  F.raf = requestAnimationFrame(frame);
+  F.raf = requestAnimationFrame(safeFrame);
   const dt = Math.min(.05, (now - (F.last || now)) / 1000); F.last = now; F.time += dt;
   const R = F.room, t = F.time;
   for (const m of R.flames) m.material.uniforms.T.value = t;
@@ -462,7 +487,12 @@ function frame(now) {
   pos.needsUpdate = true;
   animateTurn(dt); stepCamera(dt);
   F.renderer.render(F.scene, F.camera);
+  if (!F.checked) { // make sure the GPU actually built the scene; otherwise hand back to the normal reader
+    F.checked = true; const gl = F.renderer.getContext();
+    if (gl.isContextLost && gl.isContextLost()) throw new Error('3D graphics are unavailable right now');
+  }
 }
+function safeFrame(now) { try { frame(now); } catch (e) { if (F) { F.active = false; cancelAnimationFrame(F.raf); } F && F.hooks.onError && F.hooks.onError(e); } }
 
 /* ---------------- public API ---------------- */
 export function init(container, hooks, opts = {}) {
@@ -474,7 +504,7 @@ export function init(container, hooks, opts = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070403); scene.fog = new THREE.Fog(0x070403, 5, 11);
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
-  F = { canvas, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002 }, turn: null, ptr: null };
+  F = { canvas, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002 }, turn: null, ptr: null, touches: new Map(), pinch: null };
   F.room = buildRoom(scene, opts.assetBase || 'assets/');
   F.lap = buildLap(scene);
   F.book = buildBook(scene); F.book.grp.position.copy(BOOK_POS); F.book.grp.quaternion.copy(bookFrame().q);
@@ -483,7 +513,7 @@ export function init(container, hooks, opts = {}) {
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
   addEventListener('resize', () => setTimeout(resize, 60));
-  document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { cancelAnimationFrame(F.raf); F.raf = 0; } else { F.last = 0; F.raf = requestAnimationFrame(frame); } });
+  document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { cancelAnimationFrame(F.raf); F.raf = 0; } else { F.last = 0; F.raf = requestAnimationFrame(safeFrame); } });
 }
 function resize() {
   if (!F) return; const w = F.canvas.clientWidth || innerWidth, h = F.canvas.clientHeight || innerHeight;
@@ -500,11 +530,11 @@ export function open(info) {
   const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   F.book.turnF.geometry.dispose(); F.book.turnB.geometry.dispose(); F.book.turnF.geometry = tg; F.book.turnB.geometry = tb;
   F.book.blocks.forEach(b => { b.scale.y = (BOOK.ph - .004) / (.235 - .004); });
-  showSpread(spreadOf(info.page || 0)); F.view.side = 0;
-  F.canvas.style.display = 'block'; F.active = true; resize(); F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(frame);
+  showSpread(spreadOf(info.page || 0)); F.view.side = info.close ? sideFor(info.page || 0) : 0; F.touches.clear(); F.pinch = null;
+  F.canvas.style.display = 'block'; F.active = true; resize(); F.last = 0; F.checked = false; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame);
 }
-export function close() { if (!F) return; F.active = false; cancelAnimationFrame(F.raf); F.raf = 0; F.canvas.style.display = 'none'; F.turn = null; F.ptr = null; }
-export function setPage(p) { if (!F || !F.active) return; const k = spreadOf(clamp(p, 0, F.num - 1)); if (k !== F.spread && !F.turn) showSpread(k); }
+export function close() { if (!F) return; F.active = false; cancelAnimationFrame(F.raf); F.raf = 0; F.canvas.style.display = 'none'; F.turn = null; F.ptr = null; F.touches.clear(); F.pinch = null; }
+export function setPage(p) { if (!F || !F.active || F.turn) return; p = clamp(p, 0, F.num - 1); const k = spreadOf(p); if (k !== F.spread) showSpread(k); if (F.view.side && sideFor(p) !== F.view.side) { F.view.side = sideFor(p); aimCamera(); } F.page = p; }
 export function refreshPage(p) { if (!F) return; const e = F.cache.get(p); if (e) { if (e.tex) e.tex.dispose(); F.cache.delete(p); } for (const m of F.mats) if (m.userData.p === p) setMat(m, p); }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export function turnPage(dir) { if (!F || F.turn) return; if (beginTurn(dir)) F.turn.target = dir > 0 ? PI : 0; }

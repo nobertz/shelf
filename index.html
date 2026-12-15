@@ -491,8 +491,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js"></script>
-<script src="lib3d.js" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=20"></script>
+<script src="lib3d.js?v=20" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1926,17 +1926,30 @@ function setScene(on){
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
 }
 function startFireside(){
-  const rd=$('#reader');rd.classList.add('scene');Hearth.start(SET.sceneSound);
-  if(!window.Fireside){addEventListener('lib3d',()=>{if(R.open&&SET.scene)startFireside();},{once:true});return;}
-  Fireside.init(rd,{
-    pageCanvas:(p,w)=>pageCanvasFor(p,w),
-    onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
-    onTap:()=>setChrome(!R.chrome),
-    onTurn:()=>{if(SET.sceneSound)Hearth.swish();},
-    onInteract:()=>Hearth.unlock(),
-  },{assetBase:'assets/'});
-  const s0=R.sizes[0]||{w:1,h:1.45};
-  Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w});
+  const rd=$('#reader');
+  if(!window.Fireside){
+    if(window.__lib3d){toast('The fireplace is still updating. Close Shelf fully and reopen it',{ms:4000});return;}
+    addEventListener('lib3d',()=>{if(R.open&&SET.scene)startFireside();},{once:true});return;
+  }
+  try{
+    Fireside.init(rd,{
+      pageCanvas:(p,w)=>pageCanvasFor(p,w),
+      onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
+      onTap:()=>setChrome(!R.chrome),
+      onTurn:()=>{if(SET.sceneSound)Hearth.swish();},
+      onInteract:()=>Hearth.unlock(),
+      onError:e=>firesideFailed(e),
+      onView:side=>{SET.fsFar=!side;saveSettings();},
+    },{assetBase:'assets/'});
+    const s0=R.sizes[0]||{w:1,h:1.45};
+    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar});
+    rd.classList.add('scene');Hearth.start(SET.sceneSound);
+  }catch(e){firesideFailed(e);}
+}
+function firesideFailed(e){
+  console.error('fireplace',e);try{window.Fireside&&Fireside.close();}catch(er){}
+  $('#reader').classList.remove('scene');Hearth.stop();
+  toast("The fireplace room couldn't start: "+String(e&&e.message||e).slice(0,90),{ms:6000});
 }
 function stopFireside(){$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();}
 function mountScene(r){

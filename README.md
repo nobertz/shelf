@@ -30,4 +30,4 @@ Upload the new `index.html` to the same repository, replacing the old one. Then 
 
 ## Fireplace
 
-In a book, tap **Aa → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. Drag a page's edge across to turn it, double-tap a page to lean in and read it, and double-tap again to sit back. **Fire Sounds** turns the audio off. Turn Fireplace off to go back to the normal reader (highlights and markup live there).
+In a book, tap **Aa → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. It opens up close on your page. Swipe or drag a page across to turn it. Pinch in (or double-tap) to sit back and see the whole room, and pinch out (or double-tap a page) to lean in again. **Fire Sounds** turns the audio off. Turn Fireplace off to go back to the normal reader (highlights and markup live there).
