@@ -34,7 +34,8 @@ In a book, tap **Aa → Fireplace** to read in a 3D room: a stone fireplace with
 
 - **Turn pages:** tap the outer edge of a page, or drag the page across.
 - **Lean in / sit back:** tap a page to read it up close; tap above the page (or pinch in) to sit back.
-- **Close the book:** go back past the first page and the cover closes. Tap the cover to open it again.
-- **Into the fire:** with the book closed, pick it up and flick it toward the fireplace. Tap it to pull it out. The charring stays on that copy until you choose **Buy a New Copy**.
+- **Close the book:** pinch in while sitting back (or go back past the first page). Tap the cover, or pinch out, to open it again where you were.
+- **Into the fire:** with the book closed, pick it up and flick it toward the fireplace. It scorches, catches fire around 30%, is charred black by 70%, and crumbles to ash at 100%. Drag anywhere to push it around with the poker. Tap the book to pull it out.
+- **Healing:** damage stays on that copy until you choose **Buy a New Copy** (in **Aa** inside the book, or the book's menu in your library).
 
 **Fire Sounds** turns the audio off. Turn Fireplace off to go back to the normal reader (highlights and markup live there).

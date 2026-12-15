@@ -491,8 +491,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=21"></script>
-<script src="lib3d.js?v=21" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=22"></script>
+<script src="lib3d.js?v=22" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -810,7 +810,7 @@ async function coverFromPage(b,n){
   try{return await renderCover(doc,clamp(n,1,doc.numPages));}finally{doc.destroy();}
 }
 function editDetails(b){
-  let cover=b.cover;
+  let cover=b.cover,coverPage=b.coverPage;
   const sh=openSheet({title:'Edit Details',left:{label:'Cancel'},right:{label:'Save',bold:true,on:()=>{save();}}});
   sh.body.innerHTML=`<div class="form">
     <div class="cvrow"><div class="cv">${cover?`<img src="${cover}">`:''}</div><div class="cvbtns">
@@ -820,18 +820,18 @@ function editDetails(b){
     <label>Title</label><input type="text" id="ed-title" value="${esc(b.title)}">
     <label>Author</label><input type="text" id="ed-author" value="${esc(b.author==='Unknown Author'?'':b.author)}" placeholder="Unknown Author">
   </div>`;
-  const setCv=u=>{cover=u;$('.cv',sh.body).innerHTML=`<img src="${u}">`;};
+  const setCv=(u,pg)=>{cover=u;coverPage=pg;$('.cv',sh.body).innerHTML=`<img src="${u}">`;};
   sh.body.onclick=async e=>{
     const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
     try{
-      if(a==='img'){const [f]=await pickFile('#imgpick');if(f)setCv(await imageToCover(f));}
+      if(a==='img'){const [f]=await pickFile('#imgpick');if(f)setCv(await imageToCover(f),-1);}
       if(a==='page'){const n=await ask({title:'Use Page as Cover',message:`Enter a page number (1–${b.pages}).`,input:{placeholder:'Page',type:'numeric'},buttons:[{label:'Cancel',value:null},{label:'Use',value:true,bold:true}]});
-        if(n&&+n>0)setCv(await coverFromPage(b,+n));}
-      if(a==='first')setCv(await coverFromPage(b,1));
+        if(n&&+n>0)setCv(await coverFromPage(b,+n),+n);}
+      if(a==='first')setCv(await coverFromPage(b,1),1);
     }catch(err){toast("Couldn't update the cover");}
   };
   async function save(){
-    b.title=$('#ed-title',sh.body).value.trim()||b.title;b.author=$('#ed-author',sh.body).value.trim()||'Unknown Author';b.cover=cover;if(b.damage?.burn>0&&window.Hearth){try{b.coverDmg=await Hearth.damagedCover(cover,b.damage,b.title);}catch(e){}}
+    b.title=$('#ed-title',sh.body).value.trim()||b.title;b.author=$('#ed-author',sh.body).value.trim()||'Unknown Author';b.cover=cover;b.coverPage=coverPage;if(b.damage?.burn>0&&window.Hearth){try{b.coverDmg=await Hearth.damagedCover(cover,b.damage,b.title);}catch(e){}}
     await saveBook(b);render();
   }
 }
@@ -1644,12 +1644,14 @@ function openDisplay(anchor){
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Fire Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Fire sounds"></button></div>
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
+    ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Buy a New Copy</button></div>':''}
     <div class="d-row"><span>Zoom</span><div class="zoom"><button data-z="-1">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1">+</button></div></div>
   </div>`);
   const rng=$('input',c);const fill=()=>{const p=(SET.brightness-.25)/.75*100;rng.style.background=`linear-gradient(90deg,#fff ${p}%,#555 ${p}%)`;};fill();
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
   c.onclick=e=>{
     const t=e.target;
+    if(t.closest('[data-d=newcopy]')){closeOverlays();newCopy(R.book);return;}
     if(t.closest('[data-d=scene]')){setScene(!SET.scene);t.closest('.sw').classList.toggle('on',!!SET.scene);$('#sndrow',c).hidden=!SET.scene;}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
@@ -1940,6 +1942,7 @@ function startFireside(){
       onInteract:()=>Hearth.unlock(),
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
+      onNewCopy:()=>newCopy(R.book),
       coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title};},
       makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
       sfx:(n,a)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a);}catch(e){}},
@@ -1948,7 +1951,8 @@ function startFireside(){
         await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
     },{assetBase:'assets/'});
     const s0=R.sizes[0]||{w:1,h:1.45};
-    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar});
+    // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
+    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,skipFirst:R.book.coverPage==null||R.book.coverPage===1});
     rd.classList.add('scene');Hearth.start(SET.sceneSound);
   }catch(e){firesideFailed(e);}
 }

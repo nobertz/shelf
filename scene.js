@@ -71,21 +71,13 @@ function burnPixels(src, map, L, kind, live, t, out) {
 async function damagedCover(coverSrc, dmg, title) {
   const burn = clamp(dmg && dmg.burn || 0, 0, 1);
   let img = null; try { if (coverSrc) img = await loadImg(coverSrc); } catch (e) { }
-  const W = 300, Hh = img ? Math.round(W * img.height / img.width) : 440;
-  const c = cvs(W, Hh), g = c.getContext('2d');
-  if (img) g.drawImage(img, 0, 0, W, Hh);
-  else { g.fillStyle = '#5a3420'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#e8d2a8'; g.font = '600 26px Georgia,serif'; g.textAlign = 'center'; g.fillText(String(title || '').slice(0, 18), W / 2, Hh / 2); }
-  if (burn > 0) {
-    const d = g.getImageData(0, 0, W, Hh), map = burnMap(W, Hh, 'edge', dmg.seed || 1);
-    burnPixels(d.data, map, burn, 'char', false, 0, d.data);
-    g.putImageData(d, 0, 0);
-  }
-  return c.toDataURL('image/jpeg', .82);
+  const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
+  return burn > .4 ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
 // scorched edges for the reading view: an overlay (multiply) and a mask that eats the outer rim
 function edgeArt(seed, burn) {
   const W = 180, Hh = 240, map = burnMap(W, Hh, 'edge', seed, { grain: 6 });
-  const L = .03 + burn * .26;
+  const L = burn < .3 ? .03 + burn * .4 : burn < .7 ? .15 + (burn - .3) / .4 * .6 : .75 + (burn - .7) / .3 * .25;
   const ov = cvs(W, Hh), mk = cvs(W, Hh);
   const od = ov.getContext('2d').createImageData(W, Hh), md = mk.getContext('2d').createImageData(W, Hh);
   for (let i = 0; i < W * Hh; i++) {
@@ -167,13 +159,29 @@ const Snd = {
 };
 
 
-// a cover that can char live in the 3D fire; matches damagedCover() so the saved cover looks the same
+// a cover that can char live in the 3D fire. Stages: scorched edges, black all over by 70%, then the outline
+// burns away into a ragged shape (transparent pixels) until there's almost nothing left at 100%.
 function charrer(img, seed, title) {
   const W = 300, Hh = img ? Math.round(W * img.height / img.width) : 440, c = cvs(W, Hh), g = c.getContext('2d');
   if (img) g.drawImage(img, 0, 0, W, Hh);
   else { g.fillStyle = '#5a3420'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#e8d2a8'; g.font = '600 26px Georgia,serif'; g.textAlign = 'center'; g.fillText(String(title || '').slice(0, 18), W / 2, Hh / 2); }
   const base = g.getImageData(0, 0, W, Hh), out = g.createImageData(W, Hh); let map = null;
-  return { canvas: c, set(L, live, t) { if (!map && L > 0) map = burnMap(W, Hh, 'edge', seed || 1); if (!map) { g.putImageData(base, 0, 0); return; } burnPixels(base.data, map, clamp(L, 0, 1), 'char', live, t || 0, out.data); g.putImageData(out, 0, 0); } };
+  return { canvas: c, set(L, live, t) {
+    L = clamp(L || 0, 0, 1);
+    if (!map && L > 0) map = burnMap(W, Hh, 'edge', seed || 1);
+    if (!map) { g.putImageData(base, 0, 0); return; }
+    burnPixels(base.data, map, Math.min(1.08, L / .7), 'char', live, t || 0, out.data);
+    if (L > .4) {
+      const cut = (L - .4) / .6 * .97, d = out.data, fl = ((t || 0) * 7) | 0;
+      for (let i = 0; i < map.length; i++) {
+        const v = map[i], j = i * 4;
+        if (v < cut) d[j + 3] = 0;
+        else if (v < cut + .035) { const k = 1 - (v - cut) / .035; if (live) { d[j] = 255; d[j + 1] = 90 + 110 * k; d[j + 2] = 20; } else { d[j] = d[j + 1] = d[j + 2] = 30 + 50 * k * (hash(i) > .5 ? 1 : .4); } }
+        else if (live && v < cut + .1 && hash(i * 3 + fl) > .985) { d[j] = 255; d[j + 1] = 120; d[j + 2] = 30; }
+      }
+    }
+    g.putImageData(out, 0, 0);
+  } };
 }
 const Hearth = {
   unlock() { Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
