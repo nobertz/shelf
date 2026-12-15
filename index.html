@@ -491,8 +491,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=23"></script>
-<script src="lib3d.js?v=23" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=24"></script>
+<script src="lib3d.js?v=24" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1946,6 +1946,7 @@ function startFireside(){
       onNewCopy:()=>newCopy(R.book),
       coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title};},
       makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
+      charPage:(c,p)=>charPage(c,p),
       sfx:(n,a)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a);}catch(e){}},
       onBookBurn:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.burn=Math.max(d.burn||0,Math.min(1,L));
         try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
@@ -1985,10 +1986,14 @@ async function pageCanvasFor(p,w){
   if(t&&t.fate==='burned'){const im=g.getImageData(0,0,c.width,c.height),d=im.data;for(let i=0;i<d.length;i+=4){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11);const v=l>150?Math.min(255,l*1.08):l*.7;d[i]=d[i+1]=d[i+2]=v;}g.putImageData(im,0,0);}
   if(t&&t.fate==='crumpled'){try{const im=await loadImgP(creaseFor(p));g.globalCompositeOperation='multiply';g.drawImage(im,0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
   if(t&&t.taped){g.fillStyle='rgba(250,240,190,.55)';for(const fy of [.08,.47,.85]){g.save();g.translate(0,c.height*fy);g.rotate((fy-.5)*.08);g.fillRect(-c.width*.02,0,c.width*.15,c.height*.05);g.restore();}}
-  if((b.damage?.burn||0)>0){try{const art=await edgeArtFor(b);const [ov,mk]=await Promise.all([loadImgP(art[p%3].overlay),loadImgP(art[p%3].mask)]);
-    g.globalCompositeOperation='multiply';g.drawImage(ov,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(mk,0,0,c.width,c.height);
-    g.globalCompositeOperation='destination-over';g.fillStyle='#1a120c';g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
+  await charPage(c,p);
   return c;
+}
+// burn this copy's damage into a page canvas: charred, with the burnt-away parts left transparent (ragged edges)
+async function charPage(c,p){
+  const b=R.book;if(!b||!((b.damage?.burn||0)>0))return;
+  try{const art=await edgeArtFor(b),k=((p%3)+3)%3;const [ov,mk]=await Promise.all([loadImgP(art[k].overlay),loadImgP(art[k].mask)]);
+    const g=c.getContext('2d');g.save();g.globalCompositeOperation='multiply';g.drawImage(ov,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(mk,0,0,c.width,c.height);g.restore();}catch(e){}
 }
 const loadImgP=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});
 /* how damage shows in the reading view */

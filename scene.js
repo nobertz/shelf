@@ -74,18 +74,24 @@ async function damagedCover(coverSrc, dmg, title) {
   const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
   return burn > .4 ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
-// scorched edges for the reading view: an overlay (multiply) and a mask that eats the outer rim
+// how a burnt copy's pages look: an overlay (multiplied on) and a mask (what's left of the page).
+// The rim burns away into a ragged edge, a black char band sits inside it, then a brown scorch.
+// By 70% the page is almost all black; the outline keeps eating in until 100%.
 function edgeArt(seed, burn) {
-  const W = 180, Hh = 240, map = burnMap(W, Hh, 'edge', seed, { grain: 6 });
-  const L = burn < .3 ? .03 + burn * .4 : burn < .7 ? .15 + (burn - .3) / .4 * .6 : .75 + (burn - .7) / .3 * .25;
+  const W = 300, Hh = 400, map = burnMap(W, Hh, 'edge', seed, { grain: 6 });
+  const gone = burn < .35 ? Math.max(0, burn - .05) * .12 : .036 + (burn - .35) / .65 * .5;
+  const charL = burn < .3 ? .04 + burn * .45 : burn < .7 ? .175 + (burn - .3) / .4 * .78 : 1.2;
   const ov = cvs(W, Hh), mk = cvs(W, Hh);
   const od = ov.getContext('2d').createImageData(W, Hh), md = mk.getContext('2d').createImageData(W, Hh);
   for (let i = 0; i < W * Hh; i++) {
     const v = map[i], j = i * 4;
-    md.data[j] = md.data[j + 1] = md.data[j + 2] = 255; md.data[j + 3] = v < L - .05 ? 0 : 255;
-    if (v < L) { od.data[j] = 22; od.data[j + 1] = 15; od.data[j + 2] = 10; od.data[j + 3] = 255; }
-    else {
-      const base = burn * .1, k = v < L + .2 ? Math.pow(1 - (v - L) / .2, 1.6) : 0;
+    md.data[j] = md.data[j + 1] = md.data[j + 2] = 255; md.data[j + 3] = v < gone ? 0 : 255;
+    if (v < charL) {
+      // char: nearly black, with a faint glow-brown right at the burnt edge and grey ash flecks
+      const edgeK = clamp(1 - (v - gone) / .03, 0, 1), fleck = hash(i) > .93 ? 40 : 0;
+      od.data[j] = 20 + 50 * edgeK + fleck; od.data[j + 1] = 14 + 18 * edgeK + fleck; od.data[j + 2] = 10 + fleck; od.data[j + 3] = 255;
+    } else {
+      const base = burn * .1, k = v < charL + .2 ? Math.pow(1 - (v - charL) / .2, 1.6) : 0;
       od.data[j] = lerp(150, 105, k); od.data[j + 1] = lerp(110, 55, k); od.data[j + 2] = lerp(60, 16, k); od.data[j + 3] = Math.round(255 * (base + (.88 - base) * k));
     }
   }

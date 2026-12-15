@@ -250,7 +250,7 @@ function curvePage(geom, side, lift) {
   for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw; pos.setZ(i, lift - Math.min(lift + .001, .007) * Math.exp(-s * 12) + .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4)); }
   pos.needsUpdate = true; geom.computeVertexNormals();
 }
-function pageMat(side = THREE.FrontSide) { return new THREE.MeshStandardMaterial({ roughness: .92, emissive: PAGE_EMI, emissiveIntensity: .3, side }); }
+function pageMat(side = THREE.FrontSide) { return new THREE.MeshStandardMaterial({ roughness: .92, emissive: PAGE_EMI, emissiveIntensity: .3, side, alphaTest: .5 }); }
 function buildBook(scene) {
   const grp = new THREE.Group(); scene.add(grp);
   const leather = new THREE.MeshStandardMaterial({ map: leatherTex(), roughness: .7 });
@@ -283,7 +283,7 @@ function sizeBook() {
 /* ---------------- page textures ---------------- */
 function pageTex(p) {
   const C = F.cache;
-  if (p < F.first || p >= F.num) return p < F.first ? F.endpaper : F.blank;
+  if (p < F.first || p >= F.num) return p < F.first ? (F.endBurnt || F.endpaper) : F.blank;
   let e = C.get(p);
   if (!e) {
     e = { tex: null, loading: true, used: 0 }; C.set(p, e);
@@ -379,7 +379,7 @@ function stepCover(dt) {
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
-  F.coverInfo = info; F.burnL = info.burn || 0;
+  F.coverInfo = info; F.burnL = info.burn || 0; F.endBurnt = null; F.book.front.material[5].map = F.endpaper; F.book.front.material[5].alphaTest = 0;
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
@@ -389,16 +389,19 @@ function loadCover() {
     if (F.coverTex) F.coverTex.dispose();
     F.coverTex = tex(F.charrer.canvas); F.book.coverMat.map = F.coverTex; F.book.coverMat.emissiveMap = F.coverTex; F.book.coverMat.needsUpdate = true;
     setBurnLook(F.burnL);
+    if (F.burnL > 0 && F.hooks.charPage) {
+      const c = cv(F.endpaper.image.width * 2, F.endpaper.image.height * 2); c.getContext('2d').drawImage(F.endpaper.image, 0, 0, c.width, c.height);
+      Promise.resolve(F.hooks.charPage(c, -1)).then(() => { if (!F || F.coverInfo !== info) return; F.endBurnt = tex(c); F.book.front.material[5].map = F.endBurnt; F.book.front.material[5].alphaTest = .5; F.book.front.material[5].needsUpdate = true; for (const m of F.mats) if (m.userData.p != null && m.userData.p < F.first) setMat(m, m.userData.p); });
+    }
   };
   if (info.src) { const img = new Image(); img.onload = () => apply(img); img.onerror = () => apply(null); img.src = info.src; } else apply(null);
 }
 function setBurnLook(L) {
-  // black by 70%; past 40% the book starts losing its shape, so its square insides shrink behind the jagged cover
+  // black by 70%; past 40% the outline burns away, so the square parts underneath pull in behind the ragged cover
   const k = clamp(L / .7, 0, 1), b = F.book;
-  const lk = F.litK || 1;
-  b.edge.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.09, .07, .06), Math.pow(k, .8))).multiplyScalar(lk);
-  b.leather.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.18, .14, .12), k)).multiplyScalar(lk);
-  const shrink = 1 - .5 * clamp((L - .4) / .6, 0, 1);
+  b.edge.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.26, .17, .11), Math.pow(k, .8)));
+  b.leather.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.3, .22, .17), k));
+  const shrink = 1 - .3 * clamp((L - .4) / .6, 0, 1);
   b.back.scale.x = (BOOK.pw + OVER) * shrink; b.back.scale.y = (BOOK.ph + OVER * 2) * shrink; b.back.position.x = (BOOK.pw + OVER) / 2;
   b.blocks.forEach(bl => { bl.scale.y = (BOOK.ph - .003) * shrink; });
   b.blocks[1].scale.x = (BOOK.pw - .022) * shrink;
@@ -533,22 +536,22 @@ function stepPoke(dt) {
   const g = F.book.grp, v = F.bookVel;
   if (F.poker.visible && F.poking) {
     const d = g.position.clone().sub(F.poker.tip); d.y = 0; const dist = d.length();
-    if (dist < .11 && F.poker.vel.length() > .15) {
+    if (dist < .13 && F.poker.vel.length() > .12) {
       const push = F.poker.vel.clone(); push.y = 0;
-      if (push.length() > 1.5) push.setLength(1.5);
-      v.addScaledVector(push, 3 * dt); v.y = Math.max(v.y, Math.min(.5, push.length() * .18));
-      F.bookSpin += (Math.random() - .5) * push.length() * 1.5;
+      if (push.length() > 2.2) push.setLength(2.2);
+      v.addScaledVector(push, 7 * dt); v.y = Math.max(v.y, Math.min(1, push.length() * .38));
+      F.bookSpin += (Math.random() - .5) * push.length() * 4;
       if (!F.lastHit || F.time - F.lastHit > .25) { F.lastHit = F.time; for (let i = 0; i < 18; i++) { const e = F.room.ev[(F.evi = (F.evi || 0) + 1) % F.room.ev.length]; e.life = 0; e.max = .6 + Math.random(); e.x = g.position.x; e.y = g.position.y; e.z = g.position.z; e.vx = (Math.random() - .5) * .6; e.vy = .4 + Math.random() * .8; } F.hooks.sfx && F.hooks.sfx('thud', .4); }
     }
   }
   const rest = FLOOR_Y() + .1;
   v.y -= 4.5 * dt; g.position.addScaledVector(v, dt);
-  if (g.position.y <= rest) { g.position.y = rest; if (v.y < -.4) F.hooks.sfx && F.hooks.sfx('thud', .25); v.y = Math.abs(v.y) > .5 ? -v.y * .3 : 0; v.x *= Math.pow(.002, dt); v.z *= Math.pow(.002, dt); F.bookSpin *= Math.pow(.01, dt); }
+  if (g.position.y <= rest) { g.position.y = rest; if (v.y < -.4) F.hooks.sfx && F.hooks.sfx('thud', .25); v.y = Math.abs(v.y) > .5 ? -v.y * .3 : 0; v.x *= Math.pow(.01, dt); v.z *= Math.pow(.01, dt); F.bookSpin *= Math.pow(.03, dt); }
   const xl = .26, z0 = F.room.fz - .04, z1 = F.room.fz + .24;
   if (Math.abs(g.position.x) > xl) { g.position.x = Math.sign(g.position.x) * xl; v.x *= -.4; }
   if (g.position.z < z0) { g.position.z = z0; v.z *= -.4; } if (g.position.z > z1) { g.position.z = z1; v.z *= -.4; }
   if (Math.abs(F.bookSpin) > .01) g.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), F.bookSpin * dt);
-  if (g.position.y > rest + .01) g.rotateX(v.length() * dt * 2);
+  if (g.position.y > rest + .01) { g.rotateX(v.length() * dt * 4); g.rotateZ(F.bookSpin * dt * .5); }
   else if (F.restQ) g.quaternion.slerp(F.restQ, Math.min(1, dt * 5));
 }
 
@@ -573,7 +576,7 @@ function poseFor(side) {
     return { pos, tgt, up: new THREE.Vector3(0, 1, 0) };
   }
   const local = new THREE.Vector3(side * BOOK.pw / 2, 0, .004).applyQuaternion(q).add(BOOK_POS);
-  const d = Math.max((BOOK.pw / 2 * 1.02) / hf, (BOOK.ph / 2 * 1.04) / vf);
+  const d = Math.max((BOOK.pw / 2 * 1.08) / hf, (BOOK.ph / 2 * 1.05) / vf);
   return { pos: local.clone().add(n.clone().multiplyScalar(d)), tgt: local, up };
 }
 function aimCamera(instant) {
@@ -664,7 +667,8 @@ function onMove(e) {
         if (dir < 0 && F.spread === 0) { closeCover(); P.mode = 'none'; }
         else P.mode = beginTurn(dir) ? 'turn' : 'none';
       } else P.mode = F.view.side ? 'slide' : 'none';
-    } else P.mode = 'none';
+    } else if (!F.closed && F.view.side && dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && !F.fly && !F.burning) P.mode = 'down';
+    else P.mode = 'none';
   }
   if (P.mode === 'poke') { const t = pokerTarget(e.clientX, e.clientY); if (t) placePoker(t, Math.max(.008, (e.timeStamp - (P.lastT || e.timeStamp - 16)) / 1000)); P.lastT = e.timeStamp; return; }
   if (P.mode === 'lift' && F.lifting) {
@@ -700,6 +704,7 @@ function onUp(e) {
     t.target = fwd ? (done ? PI : 0) : (done ? 0 : PI);
     return;
   }
+  if (P.mode === 'down') { if (e.clientY - P.y0 > 60) setSide(0); return; }
   if (P.mode === 'slide') {
     const dx = e.clientX - P.x0;
     if (dx < -50 && F.view.side < 0 && hasRight(F.spread)) setSide(1);
