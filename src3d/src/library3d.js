@@ -636,7 +636,7 @@ function burstSparks() {
   R.sparks = { pts, vel, t: 0, started: false };
 }
 function tickOpen(now, dt) {
-  const o = R.opening; if (!o) return;
+  const o = R.opening; if (!o) { tickSparks(dt); return; }
   const b = o.b, t = (now - o.t0) / 1000;
   const cam = R.camera, fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
   const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
@@ -676,15 +676,20 @@ function tickOpen(now, dt) {
     R.fade = 1;
     const res = o.res; R.opening = null; res(true);
   }
-  if (R.sparks && R.sparks.started) {
-    const s = R.sparks; s.t += dt; const a = s.pts.geometry.attributes.position;
-    for (let i = 0; i < a.count; i++) { a.setXYZ(i, a.getX(i) + s.vel[i].x * dt, a.getY(i) + s.vel[i].y * dt, a.getZ(i) + s.vel[i].z * dt); s.vel[i].y -= .6 * dt; }
-    a.needsUpdate = true; s.pts.material.opacity = Math.max(0, 1 - s.t / 1.1);
-    if (s.t > 1.2) { R.scene.remove(s.pts); s.pts.geometry.dispose(); R.sparks = null; }
-  }
+  tickSparks(dt);
 }
+// the sparks outlive the opening animation, so they're stepped (and cleared) on their own
+function tickSparks(dt) {
+  if (!R.sparks || !R.sparks.started) return;
+  const s = R.sparks; s.t += dt; const a = s.pts.geometry.attributes.position;
+  for (let i = 0; i < a.count; i++) { a.setXYZ(i, a.getX(i) + s.vel[i].x * dt, a.getY(i) + s.vel[i].y * dt, a.getZ(i) + s.vel[i].z * dt); s.vel[i].y -= .6 * dt; }
+  a.needsUpdate = true; s.pts.material.opacity = Math.max(0, 1 - s.t / 1.1);
+  if (s.t > 1.2) clearSparks();
+}
+function clearSparks() { if (!R.sparks) return; R.scene.remove(R.sparks.pts); R.sparks.pts.geometry.dispose(); R.sparks.pts.material.dispose(); R.sparks = null; }
 function resetAfterOpen(id) {
   const b = R.books.get(id); if (!b) return;
+  clearSparks();
   b.coverAng = 0; b.backAng = 0; b.frontV = b.backV = 0; b.glow.material.opacity = 0; b.grp.scale.setScalar(1);
   if (b.state === 'opening') { b.state = 'shelf'; if (b.slot < 0 || occMap(b).has(b.slot)) b.slot = firstFree(occMap(b)); makeBody(b, 'kin'); }
   relayoutShelf();

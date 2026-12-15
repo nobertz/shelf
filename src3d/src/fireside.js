@@ -358,9 +358,9 @@ function reportPage() {
 /* ---------------- the front cover: closing and opening ---------------- */
 function closeCover() {
   if (F.turn || F.fly || F.burning || F.ashes) return;
-  F.cover.target = 0; F.closing = true; setSide(0); F.hooks.sfx && F.hooks.sfx('swish');
+  F.viewBefore = F.view.side; F.cover.target = 0; F.closing = true; setSide(0); F.hooks.sfx && F.hooks.sfx('swish');
 }
-function openCover() { F.cover.target = PI; F.closed = false; F.hooks.sfx && F.hooks.sfx('swish'); }
+function openCover() { F.cover.target = PI; F.closed = false; if (F.viewBefore) setSide(F.viewBefore); F.hooks.sfx && F.hooks.sfx('swish'); }
 function closedShift() { return -(BOOK.pw + OVER) / 2 * (1 - F.cover.ang / PI); }
 function lapPose() { const q = bookFrame().q; return { p: BOOK_POS.clone().add(new THREE.Vector3(closedShift(), 0, 0).applyQuaternion(q)), q }; }
 function stepCover(dt) {
@@ -404,6 +404,11 @@ function setBurnLook(L) {
   b.blocks[1].scale.x = (BOOK.pw - .022) * shrink;
   b.coverMat.alphaTest = L > .4 ? .5 : 0; b.coverMat.needsUpdate = true;
 }
+function stageLabel() {
+  const pct = Math.round(F.burnL * 100), L = F.burnL;
+  const s = L < .3 ? `Scorched ${pct}%` : L < .7 ? `On fire! ${pct}%` : `Charred black ${pct}%`;
+  return `${s}. Tap the book to pull it out, or grab the poker from its stand`;
+}
 function label(t, button) { F.label.textContent = t || ''; F.label.style.opacity = t ? 1 : 0; F.label.style.pointerEvents = button ? 'auto' : 'none'; F.label.dataset.btn = button ? 1 : ''; }
 function ashPile() {
   const g = new THREE.SphereGeometry(1, 24, 12, 0, PI * 2, 0, PI / 2), pos = g.attributes.position;
@@ -433,9 +438,9 @@ function stepFly(dt) {
   if (f.t >= 1) {
     F.fly = null;
     if (f.then === 'fire') {
-      F.burning = { t: 0, rt: 0 }; F.fireSpot = F.book.grp.position.clone(); F.hooks.sfx && (F.hooks.sfx('thud'), F.hooks.sfx('whoosh'), F.hooks.sfx('fireLevel', .9));
+      F.burning = { t: 0, rt: 0 }; F.fireSpot = F.book.grp.position.clone(); F.restQ = F.book.grp.quaternion.clone(); F.hooks.sfx && (F.hooks.sfx('thud'), F.hooks.sfx('whoosh'), F.hooks.sfx('fireLevel', .9));
       for (const e of F.room.ev) { e.life = e.max; }
-      label(F.burnL >= 1 ? 'Burnt to a crisp. Tap it to pull it out' : 'Tap the book to pull it out');
+      label(stageLabel());
     } else { F.watchFire = false; aimCamera(); }
   }
 }
@@ -460,14 +465,14 @@ function stepBurn(dt) {
     B.ash = true; F.book.grp.visible = false; F.ashes = true;
     for (const e of F.room.ev) e.life = e.max;
     F.hooks.onBookBurn && F.hooks.onBookBurn(1);
+    holdPoker(false); F.hooks.sfx && F.hooks.sfx('fireLevel', 0);
     label('Burned to ashes. Tap here to buy a new copy', true);
     return;
   }
-  const pct = Math.round(F.burnL * 100);
-  label(F.burnL < .3 ? `Scorched ${pct}%. Tap the book to pull it out` : F.burnL < .7 ? `On fire! ${pct}%. Tap the book to pull it out` : `Charred black ${pct}%. Tap it before it's ashes`);
+  if (!F.poker.held) label(stageLabel());
 }
 function pullOut() {
-  if (!F.burning || F.burning.ash) return; F.burning = null; F.poker.visible = false; F.bookVel.set(0, 0, 0); F.bookSpin = 0;
+  if (!F.burning || F.burning.ash) return; holdPoker(false); F.burning = null; F.bookVel.set(0, 0, 0); F.bookSpin = 0;
   if (F.charrer) { F.charrer.set(F.burnL, false, 0); F.coverTex.needsUpdate = true; }
   F.hooks.sfx && (F.hooks.sfx('hiss'), F.hooks.sfx('fireLevel', 0));
   label(''); flyHome(.85, .45);
@@ -483,7 +488,26 @@ function buildPoker(scene) {
   const hook = new THREE.Mesh(new THREE.CylinderGeometry(.006, .004, .07, 8), iron); grp.add(hook);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 20), brass); grp.add(ring);
   const glow = new THREE.Mesh(new THREE.SphereGeometry(.009, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6a20 })); grp.add(glow);
-  return Object.assign(grp, { shaft, hook, ring, glow, tip: new THREE.Vector3(), vel: new THREE.Vector3(), heat: 0 });
+  // a stand on the hearth, beside the opening, with the poker hanging in it
+  const stand = new THREE.Group(); scene.add(stand);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, .02, 20), iron); base.position.y = .01; stand.add(base);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .62, 8), iron); post.position.y = .32; stand.add(post);
+  const arm = new THREE.Mesh(new THREE.TorusGeometry(.03, .006, 8, 16, PI), brass); arm.position.set(0, .6, 0); arm.rotation.y = PI / 2; stand.add(arm);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(.016, 12, 10), brass); top.position.y = .64; stand.add(top);
+  const hung = new THREE.Group(); stand.add(hung);
+  const hs = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, .66, 10), iron); hs.position.set(.032, .3, 0); hung.add(hs);
+  const hr = new THREE.Mesh(new THREE.TorusGeometry(.03, .007, 8, 20), brass); hr.position.set(.032, .66, 0); hr.rotation.y = PI / 2; hung.add(hr);
+  const hk = new THREE.Mesh(new THREE.CylinderGeometry(.006, .004, .06, 8), iron); hk.position.set(.05, .0, 0); hk.rotation.z = .9; hung.add(hk);
+  stand.position.set(.3, FP.y0, FP.z + .2); stand.rotation.y = -.5;
+  // an invisible, bigger target so it's easy to tap
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .75, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .36; stand.add(hit);
+  return Object.assign(grp, { shaft, hook, ring, glow, stand, hung, hit, tip: new THREE.Vector3(), vel: new THREE.Vector3(), heat: 0, held: false });
+}
+function hitStand(x, y) { setRay(x, y); return ray.intersectObject(F.poker.hit, false).length > 0; }
+function holdPoker(on) {
+  const P = F.poker; if (P.held === on) return; P.held = on; P.hung.visible = !on; P.visible = on; F.poking = false;
+  if (on) { const g = F.book.grp.position; placePoker(new THREE.Vector3(g.x + .14, FLOOR_Y() + .1, g.z + .05), 0); P.heat = 0; F.hooks.sfx && F.hooks.sfx('tap'); }
+  if (F.burning && !F.burning.ash) label(on ? 'Drag to poke the book. Tap the stand to put the poker back' : stageLabel());
 }
 const FLOOR_Y = () => F.room.gy + .07;
 function pokerTarget(x, y) {
@@ -511,20 +535,21 @@ function stepPoke(dt) {
     const d = g.position.clone().sub(F.poker.tip); d.y = 0; const dist = d.length();
     if (dist < .11 && F.poker.vel.length() > .15) {
       const push = F.poker.vel.clone(); push.y = 0;
-      v.addScaledVector(push, .9 * dt * 12); v.y = Math.max(v.y, Math.min(1.4, push.length() * .45));
-      F.bookSpin += (Math.random() - .5) * push.length() * 6;
+      if (push.length() > 1.5) push.setLength(1.5);
+      v.addScaledVector(push, 3 * dt); v.y = Math.max(v.y, Math.min(.5, push.length() * .18));
+      F.bookSpin += (Math.random() - .5) * push.length() * 1.5;
       if (!F.lastHit || F.time - F.lastHit > .25) { F.lastHit = F.time; for (let i = 0; i < 18; i++) { const e = F.room.ev[(F.evi = (F.evi || 0) + 1) % F.room.ev.length]; e.life = 0; e.max = .6 + Math.random(); e.x = g.position.x; e.y = g.position.y; e.z = g.position.z; e.vx = (Math.random() - .5) * .6; e.vy = .4 + Math.random() * .8; } F.hooks.sfx && F.hooks.sfx('thud', .4); }
     }
   }
   const rest = FLOOR_Y() + .1;
   v.y -= 4.5 * dt; g.position.addScaledVector(v, dt);
-  if (g.position.y <= rest) { g.position.y = rest; if (v.y < -.4) F.hooks.sfx && F.hooks.sfx('thud', .25); v.y = Math.abs(v.y) > .5 ? -v.y * .3 : 0; v.x *= Math.pow(.02, dt); v.z *= Math.pow(.02, dt); F.bookSpin *= Math.pow(.05, dt); }
-  const xl = FP.w / 2 - .16, z0 = FP.z - FP.depth + .12, z1 = FP.z - .02;
+  if (g.position.y <= rest) { g.position.y = rest; if (v.y < -.4) F.hooks.sfx && F.hooks.sfx('thud', .25); v.y = Math.abs(v.y) > .5 ? -v.y * .3 : 0; v.x *= Math.pow(.002, dt); v.z *= Math.pow(.002, dt); F.bookSpin *= Math.pow(.01, dt); }
+  const xl = .26, z0 = F.room.fz - .04, z1 = F.room.fz + .24;
   if (Math.abs(g.position.x) > xl) { g.position.x = Math.sign(g.position.x) * xl; v.x *= -.4; }
   if (g.position.z < z0) { g.position.z = z0; v.z *= -.4; } if (g.position.z > z1) { g.position.z = z1; v.z *= -.4; }
   if (Math.abs(F.bookSpin) > .01) g.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), F.bookSpin * dt);
   if (g.position.y > rest + .01) g.rotateX(v.length() * dt * 2);
-  else { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.62, 0, 0)), yaw = new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y; q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)); g.quaternion.slerp(q, Math.min(1, dt * 4)); }
+  else if (F.restQ) g.quaternion.slerp(F.restQ, Math.min(1, dt * 5));
 }
 
 /* ---------------- camera ---------------- */
@@ -543,7 +568,7 @@ function poseFor(side) {
     let tgt = pos.clone().add(dir.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), Math.atan(vf * .42)));
     if (F.watchFire) { // lean in toward the fire so you can see (and poke) what's burning
       const fz = FP.z - FP.depth * .45;
-      return { pos: new THREE.Vector3(0, FP.y0 + .5, FP.z + .95), tgt: new THREE.Vector3(0, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
+      return { pos: new THREE.Vector3(.12, FP.y0 + .55, FP.z + 1.2), tgt: new THREE.Vector3(.09, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
     }
     return { pos, tgt, up: new THREE.Vector3(0, 1, 0) };
   }
@@ -628,7 +653,8 @@ function onMove(e) {
   const dx = e.clientX - P.x0, dy = e.clientY - P.y0;
   P.hist.push([e.clientX, e.clientY, e.timeStamp]); if (P.hist.length > 6) P.hist.shift();
   if (P.mode === 'pending' && Math.hypot(dx, dy) > 8) {
-    if (F.burning && !F.burning.ash && !F.fly) { P.mode = 'poke'; F.poking = true; F.poker.visible = true; F.poker.heat = 0; const t = pokerTarget(e.clientX, e.clientY); if (t) placePoker(t, 0); }
+    if (F.burning && !F.burning.ash && !F.fly && F.poker.held) { P.mode = 'poke'; F.poking = true; const t = pokerTarget(e.clientX, e.clientY); if (t) placePoker(t, 0); }
+    else if (F.burning) P.mode = 'none';
     else if (F.closed && !F.fly && !F.burning && inBook(P.L0)) {
       // pick the closed book up
       P.mode = 'lift'; const g = F.book.grp; F.lifting = { base: g.position.clone() }; F.hooks.sfx && F.hooks.sfx('tap');
@@ -661,7 +687,7 @@ function onUp(e) {
   const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null;
   const h = P.hist, last = h[h.length - 1], first = h[0], dtm = h.length > 1 ? Math.max(1, last[2] - first[2]) : 1;
   const vx = h.length > 1 ? (last[0] - first[0]) / dtm : 0, vy = h.length > 1 ? (last[1] - first[1]) / dtm : 0; // px per ms
-  if (P.mode === 'poke') { F.poking = false; setTimeout(() => { if (F && !F.poking) F.poker.visible = false; }, 900); return; }
+  if (P.mode === 'poke') { F.poking = false; return; }
   if (P.mode === 'lift') {
     const W = F.canvas.clientWidth || innerWidth;
     if (vy < -.4 && e.timeStamp - last[2] < 220) throwBook(vx * 1000 / W * .4); else { F.lifting = null; flyHome(.35, .03); }
@@ -683,7 +709,7 @@ function onUp(e) {
   if (P.mode !== 'pending' || performance.now() - P.t0 > 400) return;
   // a tap
   if (F.ashes) { F.hooks.onTap && F.hooks.onTap(); return; }
-  if (F.burning) { if (hitBook(e.clientX, e.clientY)) pullOut(); return; }
+  if (F.burning) { if (hitStand(e.clientX, e.clientY)) holdPoker(!F.poker.held); else if (hitBook(e.clientX, e.clientY)) pullOut(); return; }
   if (F.fly) return;
   const L = bookLocal(e.clientX, e.clientY), on = inBook(L);
   if (F.closed || F.cover.target < PI) { if (on) openCover(); else F.hooks.onTap && F.hooks.onTap(); return; }
@@ -769,7 +795,7 @@ export function open(info) {
   if (!F) return;
   for (const [, v] of F.cache) if (v.tex) v.tex.dispose(); F.cache.clear();
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.flare = 0; F.watchFire = false; label('');
-  F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.visible = false; F.ash.visible = false; F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
+  F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
   for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
   const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 1), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
@@ -794,3 +820,4 @@ export function active() { return !!(F && F.active); }
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
 export function _throw(vx = 0) { if (F && F.closed) throwBook(vx); }
 export function _burn(L) { if (F) F.burnL = L; }
+export function _standScreen() { const v = F.poker.stand.localToWorld(new THREE.Vector3(0, .36, 0)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }

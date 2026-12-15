@@ -123,6 +123,12 @@ const Snd = {
     } catch (e) { }
   },
   ok() { return this.on && this.ctx && this.ctx.state === 'running'; },
+  rebuild() {
+    const F = this.fire; this.fire = null; if (F) clearInterval(F.iv);
+    try { this.ctx && this.ctx.close(); } catch (e) { }
+    this.ctx = null; this.stale = false; this.unlock();
+    if (Hearth.on && this.on) this.fireStart();
+  },
   noise(buf, t, dur, filt, f, q, gain, attack = .002, dest) {
     const c = this.ctx, s = c.createBufferSource(); s.buffer = buf; const fl = c.createBiquadFilter(); fl.type = filt; fl.frequency.value = f; fl.Q.value = q;
     const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
@@ -184,7 +190,7 @@ function charrer(img, seed, title) {
   } };
 }
 const Hearth = {
-  unlock() { Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
+  unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound) { Hearth.on = true; Snd.on = sound !== false; if (Snd.ctx && Snd.on) Snd.fireStart(); },
   stop() { Hearth.on = false; Snd.fireStop(); },
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
@@ -193,4 +199,10 @@ const Hearth = {
   damagedCover, edgeArt, creaseArt, charrer,
 };
 window.Hearth = Hearth;
+document.addEventListener('visibilitychange', () => {
+  if (!Snd.ctx) return;
+  if (document.hidden) { Snd.stale = true; return; }
+  // try straight away; if iOS still won't play, the next tap rebuilds it
+  Snd.ctx.resume().then(() => { if (Snd.ctx && Snd.ctx.state === 'running' && Snd.fire) Snd.stale = false; }).catch(() => { });
+});
 })();

@@ -491,8 +491,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=22"></script>
-<script src="lib3d.js?v=22" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=23"></script>
+<script src="lib3d.js?v=23" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1926,6 +1926,7 @@ function setScene(on){
   SET.scene=on?'fire':'';saveSettings();
   if(!R.open)return;
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
+  applyDmgReader();
 }
 function startFireside(){
   const rd=$('#reader');
@@ -1998,7 +1999,7 @@ async function edgeArtFor(b){
   R.edge={id:b.id,burn,arts};return arts;
 }
 async function applyDmgReader(){
-  if(!R.open||!R.book)return;const b=R.book,d=b.damage;
+  if(!R.open||!R.book)return;const b=R.book,d=SET.scene?b.damage:null;
   let st=$('#dmgcss');if(!st){st=document.createElement('style');st.id='dmgcss';document.head.append(st);}
   const burn=d?.burn||0;
   if(burn>0){
@@ -2011,7 +2012,7 @@ async function applyDmgReader(){
   for(const k of Object.keys(d?.torn||{}))applyDmgPage(+k);
 }
 function applyDmgPage(p){
-  const pg=R.pgs&&R.pgs[p];if(!pg)return;const t=R.book?.damage?.torn?.[p];
+  const pg=R.pgs&&R.pgs[p];if(!pg)return;const t=SET.scene?R.book?.damage?.torn?.[p]:null;
   pg.querySelector('.tornui')?.remove();pg.querySelector('.tapeui')?.remove();
   pg.classList.remove('torn','taped','photocopy','peek');
   if(!t)return;
