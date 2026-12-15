@@ -226,7 +226,7 @@ function makeBook(info) {
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(.52, .146), new THREE.MeshStandardMaterial({ transparent: true, roughness: .35, metalness: .6, emissive: 0x2a1a05 }));
   R.scene.add(plate);
 
-  const b = { id: info.id, grp, inner, hinge, backHinge, backAng: 0, backV: 0, frontV: 0, ph: Math.random() * 10, front, coverMat, spineMat, glow, plate, w, h, t, info: {}, state: 'shelf', slot: -1, coverAng: 0, coverVel: 0, body: null, target: new THREE.Vector3(), yaw: (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .16), lean: -.05 - Math.random() * .04, lift: 0 };
+  const b = { id: info.id, edgeMat, paperMat, insideMat, grp, inner, hinge, backHinge, backAng: 0, backV: 0, frontV: 0, ph: Math.random() * 10, front, coverMat, spineMat, glow, plate, w, h, t, info: {}, state: 'shelf', slot: -1, coverAng: 0, coverVel: 0, body: null, target: new THREE.Vector3(), yaw: (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .16), lean: -.05 - Math.random() * .04, lift: 0 };
   R.scene.add(grp);
   updateBookInfo(b, info);
   return b;
@@ -252,6 +252,12 @@ function updateBookInfo(b, info) {
   if (b.info.plate !== info.plate || b.info.plateKind !== info.plateKind) {
     if (b.plate.material.map) b.plate.material.map.dispose();
     b.plate.material.map = plateTex(info.plate || '', info.plateKind); b.plate.material.needsUpdate = true;
+  }
+  if ((b.info.burn || 0) !== (info.burn || 0)) {
+    // scorched page edges: the paper darkens toward charcoal as the burn level rises
+    const k = clamp(info.burn || 0, 0, 1), c = new THREE.Color(1, 1, 1).lerp(new THREE.Color(.16, .11, .08), Math.pow(k, .7));
+    b.edgeMat.color.copy(c); b.paperMat.color.copy(c); b.insideMat.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), k));
+    R.dirty = true;
   }
   b.info = { ...info };
 }

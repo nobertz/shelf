@@ -27,3 +27,7 @@ Upload the new `index.html` to the same repository, replacing the old one. Then 
 - **Works offline** after the first launch.
 - **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
 - **Reading time:** each reading session is already logged in the background, ready for the gamification features later.
+
+## Fireplace
+
+In a book, tap **Aa → Fireplace** to read in front of a crackling fire (sounds can be turned off under **Fire Sounds**). Tap the flame button to lean in: tear out a page, crumple it, flick it into the fire, or throw the whole book in and pull it back out. Damage stays on that copy (scorched cover, charred edges, missing pages) until you choose **Buy a New Copy** in the book's menu. Your actual PDF is never changed.

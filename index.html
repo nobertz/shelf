@@ -354,6 +354,25 @@ html,body{background:#120b07}
 .nookgap{height:max(30vh,190px)}
 #view.dimroom .homebody{background:linear-gradient(180deg,rgba(13,7,4,0) 0,rgba(13,7,4,.82) 70px,rgba(13,7,4,.93) 220px);min-height:75vh;padding-top:44px;margin-top:-24px}
 body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;pointer-events:none}
+#reader:not(.scene) .firebtn{display:none}
+.firebtn svg{color:#ff9a3c}
+.pg.torn{background:transparent!important;box-shadow:none!important}
+.pg.torn:not(.peek)>:not(.tornui){visibility:hidden}
+.pg.torn.peek>.tornui .tcard{display:none}
+.pg.torn:not(.peek)::before,.pg.torn:not(.peek)::after{display:none!important}
+.tornui{position:absolute;inset:0;z-index:6}
+.tornui .stub{position:absolute;left:0;top:0;width:7%;height:100%;fill:#f2efe8;filter:drop-shadow(2px 0 3px rgba(0,0,0,.4))}
+.pg.peek .tornui .stub{display:none}
+.tcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(80%,300px);padding:18px 16px;border-radius:16px;background:rgba(30,20,14,.86);color:#f3e6d2;text-align:center;font:15px -apple-system,system-ui,sans-serif;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tcard p{margin:0 0 12px;font-weight:600;line-height:1.35}
+.tcard button{display:block;width:100%;margin-top:8px;padding:10px;border-radius:12px;border:0;font:600 15px -apple-system,system-ui,sans-serif;background:#c8722e;color:#fff}
+.tcard button+button{background:rgba(255,255,255,.12)}
+.tapeui{position:absolute;inset:0;z-index:5;pointer-events:none;background-size:100% 100%;mix-blend-mode:multiply}
+.tape{position:absolute;left:-2%;width:15%;height:5.5%;background:rgba(250,240,190,.55);box-shadow:0 1px 2px rgba(0,0,0,.15);border-left:1px dashed rgba(0,0,0,.08);border-right:1px dashed rgba(0,0,0,.08)}
+.tape.t1{top:8%;transform:rotate(-4deg)}.tape.t2{top:47%;transform:rotate(3deg)}.tape.t3{top:85%;transform:rotate(-2deg)}
+.tearline{position:absolute;left:5%;top:0;width:2%;height:100%;fill:none;stroke:rgba(0,0,0,.35);stroke-width:.6;vector-effect:non-scaling-stroke}
+.pg.photocopy .pc{filter:grayscale(1) contrast(1.35) brightness(1.04)!important}
+.pcopy{position:absolute;right:6%;bottom:3%;font:700 11px ui-monospace,monospace;letter-spacing:2px;color:rgba(0,0,0,.3)}
 #reader.reveal{opacity:0}
 #reader.reveal.in{opacity:1;transition:opacity .35s}
 .l3-opt{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;background:rgba(40,23,11,.9);border:1px solid rgba(240,196,106,.45);color:var(--gold);font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;pointer-events:none;transition:transform .15s,background .15s;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
@@ -471,6 +490,7 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
+<script src="scene.js"></script>
 <script src="lib3d.js" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
@@ -484,6 +504,7 @@ const debounce=(fn,ms)=>{let t;const f=(...a)=>{clearTimeout(t);t=setTimeout(()=
 function el(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild;}
 const sv=(p,o={})=>`<svg viewBox="0 0 24 24" width="${Math.round((o.s||24)*.85)}" height="${Math.round((o.s||24)*.85)}" fill="${o.fill?'currentColor':'none'}" stroke="${o.fill?'none':'currentColor'}" stroke-width="${o.w||2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I={
+ flame:sv('<path d="M12.6 2.2c.5 3.1 4.9 5.2 4.9 10.6a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.2 2.6-5.4.2 1.7 1 2.8 2.2 3.3-.5-3.1 0-6 1.3-8.5z"/>',{fill:1,s:25}),
  sort:sv('<path d="M4 6h16M4 10.7h16M4 15.3h16M4 20h11"/>',{s:28,w:2}),
  more:sv('<circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/>',{fill:1,s:26}),
  home:sv('<path d="M12 3 2.6 10.6c-.5.4-.2 1.2.4 1.2H5v7.7c0 .8.7 1.5 1.5 1.5H10v-6.2h4V21h3.5c.8 0 1.5-.7 1.5-1.5v-7.7h2c.6 0 .9-.8.4-1.2z"/>',{fill:1,s:30}),
@@ -573,7 +594,7 @@ const DB={db:null,mem:null,
   async del(s,k){if(this.mem){this.mem[s].delete(k);return;}return this.req(s,'readwrite',o=>{o.delete(k);});},
   async byBook(s,id){if(this.mem)return[...this.mem[s].values()].filter(a=>a.bookId===id);return this.req(s,'readonly',o=>o.index('bookId').getAll(id));},
 };
-const DEF={sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library'};
+const DEF={sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library',scene:'',sceneSound:true};
 let SET={...DEF};
 async function loadSettings(){try{const r=await DB.get('kv','settings');if(r)SET={...DEF,...r.v};}catch(e){}}
 function saveSettings(){DB.put('kv',{k:'settings',v:SET}).catch(()=>{});}
@@ -662,7 +683,8 @@ function progLabel(b){
   if(!b.lastOpenedAt)return'<span class="new">NEW</span>';
   return Math.max(1,Math.round((b.progress||0)*100))+'%';
 }
-const coverImg=b=>b.cover?`<img src="${b.cover}" alt="" loading="lazy">`:`<div class="ph">${esc(b.title)}</div>`;
+const coverSrc=b=>b.coverDmg||b.cover||'';
+const coverImg=b=>coverSrc(b)?`<img src="${coverSrc(b)}" alt="" loading="lazy">`:`<div class="ph">${esc(b.title)}</div>`;
 
 async function hashId(buf){
   try{const d=await crypto.subtle.digest('SHA-256',buf.slice(0,Math.min(buf.byteLength,4194304)));return[...new Uint8Array(d)].slice(0,10).map(x=>x.toString(16).padStart(2,'0')).join('')+'-'+buf.byteLength.toString(36);}
@@ -808,7 +830,7 @@ function editDetails(b){
     }catch(err){toast("Couldn't update the cover");}
   };
   async function save(){
-    b.title=$('#ed-title',sh.body).value.trim()||b.title;b.author=$('#ed-author',sh.body).value.trim()||'Unknown Author';b.cover=cover;
+    b.title=$('#ed-title',sh.body).value.trim()||b.title;b.author=$('#ed-author',sh.body).value.trim()||'Unknown Author';b.cover=cover;if(b.damage?.burn>0&&window.Hearth){try{b.coverDmg=await Hearth.damagedCover(cover,b.damage,b.title);}catch(e){}}
     await saveBook(b);render();
   }
 }
@@ -857,6 +879,7 @@ function bookMenu(anchor,b){
     b.hasFile&&{label:'Share PDF',icon:I.share,on:()=>sharePdf(b)},
     {label:'Export Highlights & Notes',icon:I.note,on:()=>exportNotes(b)},
     {label:'Reset Progress',icon:I.undo,on:()=>resetProgress(b)},
+    isDamaged(b)&&{label:'Buy a New Copy',icon:I.plusc,on:()=>newCopy(b)},
     'sep',
     {label:'Remove…',icon:I.trash,danger:true,on:()=>removeBooks([b.id])},
   ],{title:`${b.title}${b.pages?` · ${b.pages} pages`:''}`});
@@ -904,7 +927,7 @@ async function storageSheet(){
       try{const d=JSON.parse(await f.text());if(d.app!=='shelf')throw 0;
         for(const c of d.collections||[])await DB.put('collections',c);
         for(const nb of d.books||[]){const ex=book(nb.id);
-          if(ex){ex.lastPage=Math.max(ex.lastPage||0,nb.lastPage||0);ex.progress=Math.max(ex.progress||0,nb.progress||0);ex.finished=ex.finished||nb.finished;ex.colls=[...new Set([...(ex.colls||[]),...(nb.colls||[])])];ex.title=nb.title;ex.author=nb.author;ex.lastOpenedAt=Math.max(ex.lastOpenedAt||0,nb.lastOpenedAt||0);ex.readSeconds=Math.max(ex.readSeconds||0,nb.readSeconds||0);await saveBook(ex);}
+          if(ex){ex.lastPage=Math.max(ex.lastPage||0,nb.lastPage||0);ex.progress=Math.max(ex.progress||0,nb.progress||0);ex.finished=ex.finished||nb.finished;ex.colls=[...new Set([...(ex.colls||[]),...(nb.colls||[])])];ex.title=nb.title;ex.author=nb.author;if(nb.damage){ex.damage=nb.damage;ex.coverDmg=nb.coverDmg||'';}ex.lastOpenedAt=Math.max(ex.lastOpenedAt||0,nb.lastOpenedAt||0);ex.readSeconds=Math.max(ex.readSeconds||0,nb.readSeconds||0);await saveBook(ex);}
           else await saveBook({...nb,hasFile:false});}
         for(const a2 of d.annots||[])await DB.put('annots',a2);
         for(const s of d.sessions||[])await DB.put('sessions',s);
@@ -1086,7 +1109,7 @@ function l3Init(){
 addEventListener('lib3d',()=>{if(!R.open)render();});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
-function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
+function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
 function l3Insets(){
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
   const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
@@ -1208,7 +1231,7 @@ function buildReaderDOM(){
   const r=$('#reader');
   r.innerHTML=`<div id="scroller"><div id="pages"></div></div><div id="dim"></div><div class="rload" id="rload"><div class="spin"></div></div>
   <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to Library">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
-  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
+  <div class="pill"><button data-r="fire" class="firebtn" aria-label="Go to the fire">${I.flame}</button><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy">${I.copy}</button></div>
@@ -1217,8 +1240,10 @@ function buildReaderDOM(){
   <div class="rresults" id="rresults" hidden></div>
   <div class="floatbar finbar" id="finbar" hidden><span>You’ve reached the end.</span><button class="pbtn" data-r="finyes">Mark as Finished</button><button class="tb" data-r="finno" aria-label="Dismiss">${I.x}</button></div>`;
   r.addEventListener('click',onReaderUIClick);
+  mountScene(r);
   const sc=$('#scroller');
   sc.addEventListener('scroll',()=>{if(!R.scrollRaf)R.scrollRaf=requestAnimationFrame(()=>{R.scrollRaf=0;onScroll();});},{passive:true});
+  sc.addEventListener('click',onTornClick,true);
   sc.addEventListener('click',onPageTap);
   sc.addEventListener('touchstart',onTouchStart,{passive:true});
   sc.addEventListener('touchmove',onTouchMove,{passive:false});
@@ -1250,7 +1275,8 @@ async function openBook(id,page){
   Object.assign(R,{open:true,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
     finishPrompted:!!b.finished,activeMs:0,activeSince:Date.now(),startPage:b.lastPage||0,chrome:true,pendingSel:null,loopRunning:false,gen:0});
-  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
+  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
+  if(window.Lib3D&&L3.ok&&!document.body.classList.contains('opening3d')){Lib3D.setActive(false);$('#stage').classList.remove('on');}
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
   try{R.doc=await lib.getDocument(docOpts(await rec.blob.arrayBuffer())).promise;}
   catch(e){console.error(e);R.open=false;closeReaderUI();toast("Couldn't open this PDF");return;}
@@ -1264,6 +1290,7 @@ async function openBook(id,page){
   R.io=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.i;if(e.isIntersecting)R.vis.add(i);else R.vis.delete(i);}schedule();},{root:$('#scroller'),rootMargin:'100% 60%'});
   R.slots.forEach(s=>R.io.observe(s));
   setLoading(false);buildScrubber();updateUI();
+  if(SET.scene)Hearth.start(SET.sceneSound);applyDmgReader();
   for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
   b.lastOpenedAt=Date.now();if(b.pages!==R.num)b.pages=R.num;saveBook(b);
   loadSizes(doc);
@@ -1295,7 +1322,8 @@ function layout(){
   pe.style.width=vert?(W*R.zoom)+'px':'';
   for(let i=0;i<R.num;i++){
     const {w,h}=R.sizes[i];let cw,ch;
-    if(vert){cw=W*R.zoom;ch=cw*h/w;}else{const f=Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
+    const sc=!!SET.scene;
+    if(vert){cw=W*(sc?.9:1)*R.zoom;ch=cw*h/w;}else{const f=sc?Math.min(W*.92/w,Math.max(200,H*.66-SA.top-52)/h):Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
     const pg=R.pgs[i],slot=R.slots[i];
     pg.style.width=cw+'px';pg.style.height=ch+'px';pg.style.setProperty('--scale-factor',String(cw/w));
     if(vert){slot.style.width=cw+'px';slot.style.height=ch+'px';}else{slot.style.width=W+'px';slot.style.height='';}
@@ -1341,6 +1369,7 @@ function onScroll(){
 }
 function onPageChange(){
   updateUI();schedule();
+  if(SET.scene&&SET.sceneSound&&!SET.vertical&&!R.hearth)Hearth.swish();
   if(!SET.vertical&&R.zoom>1.01&&R.slotF)for(const i of [R.cur-1,R.cur,R.cur+1])applySlotFrac(i,R.slotF);
   if(R.cur===R.num-1&&!R.finishPrompted&&!R.book.finished&&R.num>1){R.finishPrompted=true;$('#finbar').hidden=false;}
 }
@@ -1611,6 +1640,8 @@ function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
+    <div class="d-row"><span>Fireplace</span><button class="sw${SET.scene?' on':''}" data-d="scene" aria-label="Fireplace scene"></button></div>
+    <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Fire Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Fire sounds"></button></div>
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
     <div class="d-row"><span>Zoom</span><div class="zoom"><button data-z="-1">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1">+</button></div></div>
@@ -1619,6 +1650,8 @@ function openDisplay(anchor){
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
   c.onclick=e=>{
     const t=e.target;
+    if(t.closest('[data-d=scene]')){setScene(!SET.scene);t.closest('.sw').classList.toggle('on',!!SET.scene);$('#sndrow',c).hidden=!SET.scene;}
+    if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
     const th=t.closest('[data-th]');if(th){SET.theme=th.dataset.th;saveSettings();const rc=$('#reader').classList;THEMES.forEach(x=>rc.remove('th-'+x.id));rc.add('th-'+SET.theme);$$('.th',c).forEach(x=>x.classList.toggle('on',x===th));}
     const z=t.closest('[data-z]');if(z){const steps=[1,1.25,1.5,2,2.5,3,4,5];let k=steps.findIndex(s=>s>=R.zoom-.01);if(k<0)k=steps.length-1;k=clamp(k+ +z.dataset.z,0,steps.length-1);zoomTo(steps[k]);}
@@ -1828,6 +1861,7 @@ function onReaderUIClick(e){
   const r=t.closest('[data-r]')?.dataset.r;if(!r)return;
   switch(r){
     case'close':closeReader();break;
+    case'fire':enterHearth();break;
     case'toc':openContents();break;
     case'ink':toggleInk();break;
     case'inkdone':toggleInk(false);break;
@@ -1869,6 +1903,7 @@ async function closeReader(){
   if(!R.open)return;
   saveProgress.now();recordSession();
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);
+  if(R.hearth)leaveHearth(true);Hearth.stop();$('#reader').classList.remove('scene','hearth');
   R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
@@ -1877,6 +1912,98 @@ async function closeReader(){
   await reloadBooks();render();
 }
 window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout();buildScrubber();}},200));
+
+
+/* ================= fireplace scene + book damage ================= */
+const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||Object.keys(b.damage.torn||{}).length));
+function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
+async function newCopy(b){
+  if(!await ask({title:'Buy a New Copy?',message:'Your damaged copy goes away and a clean one takes its place. Your highlights, notes and progress stay.',buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
+  b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();}render();toast('A fresh copy is on your shelf');
+}
+function setScene(on){
+  SET.scene=on?'fire':'';saveSettings();
+  if(!R.open)return;const rd=$('#reader');rd.classList.toggle('scene',!!SET.scene);
+  if(SET.scene){Hearth.unlock();Hearth.start(SET.sceneSound);}else{if(R.hearth)leaveHearth(true);Hearth.stop();}
+  relayout();
+}
+function mountScene(r){
+  if(!window.Hearth)return;
+  r.addEventListener('pointerdown',()=>{if(SET.scene&&SET.sceneSound)Hearth.unlock();},{capture:true,passive:true});
+  Hearth.mount(r,{
+    onBack:()=>leaveHearth(),
+    tearPage:async()=>{
+      const b=R.book,d=dmgOf(b);let p=R.cur;
+      const free=i=>!d.torn[i];
+      if(!free(p)){let k=-1;for(let i=p+1;i<R.num;i++)if(free(i)){k=i;break;}if(k<0)for(let i=p-1;i>=0;i--)if(free(i)){k=i;break;}p=k;}
+      if(p<0){toast('There are no pages left to tear out');return null;}
+      const page=await R.doc.getPage(p+1);const v1=page.getViewport({scale:1});const sc=380/v1.width;const vp=page.getViewport({scale:sc});
+      const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:g,viewport:vp}).promise;
+      if(d.burn>0){try{const art=await edgeArtFor(b);const [ov,mk]=await Promise.all([loadImgP(art[p%3].overlay),loadImgP(art[p%3].mask)]);g.globalCompositeOperation='multiply';g.drawImage(ov,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(mk,0,0,c.width,c.height);g.globalCompositeOperation='source-over';}catch(e){}}
+      return{p,canvas:c};
+    },
+    onTear:p=>{const b=R.book,d=dmgOf(b);d.torn[p]={fate:'torn',at:Date.now(),taped:false};saveBook(b);applyDmgPage(p);},
+    onPageFate:(p,fate)=>{const b=R.book,d=dmgOf(b);if(!d.torn[p])d.torn[p]={at:Date.now(),taped:false};d.torn[p].fate=fate;saveBook(b);applyDmgPage(p);},
+    bookArt:async()=>{const b=R.book,d=dmgOf(b);return{cover:b.cover||'',title:b.title,burn:d.burn||0,seed:d.seed};},
+    onBookBurn:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.burn=Math.max(d.burn||0,Math.min(1,L));
+      try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
+      await saveBook(b);R.edge=null;if(!R.hearth)applyDmgReader();},
+  });
+}
+const loadImgP=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});
+function enterHearth(){
+  if(!SET.scene||R.hearth)return;closeOverlays();if(R.inkMode)toggleInk(false);if(R.searchOpen)closeSearch();
+  R.hearth=true;Hearth.unlock();$('#reader').classList.add('hearth');Hearth.enter();
+}
+function leaveHearth(quiet){
+  if(!R.hearth)return;R.hearth=false;Hearth.leave();$('#reader').classList.remove('hearth');
+  if(!quiet){applyDmgReader();setChrome(true);const t=R.book?.damage?.torn?.[R.cur];if(t&&!t.taped)goTo(R.cur);}
+}
+/* how damage shows in the reading view */
+async function edgeArtFor(b){
+  const burn=Math.round((b.damage?.burn||0)*20)/20;
+  if(R.edge&&R.edge.id===b.id&&R.edge.burn===burn)return R.edge.arts;
+  const seed=b.damage.seed;const arts=[];for(let k=0;k<3;k++){arts.push(Hearth.edgeArt(seed+k*101,burn));await new Promise(r=>setTimeout(r,0));}
+  R.edge={id:b.id,burn,arts};return arts;
+}
+async function applyDmgReader(){
+  if(!R.open||!R.book)return;const b=R.book,d=b.damage;
+  let st=$('#dmgcss');if(!st){st=document.createElement('style');st.id='dmgcss';document.head.append(st);}
+  const burn=d?.burn||0;
+  if(burn>0){
+    const arts=await edgeArtFor(b);
+    st.textContent=arts.map((a,k)=>`#pages .pg.bv${k}{-webkit-mask-image:url(${a.mask});mask-image:url(${a.mask});-webkit-mask-size:100% 100%;mask-size:100% 100%}#pages .pg.bv${k}::before{content:'';position:absolute;inset:0;z-index:4;pointer-events:none;mix-blend-mode:multiply;background:url(${a.overlay}) 0 0/100% 100%}`).join('');
+  }else st.textContent='';
+  if(!R.open||R.book!==b)return;
+  for(let i=0;i<R.num;i++){const pg=R.pgs[i];pg.classList.remove('bv0','bv1','bv2');if(burn>0)pg.classList.add('bv'+(i%3));}
+  $$('#pages .pg.torn,#pages .pg.taped').forEach(pg=>applyDmgPage(+pg.dataset.p));
+  for(const k of Object.keys(d?.torn||{}))applyDmgPage(+k);
+}
+function applyDmgPage(p){
+  const pg=R.pgs&&R.pgs[p];if(!pg)return;const t=R.book?.damage?.torn?.[p];
+  pg.querySelector('.tornui')?.remove();pg.querySelector('.tapeui')?.remove();
+  pg.classList.remove('torn','taped','photocopy','peek');
+  if(!t)return;
+  if(!t.taped){
+    pg.classList.add('torn');
+    const msg=t.fate==='burned'?`Page ${p+1} went in the fire.`:t.fate==='crumpled'?`Page ${p+1} is a crumpled ball by the fireplace.`:`Page ${p+1} was torn out.`;
+    const tape=t.fate==='burned'?'Tape In a Photocopy':'Tape It Back In';
+    pg.append(el(`<div class="tornui"><svg class="stub" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M0 0H7L5 3L8 6L6 9L9 13L5 17L8 21L6 25L9 30L5 34L7 38L5 42L9 46L6 51L8 55L5 59L8 63L6 68L9 72L5 76L8 80L6 85L9 89L5 93L8 97L6 100H0Z"/></svg><div class="tcard"><p>${msg}</p><button data-torn="tape" data-p="${p}">${tape}</button><button data-torn="peek" data-p="${p}">Read It Anyway</button></div></div>`));
+  }else{
+    pg.classList.add('taped');if(t.fate==='burned')pg.classList.add('photocopy');
+    const crease=t.fate==='crumpled'?`style="background-image:url(${creaseFor(p)})"`:'';
+    pg.append(el(`<div class="tapeui" ${crease}><i class="tape t1"></i><i class="tape t2"></i><i class="tape t3"></i><svg class="tearline" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M3 0L5 4L2 8L4 12L1 17L5 21L2 25L4 30L1 34L4 38L2 42L5 47L2 51L4 55L1 59L4 63L2 68L5 72L1 76L4 81L2 85L5 89L1 93L4 97L2 100"/></svg>${t.fate==='burned'?'<span class="pcopy">COPY</span>':''}</div>`));
+  }
+}
+const creaseCache=new Map();
+function creaseFor(p){const k=(R.book.damage.seed+p)%7;if(!creaseCache.has(k))creaseCache.set(k,Hearth.creaseArt(k*977+13));return creaseCache.get(k);}
+function onTornClick(e){
+  const b=e.target.closest('[data-torn]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const p=+b.dataset.p,t=R.book?.damage?.torn?.[p];if(!t)return;
+  if(b.dataset.torn==='peek'){R.pgs[p].classList.add('peek');return;}
+  t.taped=true;t.tapedAt=Date.now();saveBook(R.book);applyDmgPage(p);toast(t.fate==='burned'?'Photocopy taped in':'Taped back in');
+}
 
 /* ================= init ================= */
 (async function init(){
