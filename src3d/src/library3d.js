@@ -260,11 +260,45 @@ function updateBookInfo(b, info) {
     b.edgeMat.color.copy(c); b.paperMat.color.copy(c); b.insideMat.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), k));
     R.dirty = true;
   }
+  // burned all the way: only a heap of grey ash is left in its spot
+  const ash = (info.burn || 0) >= .999;
+  if (ash !== !!b.ash) {
+    b.ash = ash; b.inner.visible = !ash;
+    if (ash && !b.heap) { b.heap = new THREE.Mesh(ashGeo(), ashMat()); b.heap.castShadow = b.heap.receiveShadow = true; b.grp.add(b.heap); }
+    if (b.heap) { b.heap.visible = ash; b.heap.position.set(0, -b.h / 2 - .004, 0); b.heap.rotation.set(-b.lean, 0, 0); b.heap.scale.set(Math.min(.36, b.w * .5), .2, .27); }
+    R.dirty = true;
+  }
   b.info = { ...info };
+}
+function ashGeo() {
+  if (R.ashGeo) return R.ashGeo;
+  const g = new THREE.SphereGeometry(1, 40, 16, 0, TAU, 0, Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x);
+    const n = 1 + .14 * Math.sin(a * 3 + 1) + .08 * Math.sin(a * 7 + 2) + .05 * Math.sin(x * 19 + z * 23);
+    // a soft, slumped mound: low and wide, with a lumpy outline
+    const h = Math.pow(Math.max(0, y), 1.25) * (1 + .22 * Math.sin(x * 9 + 1) * Math.cos(z * 8) + .12 * Math.sin(x * 23 - z * 17));
+    p.setXYZ(i, x * n, h, z * n);
+  }
+  g.computeVertexNormals(); return (R.ashGeo = g);
+}
+function ashMat() {
+  if (R.ashMat) return R.ashMat;
+  const map = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#8d8a85'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const r = Math.random(), l = r < .12 ? 18 + Math.random() * 20 : r < .3 ? 82 + Math.random() * 12 : 48 + Math.random() * 30;
+      g.fillStyle = `hsla(30,${Math.random() * 6}%,${l}%,${.35 + Math.random() * .5})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 2);
+    }
+    // a few curled flakes of charred paper
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${12 + Math.random() * 20 | 0},${10 + Math.random() * 14 | 0},${8 + Math.random() * 10 | 0},.85)`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 2 + Math.random() * 6, 1 + Math.random() * 3, Math.random() * 3, 0, TAU); g.fill(); }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(2, 1);
+  return (R.ashMat = new THREE.MeshStandardMaterial({ map, color: 0xc6cacf, roughness: 1 }));
 }
 function disposeBook(b) {
   R.scene.remove(b.grp); R.scene.remove(b.plate);
-  b.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  b.grp.traverse(o => { if (o.geometry && o !== b.heap) o.geometry.dispose(); });
   if (b.coverMat.map) b.coverMat.map.dispose(); if (b.plate.material.map) b.plate.material.map.dispose();
   if (b.body) R.world.removeBody(b.body);
 }
@@ -418,7 +452,7 @@ function onCollide(b, e) {
   const other = e.body.userData?.book; let v = 0;
   try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { }
   if (v > 2.2) R.cb.onImpact && R.cb.onImpact(Math.min(1, v / 10));
-  if (other && other.state === 'shelf' && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
+  if (other && other.state === 'shelf' && !other.ash && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
 }
 function setLoose(b, vel, angVel) {
   b.state = 'loose';
@@ -512,7 +546,10 @@ function onUp(e) {
   if (p.mode === 'hold') endHold(e.clientX, e.clientY, v);
 }
 function startHold(p) {
-  const b = p.book; p.mode = 'hold';
+  const b = p.book;
+  // a heap of ashes can't be picked up; a long-press just brings up its options
+  if (b.ash) { p.mode = 'none'; R.cb.onMenu && R.cb.onMenu(b.id); return; }
+  p.mode = 'hold';
   const wasShelf = b.state === 'shelf';
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
   b.state = 'held';

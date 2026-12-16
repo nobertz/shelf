@@ -16,6 +16,48 @@ export const GD = {
   puddles: [{ x: .1, z: -5.6, rx: 1.35, rz: .85 }, { x: -2.25, z: -4.3, rx: .55, rz: .3 }, { x: 2.5, z: -7.3, rx: .75, rz: .38 }],
 };
 export function inPuddle(x, z, m = 0) { for (const p of GD.puddles) if (((x - p.x) / (p.rx + m)) ** 2 + ((z - p.z) / (p.rz + m)) ** 2 < .8) return p; return null; }
+// Solid things in the garden that a thrown book or paper ball bounces off: boxes (turned by ry), ellipsoids,
+// and capsules (a line with a radius). Filled in by buildGarden.
+GD.cols = [];
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
+// pushes a sphere at p (radius r, moving at v) out of anything it's in, and bounces it. Returns the surface normal it hit, or null.
+export function collide(p, v, r, bounce = .35, out = new THREE.Vector3()) {
+  let hit = null;
+  for (const c of GD.cols) {
+    let d, pen;
+    if (c.t === 'box') {
+      // into the box's own frame
+      const cs = Math.cos(c.ry || 0), sn = Math.sin(c.ry || 0), lx = p.x - c.x, lz = p.z - c.z, x = lx * cs - lz * sn, z = lx * sn + lz * cs, y = p.y - c.y;
+      if (Math.abs(x) > c.hx + r || Math.abs(y) > c.hy + r || Math.abs(z) > c.hz + r) continue;
+      const qx = clamp(x, -c.hx, c.hx), qy = clamp(y, -c.hy, c.hy), qz = clamp(z, -c.hz, c.hz);
+      _n.set(x - qx, y - qy, z - qz); d = _n.length();
+      if (d > r) continue;
+      if (d < 1e-6) { // centre inside: leave by the nearest face
+        const ex = c.hx - Math.abs(x), ey = c.hy - Math.abs(y), ez = c.hz - Math.abs(z);
+        if (ex < ey && ex < ez) _n.set(Math.sign(x) || 1, 0, 0); else if (ey < ez) _n.set(0, Math.sign(y) || 1, 0); else _n.set(0, 0, Math.sign(z) || 1);
+        pen = r + Math.min(ex, ey, ez);
+      } else { _n.divideScalar(d); pen = r - d; }
+      const nx = _n.x * cs + _n.z * sn, nz = -_n.x * sn + _n.z * cs; _n.set(nx, _n.y, nz);
+    } else if (c.t === 'ell') {
+      const ax = c.rx + r, ay = c.ry + r, az = c.rz + r, qx = (p.x - c.x) / ax, qy = (p.y - c.y) / ay, qz = (p.z - c.z) / az, L = Math.hypot(qx, qy, qz);
+      if (L >= 1) continue;
+      _n.set(qx / ax, qy / ay, qz / az); if (_n.lengthSq() < 1e-12) _n.set(0, 1, 0); _n.normalize();
+      // move to the (padded) surface along the same direction from the centre
+      const k = L > 1e-6 ? 1 / L : 1; _c.set(c.x + (p.x - c.x) * k, c.y + (p.y - c.y) * k, c.z + (p.z - c.z) * k);
+      p.copy(_c); pen = 0;
+    } else { // capsule
+      _v.set(c.bx - c.ax, c.by - c.ay, c.bz - c.az); const L2 = _v.lengthSq();
+      const t = clamp(((p.x - c.ax) * _v.x + (p.y - c.ay) * _v.y + (p.z - c.az) * _v.z) / L2, 0, 1);
+      _c.set(c.ax + _v.x * t, c.ay + _v.y * t, c.az + _v.z * t); _n.copy(p).sub(_c); d = _n.length();
+      if (d >= c.r + r) continue; if (d < 1e-6) _n.set(0, 0, 1); else _n.divideScalar(d); pen = c.r + r - d;
+    }
+    if (pen) p.addScaledVector(_n, pen);
+    const vn = v.dot(_n);
+    if (vn < 0) { v.addScaledVector(_n, -(1 + bounce) * vn); const tv = _v.copy(v).addScaledVector(_n, -v.dot(_n)); v.addScaledVector(tv, -.2); }
+    hit = out.copy(_n);
+  }
+  return hit;
+}
 export function surfaceY(x, z) { return z > GD.edgeZ && Math.abs(x) < GD.porchW ? GD.porchY : GD.groundY; }
 
 const NOISE = `
@@ -69,6 +111,22 @@ function rockGeom(seed, flat = .6) {
   const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, s = seed * 1.37;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .22 * Math.sin(x * 2.3 + s) * Math.cos(z * 2.1 - s) + .1 * Math.sin(y * 5 + x * 4 + s); p.setXYZ(i, x * n, Math.max(-.2, y) * n * flat, z * n); }
   g.computeVertexNormals(); return g;
+}
+
+// moss over the top of a rock: the rock's own upward-facing triangles, lifted a little off its surface,
+// with a ragged edge where the moss gives out
+function mossSkin(rock, seed) {
+  const src = rock.attributes.position, out = [], s = seed * 2.1;
+  for (let i = 0; i < src.count; i += 3) {
+    const a = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(src, i + k)), n = a[1].clone().sub(a[0]).cross(a[2].clone().sub(a[0])).normalize();
+    const c = a[0].clone().add(a[1]).add(a[2]).divideScalar(3), edge = .74 + .13 * Math.sin(c.x * 5 + s) * Math.cos(c.z * 4 - s) + .06 * Math.sin(c.x * 13 + c.z * 11);
+    if (n.y < edge) continue;
+    for (const v of a) { const l = v.length() || 1; out.push(v.x * (1 + .035 / l), v.y * (1 + .035 / l) + .006, v.z * (1 + .035 / l)); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.computeVertexNormals();
+  // the moss texture needs coordinates: lay it on from above
+  const uv = []; for (let i = 0; i < out.length; i += 3) uv.push(out[i] * .8 + .5, out[i + 2] * .8 + .5); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
 }
 
 /* ---------------- shaders ---------------- */
@@ -172,12 +230,14 @@ export function buildGarden(parent, renderer, assetBase) {
   const darkWood = wetStd({ map: woodMap, color: 0x3b2a1e, roughness: .55 });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(GD.porchW * 2, .2, .14), darkWood); beam.position.set(0, -.15, GD.edgeZ + .05); grp.add(beam);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(GD.porchW * 2, .3), new THREE.MeshBasicMaterial({ color: 0x0b0a08 })); under.position.set(0, -.4, GD.edgeZ + .12); grp.add(under);
-  for (const x of [-2.1, .4, 3.3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.11, GD.eaveY + .2, .11), darkWood); post.position.set(x, (GD.eaveY + .2) / 2 - .02, GD.edgeZ + .07); grp.add(post); }
+  GD.cols.length = 0; const C = GD.cols;
+  for (const x of [-2.1, .4, 3.3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(.11, GD.eaveY + .2, .11), darkWood); post.position.set(x, (GD.eaveY + .2) / 2 - .02, GD.edgeZ + .07); grp.add(post); C.push({ t: 'box', x, y: post.position.y, z: GD.edgeZ + .07, hx: .055, hy: (GD.eaveY + .2) / 2, hz: .055 }); }
   const eaveMat = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: .8 });
   const eave = new THREE.Mesh(new THREE.PlaneGeometry(GD.porchW * 2.2, 3.6), eaveMat); eave.position.set(0, GD.eaveY + .32, GD.eaveZ + 1.75); eave.rotation.x = PI / 2 - .17; grp.add(eave);
   for (let x = -4.8; x <= 4.8; x += .32) { const raf = new THREE.Mesh(new THREE.BoxGeometry(.05, .07, 3.6), eaveMat); raf.position.set(x, GD.eaveY + .27, GD.eaveZ + 1.75); raf.rotation.x = -.17; grp.add(raf); }
   const fascia = new THREE.Mesh(new THREE.BoxGeometry(GD.porchW * 2.2, .16, .05), darkWood); fascia.position.set(0, GD.eaveY + .02, GD.eaveZ); grp.add(fascia);
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(GD.porchW * 2, .1, .1), darkWood); lintel.position.set(0, GD.eaveY - .05, GD.edgeZ + .07); grp.add(lintel);
+  C.push({ t: 'box', x: 0, y: GD.eaveY + .02, z: GD.eaveZ, hx: GD.porchW * 1.1, hy: .08, hz: .025 }, { t: 'box', x: 0, y: GD.eaveY - .05, z: GD.edgeZ + .07, hx: GD.porchW, hy: .05, hz: .05 });
   // the house to the right: glowing shoji screens
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.85), new THREE.MeshStandardMaterial({ map: shojiTex(), emissive: 0xffc070, emissiveIntensity: .9, emissiveMap: null, roughness: 1 }));
   sh.material.emissiveMap = sh.material.map; sh.position.set(1.15, .93, 1.6); sh.rotation.y = PI; grp.add(sh);
@@ -194,17 +254,20 @@ export function buildGarden(parent, renderer, assetBase) {
   // stepping stones out to the garden
   [[-.45, -1.85, .26], [-.75, -2.55, .24], [-.5, -3.3, .27], [-.95, -4.0, .23], [-1.35, -4.75, .25]].forEach(([x, z, s], i) => {
     const m = new THREE.Mesh(rockGeom(i + 3, .25), stone); m.scale.set(s, s, s * .85); m.position.set(x, GD.groundY - .01, z); m.rotation.y = i; grp.add(m);
+    C.push({ t: 'ell', x, y: GD.groundY - .01, z, rx: s * 1.1, ry: s * .3, rz: s * 1.05 });
   });
   // rocks with moss caps
   [[1.2, -4.6, .32], [-1.9, -6.0, .45], [2.1, -5.4, .25], [.9, -8.2, .5], [-3.2, -7.4, .38]].forEach(([x, z, s], i) => {
-    const m = new THREE.Mesh(rockGeom(i + 11, .7), stone); m.scale.setScalar(s); m.position.set(x, GD.groundY - .05, z); m.rotation.y = i * 1.7; grp.add(m);
-    const cap = new THREE.Mesh(rockGeom(i + 31, .35), moss); cap.scale.set(s * .8, s * .8, s * .75); cap.position.set(x + .02, GD.groundY + s * .35, z); grp.add(cap);
+    const rg = rockGeom(i + 11, .7), m = new THREE.Mesh(rg, stone); m.scale.setScalar(s); m.position.set(x, GD.groundY - .05, z); m.rotation.y = i * 1.7; grp.add(m);
+    // the moss grows over the top of this rock: a skin taken from the rock's own surface, so nothing pokes through
+    const cap = new THREE.Mesh(mossSkin(rg, i + 31), moss); cap.scale.setScalar(s); cap.position.copy(m.position); cap.rotation.y = m.rotation.y; grp.add(cap);
+    C.push({ t: 'ell', x, y: GD.groundY - .05, z, rx: s * 1.12, ry: s * .9, rz: s * 1.12 });
   });
   // moss mounds and clipped shrubs
   const blob = blobGeom(3, .12, 2.4);
-  [[1.9, -6.4, .75, .35], [-.8, -7.6, .9, .38], [2.9, -8.6, .8, .4], [-2.6, -8.4, .7, .3], [.4, -7.0, .45, .18]].forEach(([x, z, s, hgt]) => { const m = new THREE.Mesh(blob, moss); m.scale.set(s, hgt, s * .8); m.position.set(x, GD.groundY - .03, z); grp.add(m); });
+  [[1.9, -6.4, .75, .35], [-.8, -7.6, .9, .38], [2.9, -8.6, .8, .4], [-2.6, -8.4, .7, .3], [.4, -7.0, .45, .18]].forEach(([x, z, s, hgt]) => { const m = new THREE.Mesh(blob, moss); m.scale.set(s, hgt, s * .8); m.position.set(x, GD.groundY - .03, z); grp.add(m); C.push({ t: 'ell', x, y: GD.groundY - .03, z, rx: s, ry: hgt, rz: s * .8 }); });
   const shrubMat = new THREE.MeshStandardMaterial({ map: leafTex(105, 22), color: 0xc8d4b0, roughness: .9 });
-  [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55]].forEach(([x, z, s], i) => { const m = new THREE.Mesh(blob, shrubMat); m.scale.set(s, s * .7, s * .85); m.position.set(x, GD.groundY + s * .35, z); m.rotation.y = i; grp.add(m); });
+  [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55]].forEach(([x, z, s], i) => { const m = new THREE.Mesh(blob, shrubMat); m.scale.set(s, s * .7, s * .85); m.position.set(x, GD.groundY + s * .35, z); m.rotation.y = i; grp.add(m); C.push({ t: 'ell', x, y: GD.groundY + s * .35, z, rx: s * .95, ry: s * .7, rz: s * .9 }); });
 
   // stone lantern (tōrō), lit
   const toro = new THREE.Group(); toro.position.set(-1.45, GD.groundY, -6.55); grp.add(toro);
@@ -213,6 +276,9 @@ export function buildGarden(parent, renderer, assetBase) {
   add(new THREE.BoxGeometry(.24, .24, .24), .82); add(new THREE.CylinderGeometry(.04, .36, .2, 6), 1.04); add(new THREE.SphereGeometry(.05, 10, 8), 1.17);
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffb257 });
   for (let k = 0; k < 4; k++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13), glowMat); const a = k * PI / 2; w.position.set(Math.sin(a) * .1205, .82, Math.cos(a) * .1205); w.rotation.y = a; toro.add(w); }
+  const tx = toro.position.x, tz = toro.position.z, gy = GD.groundY;
+  C.push({ t: 'cap', ax: tx, ay: gy, az: tz, bx: tx, by: gy + .1, bz: tz, r: .26 }, { t: 'cap', ax: tx, ay: gy, az: tz, bx: tx, by: gy + .62, bz: tz, r: .09 },
+    { t: 'cap', ax: tx, ay: gy + .7, az: tz, bx: tx, by: gy + 1.02, bz: tz, r: .2 }, { t: 'ell', x: tx, y: gy + 1.04, z: tz, rx: .34, ry: .12, rz: .34 });
   const lantern = new THREE.PointLight(0xffa850, 1.6, 4, 1.6); lantern.position.set(-1.45, GD.groundY + .82, -6.3); grp.add(lantern);
 
   // trees: two clipped pines (niwaki) with cloud-pruned pads, a maple, and taller trees behind the fence
@@ -222,13 +288,16 @@ export function buildGarden(parent, renderer, assetBase) {
   const tree = (x, z, ht, mat, pads, seed, lean = .3) => {
     const r = rng(seed), pts = []; for (let k = 0; k <= 5; k++) pts.push(new THREE.Vector3(Math.sin(k * 1.1 + seed) * lean * k / 5, k / 5 * ht, Math.cos(k * .9 + seed) * lean * .5 * k / 5));
     const curve = new THREE.CatmullRomCurve3(pts), trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, ht * .03, 7), bark); trunk.position.set(x, GD.groundY, z); grp.add(trunk);
+    for (let k = 0; k < 5; k++) { const a = curve.getPoint(k / 5), b = curve.getPoint((k + 1) / 5); C.push({ t: 'cap', ax: x + a.x, ay: GD.groundY + a.y, az: z + a.z, bx: x + b.x, by: GD.groundY + b.y, bz: z + b.z, r: ht * .03 + .01 }); }
     for (let k = 0; k < pads; k++) {
       const t = .45 + .55 * k / Math.max(1, pads - 1), c = curve.getPoint(Math.min(1, t)), ang = r() * PI * 2, reach = (1 - t) * ht * .45 + .15;
       const to = new THREE.Vector3(c.x + Math.cos(ang) * reach, c.y + .05, c.z + Math.sin(ang) * reach * .6);
       const br = new THREE.Mesh(new THREE.CylinderGeometry(ht * .008, ht * .014, reach, 5), bark); br.position.set(x + (c.x + to.x) / 2, GD.groundY + (c.y + to.y) / 2, z + (c.z + to.z) / 2); br.lookAt(x + to.x, GD.groundY + to.y, z + to.z); br.rotateX(PI / 2); grp.add(br);
       const s = (.35 + r() * .25) * ht * .32 + .2, pad = new THREE.Mesh(blob, mat); pad.scale.set(s, s * .38, s * .8); pad.position.set(x + to.x, GD.groundY + to.y + s * .12, z + to.z); pad.rotation.y = r() * 6; grp.add(pad);
+      C.push({ t: 'ell', x: pad.position.x, y: pad.position.y, z: pad.position.z, rx: s * .95, ry: s * .38, rz: s * .9 });
     }
     const top = curve.getPoint(1), crown = new THREE.Mesh(blob, mat), s = ht * .17 + .2; crown.scale.set(s, s * .5, s * .8); crown.position.set(x + top.x, GD.groundY + top.y + s * .1, z + top.z); grp.add(crown);
+    C.push({ t: 'ell', x: crown.position.x, y: crown.position.y, z: crown.position.z, rx: s * .95, ry: s * .5, rz: s * .85 });
   };
   tree(-2.6, -8.9, 2.6, pineMat, 5, 3, .5); tree(2.0, -9.4, 3.2, mapleMat, 7, 8, .35); tree(-.4, -10.2, 2.2, pineMat, 4, 12, .4); tree(3.9, -7.6, 2.4, pineMat, 4, 21, .6);
   const farMat = new THREE.MeshStandardMaterial({ map: leafTex(115, 12), color: 0x8a9a88, roughness: 1 });
@@ -247,6 +316,7 @@ export function buildGarden(parent, renderer, assetBase) {
   const wall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.15, 1.2), new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: .9 })); wall.position.y = .575; th.add(wall);
   const win = new THREE.Mesh(new THREE.PlaneGeometry(.9, .55), new THREE.MeshBasicMaterial({ map: shojiTex(), color: 0xffd090 })); win.position.set(0, .65, .601); th.add(win);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, .7, 4), new THREE.MeshStandardMaterial({ color: 0x23201c, roughness: .6, envMap, envMapIntensity: .4 })); roof.position.y = 1.5; roof.rotation.y = PI / 4; roof.scale.set(1.15, 1, 1); th.add(roof);
+  C.push({ t: 'box', x: 3.4, y: GD.groundY + .575, z: -9.6, hx: .75, hy: .575, hz: .6, ry: -.5 }, { t: 'ell', x: 3.4, y: GD.groundY + 1.2, z: -9.6, rx: 1.15, ry: .55, rz: 1.15 });
   const thLight = new THREE.PointLight(0xffb060, 1.2, 3, 1.5); thLight.position.set(3.2, GD.groundY + .7, -9.0); grp.add(thLight);
 
   // rain: streaks everywhere beyond the eave, heavier drips off the eave's edge, and splashes on the ground
