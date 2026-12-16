@@ -107,13 +107,91 @@ const wetPage = (c, p, W, C, seed) => wetArt(c, W, C, (seed || 1) + p * 131, tru
 // how wet a copy is now: it dries over three days (the ripples and tide lines stay)
 const wetNow = d => d && d.wet ? d.wet * clamp(1 - (Date.now() - (d.wetAt || 0)) / (3 * 864e5), 0, 1) : 0;
 
+/* ============ dog damage: bite marks and slobber ============ */
+// bites: [{u, v, r, d, t, s}] in book coordinates. u runs from the spine (0) to the fore-edge (1), v from the bottom (0)
+// to the top (1); r is the bite's radius as a fraction of the page width, d how far into the page it reaches (as a
+// fraction of r), t how far into the book the teeth went (a fraction of the pages from each cover), s a seed.
+const through = b => b.r >= .12;
+function biteAt(b, w, h, mirror) {
+  const u = mirror ? 1 - b.u : b.u, x = u * w, y = (1 - b.v) * h;
+  let nx = b.u >= .999 ? 1 : b.u <= .001 ? -1 : 0, ny = b.v >= .999 ? -1 : b.v <= .001 ? 1 : 0; if (mirror) nx = -nx;
+  if (!nx && !ny) nx = 1; const L = Math.hypot(nx, ny); nx /= L; ny /= L;
+  const R = b.r * w, k = R * (1 - b.d);
+  return { cx: x + nx * k, cy: y + ny * k, R, nx, ny, a0: Math.atan2(-ny, -nx) };
+}
+// the outline of one bite: a round chunk with a scalloped rim where each tooth tore through
+function bitePath(g, B, b, grow = 1) {
+  const r = rng(b.s || 1), N = 13 + (r() * 4 | 0), j = []; for (let i = 0; i < N; i++) j.push(.92 + r() * .14);
+  g.beginPath();
+  for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, f = a / (Math.PI * 2) * N, t = j[Math.floor(f) % N], sc = 1 - .07 * Math.pow(Math.abs(Math.sin(f * Math.PI)), .6); const R = B.R * grow * t * sc; const x = B.cx + Math.cos(a) * R, y = B.cy + Math.sin(a) * R; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.closePath();
+}
+function teeth(g, B, b, u, alpha) {
+  const r = rng((b.s || 1) + 7);
+  for (const [row, rad] of [[0, 1.16], [1, 1.3]]) for (let k = -3; k <= 3; k++) {
+    const a = B.a0 + k * .23 + (r() - .5) * .05 + row * .11, canine = Math.abs(k) === 3, R = B.R * (rad + (r() - .5) * .06), x = B.cx + Math.cos(a) * R, y = B.cy + Math.sin(a) * R;
+    const s = u * (canine ? .016 : .009) * (row ? .8 : 1) * (.8 + b.r * 2);
+    g.fillStyle = `rgba(0,0,0,${alpha})`; g.beginPath(); g.ellipse(x, y, s, s * .65, a, 0, 7); g.fill();
+  }
+}
+// mode: 'cover', or a page at fraction f of the way through the book (0 = right behind the front cover)
+function chewArt(c, bites, slob, o = {}) {
+  if (!(bites && bites.length) && !(slob > .01)) return;
+  const g = c.getContext('2d'), w = c.width, h = c.height, u = Math.min(w, h), cover = o.cover, f = o.f == null ? 0 : o.f, mirror = !!o.mirror;
+  const outer = Math.min(f, 1 - f);
+  const hits = (bites || []).map(b => ({ b, B: biteAt(b, w, h, mirror), cut: cover || through(b) || outer < b.t, holes: cover || outer < b.t * .5 }));
+  g.save();
+  // crushed, dented paper and board around each bite, and damp patches where he slobbered on it
+  for (const { b, B, cut, holes } of hits) {
+    if (!cut && !holes) continue;
+    g.globalCompositeOperation = 'source-atop';
+    const gr = g.createRadialGradient(B.cx, B.cy, B.R * .9, B.cx, B.cy, B.R * 1.55); gr.addColorStop(0, `rgba(60,45,30,${cover ? .32 : .2})`); gr.addColorStop(1, 'rgba(60,45,30,0)'); g.fillStyle = gr; g.fillRect(B.cx - B.R * 1.6, B.cy - B.R * 1.6, B.R * 3.2, B.R * 3.2);
+    if (holes) { teeth(g, B, b, u, .55); }
+    g.lineWidth = u * .014; g.strokeStyle = cover ? 'rgba(235,225,205,.8)' : 'rgba(120,105,85,.45)'; bitePath(g, B, b, 1.03); g.stroke(); // torn fibres / the board's core showing
+    g.lineWidth = u * .006; g.strokeStyle = 'rgba(40,30,20,.35)'; bitePath(g, B, b, 1.07); g.stroke();
+  }
+  const S = cover ? slob : slob * clamp(1 - outer / .1, 0, 1);
+  if (S > .01) {
+    const r = rng(((bites && bites[0] && bites[0].s) || 3) + 101);
+    for (const { B, cut } of hits) {
+      if (!cut) continue;
+      const gr = g.createRadialGradient(B.cx, B.cy, B.R, B.cx, B.cy, B.R * 2.4); gr.addColorStop(0, `rgba(90,80,55,${.22 * S})`); gr.addColorStop(1, 'rgba(90,80,55,0)'); g.fillStyle = gr; g.fillRect(B.cx - B.R * 2.5, B.cy - B.R * 2.5, B.R * 5, B.R * 5);
+      // glistening spit: bright smears, and little bubbles
+      for (let k = 0; k < 5; k++) { const a = B.a0 + (r() - .5) * 2, d = B.R * (1.2 + r() * .9), x = B.cx + Math.cos(a) * d, y = B.cy + Math.sin(a) * d; g.fillStyle = `rgba(255,255,255,${(.35 + r() * .35) * S})`; g.beginPath(); g.ellipse(x, y, u * (.01 + r() * .02), u * (.003 + r() * .004), a + 1.5, 0, 7); g.fill(); }
+      for (let k = 0; k < 9; k++) { const a = B.a0 + (r() - .5) * 2.2, d = B.R * (1.1 + r() * .7), x = B.cx + Math.cos(a) * d, y = B.cy + Math.sin(a) * d, s = u * (.003 + r() * .006); g.strokeStyle = `rgba(255,255,255,${.55 * S})`; g.lineWidth = Math.max(1, s * .35); g.beginPath(); g.arc(x, y, s, 0, 7); g.stroke(); g.fillStyle = `rgba(255,255,255,${.8 * S})`; g.fillRect(x - s * .4, y - s * .5, Math.max(1, s * .3), Math.max(1, s * .3)); }
+    }
+    // a trail of drool across it
+    if (cover || outer < .03) for (let k = 0; k < (cover ? 2 : 1); k++) {
+      const x0 = r() * w, y0 = r() * h * .5, x1 = x0 + (r() - .5) * w * .6, y1 = y0 + h * (.25 + r() * .4);
+      for (const [col, lw] of [[`rgba(120,110,80,${.18 * S})`, u * .03], [`rgba(230,240,245,${.4 * S})`, u * .012], [`rgba(255,255,255,${.7 * S})`, u * .004]]) { g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + (r() - .5) * w * .3, (y0 + y1) / 2, x1, y1); g.stroke(); }
+    }
+    if (cover) { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(.3, 'rgba(255,255,255,0)'); gr.addColorStop(.45, `rgba(255,255,255,${.16 * S})`); gr.addColorStop(.6, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  }
+  // finally the bites themselves: chunks gone, and holes where the teeth went right through
+  g.globalCompositeOperation = 'destination-out';
+  for (const { b, B, cut, holes } of hits) { if (cut) { g.fillStyle = '#000'; bitePath(g, B, b); g.fill(); } if (holes) teeth(g, B, b, u * .6, 1); }
+  g.restore();
+}
+const chewCover = (c, bites, slob) => chewArt(c, bites, slob, { cover: true });
+const chewPage = (c, f, mirror, bites, slob) => chewArt(c, bites, slob, { f, mirror });
+// for the 3D book: white where the book is still there, clear where he's bitten a chunk clean through it
+function chewMask(c, bites) {
+  const g = c.getContext('2d'), w = c.width, h = c.height; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+  for (const b of bites || []) if (through(b)) { bitePath(g, biteAt(b, w, h, false), b, .92); g.fill(); }
+  g.globalCompositeOperation = 'source-over';
+}
+// how slobbery it still is: spit dries in about half a day (the bite marks don't go anywhere)
+const slobNow = d => d && d.slob ? d.slob * clamp(1 - (Date.now() - (d.slobAt || 0)) / (12 * 36e5), 0, 1) : 0;
+
 /* ============ persistent damage art ============ */
 async function damagedCover(coverSrc, dmg, title) {
   const burn = clamp(dmg && dmg.burn || 0, 0, 1);
   let img = null; try { if (coverSrc) img = await loadImg(coverSrc); } catch (e) { }
   const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
   wetCover(ch.canvas, wetNow(dmg), dmg && dmg.crinkle || 0, dmg && dmg.seed || 1);
-  return burn > .4 ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
+  const bites = dmg && dmg.bites || []; chewCover(ch.canvas, bites, slobNow(dmg));
+  return burn > .4 || bites.length ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
 // how a burnt copy's pages look: an overlay (multiplied on) and a mask (what's left of the page).
 // The rim burns away into a ragged edge, a black char band sits inside it, then a brown scorch.
@@ -185,6 +263,7 @@ const Snd = {
   fireStart() {
     if (!this.ctx || this.fire) return;
     if (this.kind === 'rain') return this.rainStart();
+    if (this.kind === 'park') return this.parkStart();
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .6);
     const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(); return { s, g }; };
     const rumble = loop(this.brown, 'lowpass', 380, .5, .55), hiss = loop(this.white, 'bandpass', 2600, .5, .018);
@@ -245,6 +324,78 @@ const Snd = {
   tap() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, .05, 'bandpass', 2400, 1, .12); },
   swish() { if (!this.ok()) return; const t = this.ctx.currentTime; const n = this.noise(this.white, t, .28, 'bandpass', 1500, .9, .07, .06); n.fl.frequency.setValueAtTime(900, t); n.fl.frequency.linearRampToValueAtTime(2600, t + .25); },
   hiss() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, 1.4, 'highpass', 3500, .7, .1, .05); },
+  // a sunny afternoon in the park: a breeze through the leaves, birds all round, a bike bell now and then
+  parkStart() {
+    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .8);
+    const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(0, Math.random() * buf.duration); return { s, g }; };
+    const loops = [loop(this.brown, 'lowpass', 420, .5, .22), loop(this.white, 'bandpass', 2600, .5, .018), loop(this.white, 'highpass', 7000, .5, .004)];
+    const t0 = c.currentTime, F = this.fire = { kind: 'park', bus, loops, iv: 0, gust: t0 + 2, bird: t0 + .4, bell: t0 + 30 + Math.random() * 40 };
+    F.iv = setInterval(() => {
+      if (!this.ctx || this.fire !== F) return;
+      const t = c.currentTime;
+      if (t > F.gust) { F.gust = t + 2 + Math.random() * 5; const k = Math.random(); loops[0].g.gain.setTargetAtTime(.12 + k * .3, t, 1.4); loops[1].g.gain.setTargetAtTime(.008 + k * .035, t, 1.1); }
+      if (t > F.bird) { F.bird = t + .5 + Math.random() * 2.6; this.bird(bus, t + .05); }
+      if (t > F.bell) { F.bell = t + 50 + Math.random() * 80; this.bell(bus, t + .05); }
+    }, 60);
+  },
+  tone(t, dur, f0, f1, gain, dest, type = 'sine', pan = 0) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(.012, dur * .3)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let out = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    o.connect(g); out.connect(dest || this.out); o.start(t); o.stop(t + dur + .02); return o;
+  },
+  bird(dest, t) {
+    const r = Math.random(), pan = (Math.random() - .5) * 1.6, far = .35 + Math.random() * .65;
+    if (r < .4) { // a robin's warble
+      let at = t; const n = 4 + (Math.random() * 4 | 0), base = 2300 + Math.random() * 900;
+      for (let i = 0; i < n; i++) { const f = base * (.85 + Math.random() * .4), d = .06 + Math.random() * .09; this.tone(at, d, f, f * (.8 + Math.random() * .5), .07 * far, dest, 'sine', pan); at += d + .03 + Math.random() * .06; }
+    } else if (r < .62) { // fee-bee
+      const f = 3700 + Math.random() * 400; this.tone(t, .26, f, f * .97, .06 * far, dest, 'sine', pan); this.tone(t + .33, .3, f * .84, f * .82, .055 * far, dest, 'sine', pan);
+    } else if (r < .88) { // a sparrow's trill
+      const n = 8 + (Math.random() * 9 | 0), f = 4200 + Math.random() * 1200, sp = .04 + Math.random() * .02;
+      for (let i = 0; i < n; i++) this.tone(t + i * sp, .028, f * 1.15, f * .85, .045 * far, dest, 'sine', pan);
+    } else { // a wood pigeon, off in the trees
+      const f = 480 + Math.random() * 60; [[0, .28, .8], [.4, .42, 1], [.95, .26, .8], [1.3, .26, .7]].forEach(([dt, d, k]) => this.tone(t + dt, d, f * (k > .9 ? 1.05 : 1), f * .95, .05 * k * far, dest, 'sine', pan * .5));
+    }
+  },
+  bell(dest, t) { for (const s of [0, .22]) for (const [f, g] of [[2380, .05], [3560, .025], [5210, .012]]) { const c = this.ctx, o = c.createOscillator(), gg = c.createGain(); o.frequency.value = f; gg.gain.setValueAtTime(g, t + s); gg.gain.exponentialRampToValueAtTime(.0001, t + s + .9); o.connect(gg); gg.connect(dest); o.start(t + s); o.stop(t + s + .95); } },
+  // the dog
+  bark(k = 1) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    for (const [s, f] of [[0, 640], [.17, 600]]) {
+      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + s); o.frequency.exponentialRampToValueAtTime(f * .62, t + s + .1);
+      fl.type = 'bandpass'; fl.frequency.value = 1350; fl.Q.value = 1.4; g.gain.setValueAtTime(0, t + s); g.gain.linearRampToValueAtTime(.32 * k, t + s + .012); g.gain.exponentialRampToValueAtTime(.0001, t + s + .13);
+      o.connect(fl); fl.connect(g); g.connect(this.out); o.start(t + s); o.stop(t + s + .15);
+      this.noise(this.white, t + s, .07, 'bandpass', 1900, 1, .12 * k, .003);
+    }
+  },
+  growl(dur = 1.2) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, g = c.createGain(), fl = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
+    fl.type = 'lowpass'; fl.frequency.value = 650; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + .12); g.gain.setValueAtTime(.13, t + Math.max(.15, dur - .2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    lfo.frequency.value = 24; lg.gain.value = .06; lfo.connect(lg); lg.connect(g.gain);
+    for (const f of [128, 131.5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.12, t + dur * .5); o.frequency.linearRampToValueAtTime(f * .95, t + dur); o.connect(fl); o.start(t); o.stop(t + dur + .05); }
+    fl.connect(g); g.connect(this.out); lfo.start(t); lfo.stop(t + dur + .05);
+    this.noise(this.brown, t, dur, 'bandpass', 380, .9, .25, .1);
+  },
+  chomp(k = 1) {
+    if (!this.ok()) return; const t = this.ctx.currentTime;
+    for (let i = 0; i < 7; i++) this.noise(this.white, t + i * .011 + Math.random() * .008, .012 + Math.random() * .02, 'highpass', 1800 + Math.random() * 3000, .8, (.08 + Math.random() * .12) * k, .001);
+    this.tone(t, .07, 150, 60, .22 * k);
+  },
+  pant(k = .4) { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .12, 'bandpass', 1150, .8, .06 * k, .02); this.noise(this.white, t + .16, .11, 'bandpass', 950, .8, .045 * k, .02); },
+  whistle() {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const a = this.tone(t, .22, 1650, 2550, .2); a.frequency.setValueAtTime(1650, t); a.frequency.exponentialRampToValueAtTime(2550, t + .18);
+    const b = this.tone(t + .3, .4, 2550, 1850, .2), lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 6.5; lg.gain.value = 35; lfo.connect(lg); lg.connect(b.frequency); lfo.start(t + .3); lfo.stop(t + .72);
+    this.noise(this.white, t, .7, 'highpass', 4500, .7, .015, .05);
+  },
+  gulp() { if (!this.ok()) return; const t = this.ctx.currentTime; this.tone(t, .2, 280, 105, .3); this.noise(this.brown, t, .15, 'lowpass', 500, .7, .3, .01); },
+  // a slobbery page peeling off the one under it
+  stick() {
+    if (!this.ok()) return; const t = this.ctx.currentTime + .06;
+    for (let i = 0; i < 16; i++) this.noise(this.white, t + Math.pow(Math.random(), 1.6) * .16, .006 + Math.random() * .01, 'highpass', 2200 + Math.random() * 3000, .8, .05 + Math.random() * .08, .001);
+    this.tone(t + .14, .09, 160, 75, .14); this.noise(this.white, t + .14, .06, 'lowpass', 1200, .7, .18, .002);
+  },
 };
 
 
@@ -275,7 +426,7 @@ function charrer(img, seed, title) {
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound, kind) {
-    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' ? 'rain' : 'fire';
+    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' || kind === 'park' ? kind : 'fire';
     if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
     if (Snd.ctx && Snd.on) Snd.fireStart();
   },
@@ -283,7 +434,7 @@ const Hearth = {
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
-  damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow,
+  damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
 };
 window.Hearth = Hearth;
 document.addEventListener('visibilitychange', () => {

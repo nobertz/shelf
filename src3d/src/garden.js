@@ -21,9 +21,9 @@ export function inPuddle(x, z, m = 0) { for (const p of GD.puddles) if (((x - p.
 GD.cols = [];
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3();
 // pushes a sphere at p (radius r, moving at v) out of anything it's in, and bounces it. Returns the surface normal it hit, or null.
-export function collide(p, v, r, bounce = .35, out = new THREE.Vector3()) {
+export function collide(p, v, r, bounce = .35, out = new THREE.Vector3(), cols = GD.cols) {
   let hit = null;
-  for (const c of GD.cols) {
+  for (const c of cols) {
     let d, pen;
     if (c.t === 'box') {
       // into the box's own frame

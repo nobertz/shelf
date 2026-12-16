@@ -2,6 +2,8 @@
 // Pages are the PDF's own pages (rendered by the app and handed in as canvases).
 import * as THREE from 'three';
 import { buildGarden, GD, inPuddle, sashikoTex, collide } from './garden.js';
+import { buildPark, PK, ginghamTex, blobShadow } from './park.js';
+import { buildDog } from './dog.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -310,6 +312,8 @@ function pageMat(side = THREE.FrontSide) { const L = (F && F.look) || LOOK.fire;
 const LOOK = {
   fire: { paper: new THREE.Color(0xffffff), emi: PAGE_EMI, ei: .3, cover: new THREE.Color(0xffd8b0), coverEi: .22, lamp: [0xffb878, .8], glow: [0xff8a40, 1.4] },
   rain: { paper: new THREE.Color(0xb0b7bf), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
+  // bright summer daylight: clean white paper, no glow needed
+  park: { paper: new THREE.Color(0xf4f2ec), emi: new THREE.Color(0xfff6e6), ei: .1, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .5], glow: [0xffe8c8, .3] },
 };
 // a page block; on the top and bottom ends the texture is turned so the page lines run from the spine to the edge
 function blockGeom() {
@@ -342,6 +346,10 @@ function buildBook(scene) {
   const lamp = new THREE.PointLight(0xffb878, .8, 1.3, 1.2); lamp.position.copy(at(new THREE.Vector3(-.2, .28, .38))); scene.add(lamp);
   const glow = new THREE.PointLight(0xff8a40, 1.4, 1.4, 1.4); glow.position.copy(at(new THREE.Vector3(.35, .05, .5))); scene.add(glow);
   const body = new THREE.MeshStandardMaterial({ roughness: 1, alphaTest: .5, color: 0xffffff });
+  // a second set of coordinates laid flat across the book (spine to fore-edge, bottom to top), so one mask
+  // of where the dog has bitten chunks out cuts the covers, the page edges and the spine all in the same place
+  const uv1 = (m, f) => { const p = m.geometry.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { a[i * 2] = f(p.getX(i)); a[i * 2 + 1] = p.getY(i) + .5; } m.geometry.setAttribute('uv1', new THREE.BufferAttribute(a, 2)); };
+  uv1(back, x => x + .5); uv1(front, x => x + .5); uv1(blocks[0], x => .5 - x); uv1(blocks[1], x => x + .5); uv1(spine, () => .01); uv1(spineC, () => .01);
   return { grp, stubs, left, right, blocks, turnF, turnB, lamp, glow, back, hinge, front, spine, spineC, coverMat, edge, dryEdge: edge.map, leather, body, inside: insideMat, shrink: 1 };
 }
 function sizeBook() {
@@ -355,7 +363,7 @@ function sizeBook() {
 /* ---------------- page textures ---------------- */
 function pageTex(p) {
   const C = F.cache;
-  if (p < F.first || p >= F.num) return p < F.first ? (F.endBurnt || F.endpaper) : F.blank;
+  if (p < F.first || p >= F.num) return p < F.first ? (F.endChew || F.endBurnt || F.endpaper) : F.blank;
   let e = C.get(p);
   if (!e) {
     // a page being redrawn keeps showing its old picture until the new one is ready
@@ -471,7 +479,7 @@ function animateTurn(dt) {
   shapeTurn(t.theta);
   if (Math.abs(t.target - t.theta) < .002) endTurn(t.target === (t.dir > 0 ? PI : 0));
 }
-function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
+function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded || F.fetch || F.eaten) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
 function reportPage() {
   const k = F.spread, side = F.view.side;
   let p = side < 0 ? Lp(k) : Rp(k); if (p >= F.num) p = Lp(k); if (p < F.first) p = F.first;
@@ -480,7 +488,7 @@ function reportPage() {
 
 /* ---------------- the front cover: closing and opening ---------------- */
 function closeCover() {
-  if (F.turn || F.rip || F.fly || F.burning || F.soaking || F.ashes) return;
+  if (F.turn || F.rip || F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.eaten) return;
   F.viewBefore = F.view.side; F.cover.target = 0; F.closing = true; setSide(0); F.hooks.sfx && F.hooks.sfx('swish');
 }
 function openCover() { F.cover.target = PI; F.closed = false; if (F.viewBefore) setSide(F.viewBefore); F.hooks.sfx && F.hooks.sfx('swish'); }
@@ -502,25 +510,28 @@ function stepCover(dt) {
   b.left.visible = flat; b.blocks[0].visible = flat; b.right.visible = !shut; b.stubs.visible = flat;
   const spineOk = F.burnL < .6; b.spine.visible = spineOk && !shut; b.spineC.visible = spineOk && shut;
   if (shut) { const z0 = -.004, z1 = sp + .0034, hs = (z1 - z0) / 2; b.spineC.position.set(.0015, 0, z0 + hs); b.spineC.scale.x = .0035 + hs * .55; b.spineC.scale.z = hs; }
-  if (!F.fly && !F.burning && !F.soaking && !F.lifting && !F.toss && !F.grounded) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
+  if (!F.fly && !F.burning && !F.soaking && !F.lifting && !F.toss && !F.grounded && !F.fetch) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
 }
 
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
-  F.coverInfo = info; F.burnL = info.burn || 0; F.wetL = info.wet || 0; F.crinkle = info.crinkle || 0; F.charrer = null; setWetLook(); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = 0; F.book.inside.needsUpdate = true;
+  F.coverInfo = info; F.burnL = info.burn || 0; F.wetL = info.wet || 0; F.crinkle = info.crinkle || 0; F.charrer = null;
+  F.chewL = info.chew || 0; F.bites = (info.bites || []).map(b => ({ ...b })); F.slobL = info.slob || 0; F.eaten = F.chewL >= .999; updateBiteMask();
+  F.book.coverMat.roughness = lerp(.55, .2, F.slobL); F.book.leather.roughness = lerp(.7, .3, F.slobL); setWetLook(); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = 0; F.book.inside.needsUpdate = true; chewEndpaper();
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
     if (!F.charrer) return;
     charSet(F.burnL, false, 0);
     if (F.burnL >= .999) { F.ashes = true; F.ashGlow = 0; F.book.grp.visible = false; setAshPile(BOOK_POS.clone().add(new THREE.Vector3(0, -.03, .02)), 1.4); label('Only ashes left. Tap here to buy a new copy', true); }
+    else if (F.eaten) { F.book.grp.visible = false; label('The dog ate this one. Tap here to buy a new copy', true); }
     if (F.coverTex) F.coverTex.dispose();
     F.coverTex = tex(F.charrer.canvas); F.book.coverMat.map = F.coverTex; F.book.coverMat.emissiveMap = F.coverTex; F.book.coverMat.needsUpdate = true;
     setBurnLook(F.burnL);
     if (F.burnL > 0 && F.hooks.charPage) {
       const c = cv(F.endpaper.image.width * 2, F.endpaper.image.height * 2); c.getContext('2d').drawImage(F.endpaper.image, 0, 0, c.width, c.height);
-      Promise.resolve(F.hooks.charPage(c, -1)).then(() => { if (!F || F.coverInfo !== info) return; F.endBurnt = tex(c); F.book.inside.map = F.endBurnt; F.book.inside.alphaTest = .5; F.book.inside.needsUpdate = true; for (const m of F.mats) if (m.userData.p != null && m.userData.p < F.first) setMat(m, m.userData.p); });
+      Promise.resolve(F.hooks.charPage(c, -1)).then(() => { if (!F || F.coverInfo !== info) return; F.endBurnt = tex(c); F.book.inside.map = F.endBurnt; F.book.inside.alphaTest = .5; F.book.inside.needsUpdate = true; chewEndpaper(); });
     }
   };
   if (info.src) { const img = new Image(); img.onload = () => apply(img); img.onerror = () => apply(null); img.src = info.src; } else apply(null);
@@ -528,6 +539,7 @@ function loadCover() {
 function charSet(L, live, t) {
   F.charrer.set(L, live, t);
   if ((F.wetL > 0 || F.crinkle > 0) && F.hooks.wetCover) F.hooks.wetCover(F.charrer.canvas, F.wetL, F.crinkle, F.coverInfo ? F.coverInfo.seed : 1);
+  if (((F.bites && F.bites.length) || F.slobL > 0) && F.hooks.chewCover) F.hooks.chewCover(F.charrer.canvas, F.bites || [], F.slobL || 0);
 }
 function updateBody() {
   if (!F.charrer) return;
@@ -546,7 +558,7 @@ function setBurnLook(L) {
   b.back.scale.x = (BOOK.pw + OVER) * shrink; b.back.scale.y = (BOOK.ph + OVER * 2) * shrink; b.back.position.x = (BOOK.pw + OVER) / 2;
   b.blocks.forEach(bl => { bl.scale.y = (BOOK.ph - .003) * shrink; }); b.shrink = shrink;
   shapeBlock(b.blocks[0], -1); shapeBlock(b.blocks[1], 1);
-  b.coverMat.alphaTest = L > .4 ? .5 : 0; b.coverMat.needsUpdate = true;
+  b.coverMat.alphaTest = L > .4 || (F.bites && F.bites.length) ? .5 : 0; b.coverMat.needsUpdate = true;
   // past 45% the whole book burns away along the cover's ragged outline, not just the cover
   const ragged = L > .45 && F.charrer;
   if (ragged) updateBody();
@@ -590,12 +602,14 @@ function throwBook(vxPx, vyPx) {
   const sp = clamp(-vyPx, 0, 4.5) * (F.env === 'rain' ? 1.25 : 1), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   F.lifting = null; F.watch = null;
   F.toss = { v: new THREE.Vector3(vx * .95, .45 + sp * 1.15, -sp * 1.85), w: new THREE.Vector3(-1.5 - sp * 1.6 + (Math.random() - .5) * 2, vx * 1.5 + (Math.random() - .5), (Math.random() - .5) * 3), still: 0, inBox: false };
+  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length }); F.watch = 'dog'; sfx('bark', 1); label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
 function stepToss(dt) {
   const T = F.toss; if (!T) return;
   if (F.env === 'rain') return stepTossGarden(dt);
+  if (F.env === 'park') return stepTossPark(dt);
   const g = F.book.grp, R = .06, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2;
   let contact = false, hard = 0;
   const n = 4, h = dt / n;
@@ -701,7 +715,7 @@ function ripBaseZ(a, lift, b = .5) { const y = (b - .5) * BOOK.ph; return lift -
 function raggedA(b, s) { return STUB + (Math.sin(b * 37 + s) * .5 + Math.sin(b * 91 + s * 3) * .3 + Math.sin(b * 173 + s * 7) * .2) * .012; }
 const handPos = () => BOOK_POS.clone().add(new THREE.Vector3(.085, .0, .18));
 function tornMap() { try { return (F.hooks.coverInfo && F.hooks.coverInfo().torn) || {}; } catch (e) { return {}; } }
-function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.soaking && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting; }
+function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.soaking && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting && !F.fetch && !F.eaten; }
 function tryGrab(P) {
   if (!F || F.ptr !== P || P.mode !== 'pending' || !canGrab()) return;
   if (startRip(P)) P.mode = 'rip';
@@ -838,6 +852,7 @@ function throwBall(vxPx, vyPx) {
   const b = F.ballHeld; if (!b) return; F.ballHeld = null; b.held = false;
   const sp = clamp(-vyPx, 0, 4.5) * (F.env === 'rain' ? 1.25 : 1), vx = clamp(vxPx * 1.4, -2.2, 2.2);
   b.v = new THREE.Vector3(vx * .95, .45 + sp * 1.15, -sp * 1.85); b.w.set(-4 - Math.random() * 6, (Math.random() - .5) * 6, (Math.random() - .5) * 6); b.still = 0; b.thrown = true;
+  if (F.env === 'park' && F.dog && !F.dogQueue.includes(b)) { F.dogQueue.push(b); if (!F.dj) sfx('bark', .6); }
   if (!F.burning) label(''); F.hooks.sfx && F.hooks.sfx('swish');
   if (F.view.side) setSide(0); // sit back to watch it fly
 }
@@ -878,6 +893,7 @@ function stepBallPhysGarden(b, dt) {
 }
 function stepBallPhys(b, dt) {
   if (F.env === 'rain') return stepBallPhysGarden(b, dt);
+  if (F.env === 'park') return stepBallPhysPark(b, dt);
   const p = b.m.position, r = b.r, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2, v = b.v;
   let contact = false, hard = 0; const n = 4, h = dt / n;
   for (let i = 0; i < n; i++) {
@@ -916,6 +932,7 @@ function stepBalls(dt) {
   for (const b of [...F.balls]) {
     const m = b.m;
     if (b.held) { m.position.copy(handPos()); m.position.y += Math.sin(F.time * 2.2) * .002; m.rotateY(dt * .25); }
+    else if (b.dog || b.toHand) { }
     else if (b.v) stepBallPhys(b, dt);
     if (b.sog != null) {
       // soaks through, goes grey and slumps flat, then sinks into the puddle
@@ -1080,20 +1097,23 @@ function stepPoke(dt) {
   else if (F.restQ) g.quaternion.slerp(F.restQ, Math.min(1, dt * 5));
 }
 
-/* ---------------- which room: the fireplace, or the rainy garden porch ---------------- */
+/* ---------------- which room: the fireplace, the rainy garden porch, or the sunny park ---------------- */
 function setEnv(env) {
-  env = env === 'rain' ? 'rain' : 'fire';
+  env = env === 'rain' || env === 'park' ? env : 'fire';
   if (env === 'rain' && !F.garden) F.garden = buildGarden(F.scene, F.renderer, F.assetBase);
-  F.env = env; const rain = env === 'rain';
-  F.fireGrp.visible = !rain; if (F.garden) F.garden.grp.visible = rain;
-  F.scene.background.set(rain ? 0x7c868b : 0x070403); F.scene.fog.color.set(rain ? 0x7c868b : 0x070403); F.scene.fog.near = rain ? 3 : 5; F.scene.fog.far = rain ? 24 : 11;
-  F.renderer.toneMappingExposure = rain ? 1.05 : 1.25;
+  if (env === 'park' && !F.park) { F.park = buildPark(F.scene, F.renderer, F.assetBase); buildParkDog(); }
+  F.env = env; const rain = env === 'rain', park = env === 'park';
+  F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; F.dog.root.visible = F.dogShadow.visible = park; }
+  const bg = rain ? 0x7c868b : park ? 0xcfe2ec : 0x070403;
+  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 3 : park ? 9 : 5; F.scene.fog.far = rain ? 24 : park ? 34 : 11;
+  F.renderer.toneMappingExposure = rain ? 1.05 : park ? 1.12 : 1.25;
   const b = F.book, L = F.look = LOOK[env]; b.lamp.color.set(L.lamp[0]); b.glow.color.set(L.glow[0]);
   for (const m of F.mats) { m.color.copy(L.paper); m.emissive.copy(L.emi); m.emissiveIntensity = L.ei; }
   b.coverMat.emissive.copy(L.cover); b.coverMat.emissiveIntensity = F.coverEmi = L.coverEi; F.litK = null;
   if (rain && !F.sashiko) { F.sashiko = sashikoTex(); F.sashiko.repeat.set(2.4, 1.7); }
+  if (park && !F.gingham) { F.gingham = ginghamTex(); F.gingham.repeat.set(2, 1.4); }
   if (!F.plaid) F.plaid = F.lap.material.map;
-  F.lap.material.map = rain ? F.sashiko : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : 0xc0b8b0); F.lap.material.needsUpdate = true;
+  F.lap.material.map = rain ? F.sashiko : park ? F.gingham : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : park ? 0xf0ece6 : 0xc0b8b0); F.lap.material.needsUpdate = true;
 }
 // a book thrown out into the garden: the porch, the gravel, the eave above, and the puddles
 function stepTossGarden(dt) {
@@ -1154,6 +1174,304 @@ function pullOutWater() {
   F.hooks.onBookSoak && F.hooks.onBookSoak(F.wetL);
 }
 
+/* ---------------- the park: a Scottie who fetches (and chews) ---------------- */
+// Throw the book and he's off after it. He grabs it, shakes it, lies down and gnaws it. Whistle and he trots back
+// (usually: now and then he hears you perfectly well and ignores you). Every bite leaves its mark, and if you leave
+// him at it long enough, over this visit or many, he eats the whole thing. Paper balls he just brings back, wetter each time.
+const PB = { x0: -6, x1: 6, z0: -12.2, z1: -.78 };
+const CHEW = { shake: .012, chomp: .013, eat: 1 };
+const BALL_DROP = new THREE.Vector3(.42, 0, -1.8);
+const VIEWER = new THREE.Vector3(0, .95, .05);
+const _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _q1 = new THREE.Quaternion();
+function buildParkDog() {
+  const D = F.dog = buildDog(F.scene);
+  F.dogShadow = blobShadow(.3, .5, .8); F.scene.add(F.dogShadow);
+  F.dogAI = { mode: 'sit', t: 0, dur: 2, goal: new THREE.Vector3(), speed: .6, pose: 'sit', act: null, face: VIEWER.clone(), ready: false, pantT: 0 };
+  D.onChomp = () => { if (F.dj && F.dj.kind === 'book' && (F.dj.phase === 'chew' || F.dj.phase === 'eat')) chomp(F.dj.phase === 'eat' ? 0 : CHEW.chomp); };
+  // bits of paper left on the grass once he's eaten it
+  const sg = new THREE.PlaneGeometry(.022, .016), sm = new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: .9, side: THREE.DoubleSide });
+  F.scraps = new THREE.InstancedMesh(sg, sm, 60); F.scraps.count = 0; F.scraps.frustumCulled = false; F.scene.add(F.scraps); F.scrapV = [];
+}
+function resetDog() {
+  if (!F.dog) return; F.dj = null; F.dogQueue = []; F.fetch = null; F.scraps.count = 0; F.scrapV = [];
+  const A = F.dogAI; A.mode = 'walk'; A.t = 0; A.dur = 6; A.goal.set(.8 + Math.random(), 0, -2.6 - Math.random() * 2); A.speed = .7;
+  F.dog.pos.set(-1.2 + Math.random() * 2.4, 0, -5.5 - Math.random() * 2); F.dog.yaw = PI * (Math.random() < .5 ? .85 : 1.15);
+}
+function sfx(n, a) { F.hooks.sfx && F.hooks.sfx(n, a); }
+// somewhere open on the lawn
+function lawnSpot(near, rad) {
+  for (let k = 0; k < 20; k++) {
+    const x = near ? near.x + (Math.random() - .5) * 2 * rad : PB.x0 + 1 + Math.random() * (PB.x1 - PB.x0 - 2), z = near ? near.z + (Math.random() - .5) * 2 * rad : -2.2 - Math.random() * 8.5;
+    if (z > -1.4 || z < PB.z0 + .4 || x < PB.x0 || x > PB.x1) continue;
+    if (PK.obst.some(o => Math.hypot(x - o.x, z - o.z) < o.r + .2)) continue;
+    return new THREE.Vector3(x, 0, z);
+  }
+  return new THREE.Vector3(.8, 0, -3);
+}
+// what he gets up to when there's nothing to fetch
+function idleDog(dt, ctl) {
+  const A = F.dogAI, D = F.dog; A.t += dt;
+  // you're holding the book up, or a paper ball: he knows what that means
+  const ready = !!(F.lifting || (F.ballHeld && F.ballHeld.held && !F.dj));
+  if (ready) {
+    if (!A.ready) { A.ready = true; sfx('bark', .7); }
+    ctl.goal = new THREE.Vector3(.3, 0, -2.3); ctl.speed = 2; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
+  }
+  A.ready = false;
+  const there = Math.hypot(D.pos.x - A.goal.x, D.pos.z - A.goal.z) < .2;
+  if (A.mode === 'walk' || A.mode === 'come') {
+    ctl.goal = A.goal; ctl.speed = A.speed; ctl.wag = .45; ctl.face = null;
+    if (there || A.t > 14) { if (A.mode === 'come') { A.mode = 'sit'; A.face = VIEWER.clone(); A.dur = 4 + Math.random() * 4; } else nextIdle(); A.t = 0; }
+    return;
+  }
+  ctl.face = A.face; ctl.pose = A.pose; ctl.act = A.act; ctl.wag = A.mode === 'sit' ? .7 : .3;
+  if (A.t > A.dur) nextIdle();
+}
+function nextIdle() {
+  const A = F.dogAI, D = F.dog, r = Math.random(); A.t = 0; A.act = null; A.pose = 'stand'; A.face = null;
+  if (r < .42) { A.mode = 'walk'; A.goal = lawnSpot(Math.random() < .6 ? D.pos : null, 3); A.speed = .5 + Math.random() * .4; }
+  else if (r < .62) { A.mode = 'sniff'; A.act = 'sniff'; A.dur = 2 + Math.random() * 3; }
+  else if (r < .76) { A.mode = 'sit'; A.pose = 'sit'; A.act = Math.random() < .5 ? 'pant' : null; A.face = Math.random() < .6 ? VIEWER.clone() : lawnSpot(); A.dur = 3 + Math.random() * 4; }
+  else if (r < .86) { A.mode = 'lie'; A.pose = 'lie'; A.face = lawnSpot(); A.dur = 4 + Math.random() * 5; }
+  else { A.mode = 'come'; A.goal = new THREE.Vector3(.5 + Math.random() * .4, 0, -1.7 - Math.random() * .5); A.speed = .8; }
+}
+function startJob(j) { F.dj = Object.assign({ t: 0 }, j); F.dogAI.ready = false; }
+function stepDog(dt) {
+  const D = F.dog, ctl = { obst: PK.obst, bounds: PB, wag: .35, pose: 'stand', act: null, face: null, goal: null };
+  if (!F.dj && F.dogQueue.length) { const b = F.dogQueue.shift(); if (F.balls.includes(b) && !b.held) startJob({ kind: 'ball', b, phase: 'chase' }); }
+  if (F.dj) (F.dj.kind === 'book' ? bookJob : ballJob)(dt, ctl); else idleDog(dt, ctl);
+  D.update(dt, F.time, ctl);
+  F.dogShadow.position.set(D.pos.x + Math.sin(D.yaw) * .01, .011, D.pos.z + Math.cos(D.yaw) * .01); F.dogShadow.rotation.z = D.yaw; F.dogShadow.scale.set(1 + D.lieK * .3, 1 + D.lieK * .1, 1);
+  if (ctl.act === 'pant' || D.speed > 1.8) { F.dogAI.pantT -= dt; if (F.dogAI.pantT < 0) { F.dogAI.pantT = .34; sfx('pant', D.speed > 1.8 ? .5 : .3); } }
+  carryItems(dt);
+  stepScraps(dt);
+}
+
+/* --- the book --- */
+function bookJob(dt, ctl) {
+  const J = F.dj, D = F.dog, g = F.book.grp, fp = F.fetch; J.t += dt; ctl.wag = .8;
+  if (!fp) { F.dj = null; return; }
+  if (J.phase === 'chase') {
+    const bp = g.position; ctl.goal = _v1.set(bp.x, 0, bp.z).clone(); ctl.speed = 3.1; ctl.face = bp.clone(); ctl.arrive = .2; ctl.wag = 1;
+    if (fp.phase === 'air' && F.toss) {
+      // he can snatch it out of the air if it comes down right by him
+      D.mouthPose(_mp, _mq);
+      if (bp.y < .42 && F.toss.v.y < 0 && Math.hypot(bp.x - _mp.x, bp.z - _mp.z) < .2) { F.toss = null; sfx('chomp', 1); sfx('bark', .5); gotBook(); return; }
+      ctl.goal.addScaledVector(new THREE.Vector3(F.toss.v.x, 0, F.toss.v.z), .25);
+    }
+    // (if it landed somewhere awkward, on a hedge or under your knees, he stretches for it after a bit)
+    if (fp.phase === 'ground' && Math.hypot(D.pos.x - bp.x, D.pos.z - bp.z) < (J.t > 6 ? .9 : .3)) { J.phase = 'grab'; J.t = 0; }
+    return;
+  }
+  if (J.phase === 'grab') { ctl.face = g.position.clone(); ctl.act = 'grab'; if (J.t > .35) { sfx('chomp', 1); gotBook(); } return; }
+  if (J.phase === 'chew') {
+    const S = J.s; S.t += dt;
+    if (J.perk > 0) {
+      // he heard you. He looks at you. He goes back to chewing.
+      J.perk -= dt; ctl.face = VIEWER; ctl.act = 'perk'; ctl.wag = 1; ctl.pose = S.mode === 'gnaw' ? 'lie' : 'stand';
+      if (J.perk <= 0) chewLabel(true);
+      return;
+    }
+    if (S.mode === 'shake') {
+      ctl.act = D.lieK < .3 ? 'shake' : null; ctl.pose = 'stand'; fp.hold = Math.min(1, (fp.hold || 0) + dt * 5);
+      if (ctl.act === 'shake') { F.chewL = Math.min(1, F.chewL + CHEW.shake * dt); S.bt += dt; if (S.bt > .55) { S.bt = 0; addBite(); sfx('chomp', .7); } if (!S.growl) { S.growl = true; sfx('growl', S.dur); } }
+      if (S.t > S.dur) { S.mode = 'gnaw'; S.t = 0; S.dur = 2.6 + Math.random() * 2.4; S.growl = false; sfx('thud', .15); }
+    } else {
+      ctl.pose = 'lie'; ctl.act = D.lieK > .7 ? 'gnaw' : null; fp.hold = Math.max(0, (fp.hold || 0) - dt * 4);
+      if (S.t > S.dur) { S.mode = 'shake'; S.t = 0; S.dur = .9 + Math.random() * .8; S.bt = .3; }
+    }
+    if (F.chewL >= CHEW.eat) { J.phase = 'eat'; J.t = 0; label(''); }
+    else if (!J.lt || F.time - J.lt > .4) { J.lt = F.time; chewLabel(); }
+    return;
+  }
+  if (J.phase === 'pickup') { ctl.pose = 'stand'; ctl.act = D.lieK < .3 ? 'grab' : null; if (D.lieK < .3) fp.hold = Math.min(1, (fp.hold || 0) + dt * 4); if (fp.hold >= 1) { J.phase = 'return'; J.t = 0; } return; }
+  if (J.phase === 'return') {
+    ctl.goal = PK.drop; ctl.speed = 1.6; ctl.act = 'carry'; ctl.wag = 1; ctl.arrive = .1; ctl.face = VIEWER;
+    if (Math.hypot(D.pos.x - PK.drop.x, D.pos.z - PK.drop.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; fp.phase = 'present'; label('Good boy! Tap the book to take it back', () => takeBook()); }
+    return;
+  }
+  if (J.phase === 'present') { ctl.pose = 'sit'; ctl.face = VIEWER; ctl.act = 'present'; ctl.wag = 1; ctl.faceBody = .15; return; }
+  if (J.phase === 'eat') {
+    // the last of it goes down: torn up, shredded, swallowed
+    ctl.pose = 'lie'; ctl.act = J.t < 3 ? 'gnaw' : 'lick'; ctl.wag = .9; fp.hold = 0;
+    if (J.t < 3) { const k = clamp(J.t / 3, 0, 1); g.scale.setScalar(Math.max(.05, 1 - k * .95)); if (Math.random() < dt * 14) { D.mouthPose(_mp, _mq); spawnScraps(_mp, 2); } if (Math.random() < dt * 3) sfx('tear', .8); }
+    else if (!J.done) { J.done = true; g.visible = false; g.scale.setScalar(1); F.eaten = true; fp.phase = 'eaten'; sfx('gulp', 1); F.chewL = 1; saveChew(); label('He ate the whole book. Tap here to buy a new copy', true); }
+    if (J.t > 5.5) { F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.face = VIEWER.clone(); F.dogAI.act = 'pant'; F.dogAI.dur = 4; F.dogAI.t = 0; }
+  }
+}
+function gotBook() {
+  const J = F.dj, fp = F.fetch; fp.phase = 'dog'; fp.hold = 1; J.phase = 'chew'; J.t = 0; J.s = { mode: 'shake', t: 0, dur: 1.4 + Math.random() * .6, bt: .4 };
+  J.spot = null; J.ignored = false; J.perk = 0; F.slobL = Math.min(1, F.slobL + .15);
+  addBite(true); chewLabel();
+}
+function chewLabel(after) {
+  const pct = Math.round(F.chewL * 100), s = pct < 25 ? 'Chomp!' : pct < 55 ? 'He\'s really chewing it up!' : pct < 85 ? 'There\'s not much left!' : 'He\'s nearly eaten it!';
+  const t = `${s} ${pct}% chewed. Tap anywhere to whistle him back`; if (after || F.label.textContent !== t) label(t, () => whistle());
+}
+function whistle() {
+  const J = F.dj; sfx('whistle', 1);
+  if (!J || J.kind !== 'book' || J.phase !== 'chew') return;
+  // a terrier will hear you perfectly well and decide he's busy, now and then (never twice running)
+  if (!J.ignored && Math.random() < .35) { J.ignored = true; J.perk = 1.3; label('He heard you... and he\'s ignoring you. Whistle again!', () => whistle()); return; }
+  J.ignored = false; J.perk = 0; J.phase = J.s.mode === 'gnaw' ? 'pickup' : 'return'; J.t = 0; F.fetch.hold = J.phase === 'return' ? 1 : F.fetch.hold;
+  label('Here he comes!');
+}
+function takeBook() {
+  if (!F.fetch || F.fetch.phase !== 'present') return;
+  const n = F.bites.length - (F.dj ? F.dj.bites0 || 0 : 0);
+  F.fetch = null; F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.act = 'pant'; F.dogAI.face = VIEWER.clone(); F.dogAI.dur = 3; F.dogAI.t = 0;
+  F.watch = null; label(''); sfx('tap'); flyHome(.75, .3); saveChew();
+  setTimeout(() => { if (F && F.active && !F.fetch) tempLabel(n > 0 ? 'Big chomp marks, and it\'s covered in slobber. Gross!' : 'A bit slobbery, but no bite marks'); }, 900);
+}
+// you pick it up off the grass yourself before he gets there
+function pickUpBook() { F.fetch = null; F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.face = VIEWER.clone(); F.dogAI.act = null; F.dogAI.dur = 3; F.dogAI.t = 0; F.watch = null; label(''); flyHome(.8, .35); }
+function saveChew() { F.hooks.onBookChew && F.hooks.onBookChew({ chew: F.chewL, bites: F.bites.map(b => ({ ...b })), slob: F.slobL }); }
+// where his teeth go: corners mostly, then the edges; he likes to keep working at the same spot
+function pickSpot() {
+  const r = Math.random();
+  if (r < .25) return [1, .97]; if (r < .5) return [1, .03]; if (r < .68) return [1, .25 + Math.random() * .5];
+  if (r < .82) return [.35 + Math.random() * .55, 1]; if (r < .94) return [.35 + Math.random() * .55, 0]; return [0, Math.random() < .5 ? 0 : 1];
+}
+function addBite(first) {
+  const J = F.dj; if (!J.spot || Math.random() < .3) J.spot = pickSpot();
+  const [u, v] = J.spot, C = F.chewL, B = F.bites;
+  const near = B.find(b => Math.hypot(b.u - u, (b.v - v) * 1.4) < b.r * .9);
+  if (near && !first) { near.r = +Math.min(.5, near.r + .012 + C * .03).toFixed(3); near.d = Math.min(.95, near.d + .04); near.t = Math.min(1, near.t + .05); }
+  else B.push({ u: +(u + (u === 1 || u === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), v: +(v + (v === 1 || v === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), r: +(first ? .21 + C * .1 : .11 + C * .16 + Math.random() * .04).toFixed(3), d: +(.5 + Math.random() * .2).toFixed(2), t: +(.1 + C * .35).toFixed(2), s: Math.random() * 1e4 | 0 });
+  if (B.length > 36) { B.sort((a, b) => b.r - a.r); B.length = 36; }
+  F.slobL = Math.min(1, F.slobL + .06); setChewLook();
+}
+function chomp(k) { sfx('chomp', .8); if (!k) return; F.chewL = Math.min(1, F.chewL + k); const J = F.dj; J.nc = (J.nc || 0) + 1; if (J.nc % 2 === 0) addBite(); F.fetch.jig = .08; }
+
+/* --- paper balls --- */
+function ballJob(dt, ctl) {
+  const J = F.dj, D = F.dog, b = J.b; J.t += dt; ctl.wag = .9;
+  if (!F.balls.includes(b) || b.held) { F.dj = null; return; }
+  if (J.phase === 'chase') {
+    const p = b.m.position; ctl.goal = new THREE.Vector3(p.x, 0, p.z); ctl.speed = 3; ctl.face = p.clone(); ctl.arrive = .14; ctl.wag = 1;
+    if (!b.v && Math.hypot(D.pos.x - p.x, D.pos.z - p.z) < (J.t > 6 ? .9 : .26) && (p.y < .3 || J.t > 6)) { J.phase = 'grab'; J.t = 0; }
+    if (J.t > 14) { F.dj = null; }
+    return;
+  }
+  if (J.phase === 'grab') { ctl.face = b.m.position.clone(); ctl.act = 'grab'; if (J.t > .3) { b.dog = true; b.v = null; sfx('chomp', .5); J.phase = 'return'; J.t = 0; } return; }
+  if (J.phase === 'return') {
+    ctl.goal = BALL_DROP; ctl.speed = 1.9; ctl.act = 'carry'; ctl.arrive = .1; ctl.face = handPos();
+    if (Math.hypot(D.pos.x - BALL_DROP.x, D.pos.z - BALL_DROP.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; }
+    return;
+  }
+  if (J.phase === 'present') {
+    // sits up and offers it to you, then drops it in your hand
+    ctl.pose = 'beg'; ctl.face = handPos(); ctl.act = 'present'; ctl.wag = 1; ctl.faceBody = .2;
+    if (J.t > 1.1 && b.dog) { b.dog = false; sfx('bark', .4); D.mouthPose(_mp, _mq); b.toHand = { t: 0, from: _mp.clone() }; sfx('tap'); }
+    if (J.t > 1.8) { F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.act = 'pant'; F.dogAI.face = VIEWER.clone(); F.dogAI.dur = 3; F.dogAI.t = 0; }
+  }
+}
+function ballInHand(b) {
+  const old = F.ballHeld; if (old && old !== b) { old.held = false; old.v = new THREE.Vector3(.15, .4, .05); old.still = 0; old.thrown = false; }
+  b.held = true; b.toHand = null; F.ballHeld = b; b.slob = (b.slob || 0) + 1; ballLook(b); sfx('slap', .25);
+  if (b.slob >= 4) {
+    tempLabel(`Page ${b.p + 1} is so soggy it fell apart`);
+    setTimeout(() => { if (!F || !F.balls.includes(b)) return; removeBall(b); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'chewed'); }, 1300);
+  } else tempLabel(b.slob === 1 ? 'Ew, it\'s all slobbery. Flick to throw it again' : b.slob === 2 ? 'Soggier. Flick to throw it again' : 'Dripping now. One more?');
+}
+// the more he's carried it, the wetter, greyer and flatter it gets
+function ballLook(b) {
+  const k = clamp((b.slob || 0) / 4, 0, 1), m = b.m.material;
+  m.color.copy(F.look.paper).lerp(new THREE.Color(.74, .7, .58), k); m.roughness = lerp(.95, .3, k); m.emissiveIntensity = F.look.ei * .6 * (1 - k * .7);
+  m.flatShading = k < .3; m.needsUpdate = true; b.m.scale.set(R_BALL * (1 + k * .18), R_BALL * (1 - k * .3), R_BALL * (1 + k * .14));
+}
+function stepBallPhysPark(b, dt) {
+  const p = b.m.position, r = b.r, v = b.v; let contact = false; const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    v.y -= 9.8 * h; p.addScaledVector(v, h);
+    if (p.y < r) { p.y = r; contact = true; v.y = Math.abs(v.y) > .5 ? -v.y * .35 : 0; v.x *= .8; v.z *= .8; }
+    const nn = collide(p, v, r, .4, _hitN, PK.cols); if (nn && nn.y > .5) contact = true;
+    if (Math.abs(p.x) > 7) { p.x = Math.sign(p.x) * 7; v.x *= -.3; } if (p.z < -13) { p.z = -13; v.z *= -.3; } if (p.z > .8) { p.z = .8; v.z *= -.3; }
+  }
+  const hs = Math.hypot(v.x, v.z);
+  if (contact) { v.x *= Math.pow(.08, dt); v.z *= Math.pow(.08, dt); b.w.multiplyScalar(Math.pow(.02, dt)); if (hs > .01) b.m.rotateOnWorldAxis(new THREE.Vector3(v.z, 0, -v.x).normalize(), hs / r * dt); }
+  else if (b.w.lengthSq() > 1e-4) b.m.rotateOnWorldAxis(b.w.clone().normalize(), b.w.length() * dt);
+  b.still = contact && v.length() < .05 ? b.still + dt : 0;
+  if (b.still > .2) { b.v = null; b.thrown = false; }
+}
+// things in his mouth go where his mouth goes
+function carryItems(dt) {
+  const D = F.dog; D.mouthPose(_mp, _mq);
+  for (const b of F.balls) {
+    if (b.dog) { _v1.set(0, 0, .012).applyQuaternion(_mq); b.m.position.copy(_mp).add(_v1); }
+    if (b.toHand) { const T = b.toHand; T.t = Math.min(1, T.t + dt / .55); const e = T.t; b.m.position.lerpVectors(T.from, handPos(), e); b.m.position.y += Math.sin(PI * T.t) * .3; b.m.rotateX(dt * 9); if (T.t >= 1) ballInHand(b); }
+  }
+  const fp = F.fetch; if (!fp || !(fp.phase === 'dog' || fp.phase === 'present')) return;
+  const g = F.book.grp, { pw, ph } = BOOK, T = F.lift.T + .004;
+  // in his mouth: hanging by the top edge, swinging as he moves (and flailing when he shakes it)
+  const G = _v1.set(pw * .62, ph / 2 - .014, T / 2);
+  const sw = Math.sin(F.time * 40 + .6) * .5 * D.shakeK, swing = Math.sin(D.gait) * .06 * clamp(D.speed, 0, 1);
+  _q1.setFromEuler(new THREE.Euler(swing + sw * .25, .75 + sw * .4, .28 + sw, 'XYZ'));
+  const hq = _mq.clone().multiply(_q1), hp = _mp.clone().sub(G.clone().applyQuaternion(hq));
+  // on the grass between his paws while he gnaws at a corner
+  const fw = new THREE.Vector3(Math.sin(D.yaw), 0, Math.cos(D.yaw)), side = new THREE.Vector3(fw.z, 0, -fw.x);
+  const gq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, D.yaw + PI * .78, 0, 'YXZ'));
+  const gc = D.pos.clone().addScaledVector(fw, .2).addScaledVector(side, -.03); gc.y = .006 + (fp.jig || 0) * .2;
+  const gp = gc.sub(new THREE.Vector3(pw / 2, 0, T / 2).applyQuaternion(gq));
+  fp.jig = Math.max(0, (fp.jig || 0) - dt * .8);
+  const k = ease(clamp(fp.hold == null ? 1 : fp.hold, 0, 1));
+  g.position.lerpVectors(gp, hp, k); g.quaternion.slerpQuaternions(gq, hq, k);
+}
+function spawnScraps(p, n) {
+  const S = F.scraps, M = new THREE.Matrix4();
+  for (let i = 0; i < n && S.count < 60; i++) { const k = S.count++; F.scrapV[k] = { p: p.clone(), v: new THREE.Vector3((Math.random() - .5) * .9, .4 + Math.random() * .8, (Math.random() - .5) * .9), r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), live: true }; S.setMatrixAt(k, M.identity()); }
+}
+function stepScraps(dt) {
+  const S = F.scraps; if (!S.count) return; const M = new THREE.Matrix4(), q = new THREE.Quaternion();
+  for (let k = 0; k < S.count; k++) {
+    const s = F.scrapV[k]; if (s.live) { s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); s.r.x += dt * 6; s.r.y += dt * 4; if (s.p.y < .004) { s.p.y = .004; s.live = false; s.r.x = -PI / 2; } }
+    M.compose(s.p, q.setFromEuler(s.r), new THREE.Vector3(1, 1, 1)); S.setMatrixAt(k, M);
+  }
+  S.instanceMatrix.needsUpdate = true;
+}
+// a thrown book out over the lawn: grass, trees, the lamppost, the bench, the flower bed
+function stepTossPark(dt) {
+  const T = F.toss, g = F.book.grp, R = .03;
+  let contact = false, hard = 0; const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const p = g.position;
+    T.v.y -= 9.8 * h; p.addScaledVector(T.v, h);
+    if (T.w.lengthSq() > 1e-4) g.rotateOnWorldAxis(T.w.clone().normalize(), T.w.length() * h);
+    if (p.y < R) { p.y = R; contact = true; hard = Math.max(hard, -T.v.y); T.v.y = Math.abs(T.v.y) > .6 ? -T.v.y * .28 : 0; T.v.x *= .6; T.v.z *= .6; T.w.multiplyScalar(.5); }
+    const nn = collide(p, T.v, .05, .3, _hitN, PK.cols); if (nn) { hard = Math.max(hard, T.v.length() * .6); T.w.multiplyScalar(.6); if (nn.y > .5) contact = true; }
+    if (Math.abs(p.x) > 7) { p.x = Math.sign(p.x) * 7; T.v.x *= -.3; } if (p.z < -13) { p.z = -13; T.v.z *= -.3; } if (p.z > .8) { p.z = .8; T.v.z *= -.3; }
+  }
+  if (hard > 1.1) sfx('thud', Math.min(1, hard / 5));
+  T.still = contact && T.v.length() < .3 ? T.still + dt : 0;
+  if (T.still > .2) {
+    F.toss = null; const yaw = new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ').y;
+    if (F.fetch) { F.fetch.phase = 'ground'; F.fetch.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, yaw, 0, 'YXZ')); }
+  }
+}
+// the cover, pages and edges take the bites and the slobber
+function setChewLook() {
+  if (F.charrer) { charSet(F.burnL, false, 0); if (F.coverTex) F.coverTex.needsUpdate = true; }
+  chewEndpaper();
+  updateBiteMask(); setBurnLook(F.burnL);
+  F.book.coverMat.roughness = lerp(.55, .2, F.slobL); F.book.leather.roughness = lerp(.7, .3, F.slobL);
+}
+const throughBite = b => b.r >= .12;
+// the page inside the front cover takes the same bites as the first page
+function chewEndpaper() {
+  const src = (F.endBurnt || F.endpaper).image; if (F.endChew) { F.endChew.dispose(); F.endChew = null; }
+  if ((F.bites.length || F.slobL > .01) && F.hooks.chewPage && src) {
+    const c = cv(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); F.hooks.chewPage(c, 0, true, F.bites, F.slobL); F.endChew = tex(c);
+  }
+  for (const m of F.mats) if (m.userData.p != null && m.userData.p < F.first) setMat(m, m.userData.p);
+}
+function updateBiteMask() {
+  const b = F.book, any = F.bites.some(throughBite), mats = [b.edge, b.leather, b.inside];
+  if (!any) { if (F.biteOn) { F.biteOn = false; for (const m of mats) { m.alphaMap = null; m.alphaTest = m === b.inside && F.endBurnt ? .5 : 0; m.needsUpdate = true; } } return; }
+  if (!F.biteCv) { F.biteCv = cv(128, 192); F.biteTex = new THREE.CanvasTexture(F.biteCv); F.biteTex.channel = 1; }
+  if (F.hooks.chewMask) F.hooks.chewMask(F.biteCv, F.bites); F.biteTex.needsUpdate = true;
+  if (!F.biteOn) { F.biteOn = true; for (const m of mats) { m.alphaMap = F.biteTex; m.alphaTest = .5; m.needsUpdate = true; } }
+}
+
 /* ---------------- camera ---------------- */
 const BOOK_POS = new THREE.Vector3(0, .66, -.36), BOOK_TILT = -PI / 2 + 1.05;
 function bookFrame() {
@@ -1176,6 +1494,12 @@ function poseFor(side, pan) {
     if (F.watch === 'fire') { // lean in toward the fire so you can see (and poke) what's burning
       const fz = FP.z - FP.depth * .45;
       return { pos: new THREE.Vector3(.12, FP.y0 + .55, FP.z + 1.2), tgt: new THREE.Vector3(.09, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
+    }
+    if (F.watch === 'dog' && F.dog) { // follow the dog out across the lawn; when he's back at your feet, look down at him
+      const d = F.dog.pos, dist = Math.hypot(d.x, d.z);
+      if (dist < 2.4) return { pos: new THREE.Vector3(d.x * .3, 1.15, -.05), tgt: new THREE.Vector3(d.x * .9, .22, d.z), up: new THREE.Vector3(0, 1, 0) };
+      const dir = new THREE.Vector3(-d.x, 0, -d.z).normalize(), pos = d.clone().addScaledVector(dir, 1.7); pos.y = 1.0; pos.z = Math.min(pos.z, .1);
+      return { pos, tgt: new THREE.Vector3(d.x, .18, d.z), up: new THREE.Vector3(0, 1, 0) };
     }
     if (F.watch === 'spot' && F.spot) return { pos: F.spot.clone().add(new THREE.Vector3(0, .65, .85)), tgt: F.spot.clone(), up: new THREE.Vector3(0, 1, 0) };
   if (!side) {
@@ -1203,7 +1527,10 @@ function aimCamera(instant) {
 function stepCamera(dt) {
   if (!F.camGoal) return;
   const C = F.camCur, t = F.turn;
-  if (t && t.follow && !F.watch) {
+  if (F.watch === 'dog') {
+    const P = poseFor(0); F.camGoal = P; C.pos.lerp(P.pos, 1 - Math.exp(-dt * 2)); C.tgt.lerp(P.tgt, 1 - Math.exp(-dt * 3.2)); C.up.lerp(P.up, 1 - Math.exp(-dt * 4)).normalize();
+    F.camT = 1; F.camFrom = { pos: C.pos.clone(), tgt: C.tgt.clone(), up: C.up.clone() };
+  } else if (t && t.follow && !F.watch) {
     // follow the page across the spread as it turns
     const k = t.dir > 0 ? t.theta / PI : 1 - t.theta / PI, ks = k * k * (3 - 2 * k), A = poseFor(t.follow), B = poseFor(-t.follow);
     C.pos.lerpVectors(A.pos, B.pos, ks); C.tgt.lerpVectors(A.tgt, B.tgt, ks); C.up.lerpVectors(A.up, B.up, ks).normalize();
@@ -1264,7 +1591,7 @@ function onMove(e) {
   if (F.touches.has(e.pointerId)) F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (F.pinch && F.touches.size >= 2 && !F.pinch.done) {
     const k = pinchDist() / Math.max(1, F.pinch.d0);
-    if (F.fly || F.burning || F.soaking || F.ashes) return;
+    if (F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.eaten) return;
     if (F.closed || F.cover.target < PI) { if (k > 1.18) { F.pinch.done = true; openCover(); } return; }
     if (k < .85 && !F.view.side && !F.turn) { F.pinch.done = true; closeCover(); return; }
     if (k > 1.18 && !F.view.side) { F.pinch.done = true; const L = bookLocal(F.pinch.mx, F.pinch.my); setSide(L && L.x < 0 && F.spread > 0 ? -1 : (hasRight(F.spread) ? 1 : -1)); }
@@ -1283,7 +1610,7 @@ function onMove(e) {
     clearTimeout(P.hold);
     if (F.ballHeld && dy < 0 && Math.abs(dy) > Math.abs(dx) && !(F.closed && inBook(P.L0))) P.mode = 'ball';
     else if (F.poker.held && !F.fly && !F.toss) { P.mode = 'poke'; F.poking = true; const t = pokerTarget(e.clientX, e.clientY); if (t) F.poker.goal = t; }
-    else if (F.burning || F.soaking) P.mode = 'none';
+    else if (F.burning || F.soaking || F.fetch || F.eaten) P.mode = 'none';
     else if (F.closed && !F.fly && !F.burning && !F.toss && !F.grounded && inBook(P.L0)) {
       // pick the closed book up
       P.mode = 'lift'; const g = F.book.grp; F.lifting = { base: g.position.clone() }; F.hooks.sfx && F.hooks.sfx('tap');
@@ -1360,7 +1687,15 @@ function onUp(e) {
   if (F.poker.held && !F.burning) return;
   if (F.toss) return;
   if (F.grounded) { if (hitBook(e.clientX, e.clientY)) { F.grounded = null; label(''); flyHome(.8, .35); } return; }
-  if (F.ashes) { F.hooks.onTap && F.hooks.onTap(); return; }
+  if (F.fetch) {
+    const ph = F.fetch.phase;
+    if (ph === 'ground' && hitBook(e.clientX, e.clientY)) pickUpBook();
+    else if (ph === 'dog') whistle();
+    else if (ph === 'present') takeBook();
+    else if (ph === 'eaten') F.hooks.onTap && F.hooks.onTap();
+    return;
+  }
+  if (F.ashes || F.eaten) { F.hooks.onTap && F.hooks.onTap(); return; }
   if (F.burning) { if (hitBook(e.clientX, e.clientY)) pullOut(); return; }
   if (F.soaking) { if (hitBook(e.clientX, e.clientY)) pullOutWater(); return; }
   if (F.fly) return;
@@ -1386,6 +1721,9 @@ function frame(now) {
   const R = F.room, t = F.time, b = F.book;
   if (F.env === 'rain') {
     F.garden.update(t, dt, F.camera); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
+  } else if (F.env === 'park') {
+    b.lamp.intensity = LOOK.park.lamp[1]; b.glow.intensity = LOOK.park.glow[1];
+    stepDog(dt); F.park.update(t, dt, F.camera, F.dog.pos);
   } else {
   for (const m of R.flames) m.material.uniforms.T.value = t;
   for (const m of R.bookFlames) m.material.uniforms.T.value = t * 1.2;
@@ -1431,7 +1769,7 @@ export function init(container, hooks, opts = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070403); scene.fog = new THREE.Fog(0x070403, 5, 11);
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
   F = { canvas, label: lab, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002, T: .01 }, first: 0, turn: null, ptr: null, touches: new Map(), pinch: null,
-    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0 };
+    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0, chewL: 0, bites: [], slobL: 0, fetch: null, dj: null, dogQueue: [], eaten: false };
   F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
   F.assetBase = opts.assetBase || 'assets/'; F.env = 'fire'; F.fireGrp = new THREE.Group(); scene.add(F.fireGrp);
   F.room = buildRoom(F.fireGrp, F.assetBase);
@@ -1458,7 +1796,7 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear();
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null;
+  setEnv(info.env); F.soaking = null; F.fetch = null; F.dj = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
@@ -1474,6 +1812,8 @@ export function close() {
   if (!F) return;
   if (F.burning && !F.burning.ash) pullOut();
   if (F.soaking) pullOutWater();
+  // left the park while he had it: he gives it back, with whatever damage he's done
+  if (F.fetch) { const had = F.fetch.phase !== 'air' && F.fetch.phase !== 'ground' && F.fetch.phase !== 'eaten'; F.fetch = null; F.dj = null; F.book.grp.scale.setScalar(1); if (had) saveChew(); }
   if (F.poker.held) holdPoker(false);
   if (F.ptr) clearTimeout(F.ptr.hold);
   for (const b of F.balls) { const fate = b.burn != null ? 'burned' : b.sog != null ? 'soggy' : null; if (fate) F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, fate); }
@@ -1495,7 +1835,7 @@ export function refreshPages(pages) {
 }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first }; }
+export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dogAI.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
@@ -1507,3 +1847,9 @@ export function _standScreen() { const v = F.poker.stand.localToWorld(new THREE.
 export function _throwBall(vx = 0, vy = -2) { if (F) throwBall(vx, vy); }
 export function _soak(L) { if (F) { F.wetL = L; F.crinkle = Math.max(F.crinkle, L); setWetLook(); } }
 export function _close() { if (F) closeCover(); }
+export function _whistle() { if (F) whistle(); }
+export function _take() { if (F) takeBook(); }
+export function _chew(L) { if (F) { F.chewL = L; } }
+export function _dogTo(x, z) { if (F && F.dog) { F.dog.pos.set(x, 0, z); } }
+export function _cam() { return F && { pos: F.camera.position.toArray().map(v => +v.toFixed(2)) }; }
+export function _open() { if (F && F.closed) openCover(); }

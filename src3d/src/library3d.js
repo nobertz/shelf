@@ -268,7 +268,29 @@ function updateBookInfo(b, info) {
     if (b.heap) { b.heap.visible = ash; b.heap.position.set(0, -b.h / 2 - .004, 0); b.heap.rotation.set(-b.lean, 0, 0); b.heap.scale.set(Math.min(.36, b.w * .5), .2, .27); }
     R.dirty = true;
   }
+  // chewed by the park dog: the bites are cut out of the cover picture, so let them show through
+  if (!!info.bitten !== !!b.info.bitten) { b.coverMat.alphaTest = info.bitten ? .5 : 0; b.coverMat.needsUpdate = true; R.dirty = true; }
+  // eaten: just a few soggy scraps of paper left in its spot
+  const ate = !!info.eaten && !ash;
+  if (ate !== !!b.ate) {
+    b.ate = ate; if (!ash) b.inner.visible = !ate;
+    if (ate && !b.scraps) { b.scraps = scrapHeap(b.spineMat.color); b.grp.add(b.scraps); }
+    if (b.scraps) { b.scraps.visible = ate; b.scraps.position.set(0, -b.h / 2 - .004, 0); b.scraps.rotation.set(-b.lean, 0, 0); }
+    R.dirty = true;
+  }
   b.info = { ...info };
+}
+function scrapHeap(coverCol) {
+  const grp = new THREE.Group(), paper = new THREE.MeshStandardMaterial({ color: 0xe8e0cc, roughness: .9, side: THREE.DoubleSide }), wet = new THREE.MeshStandardMaterial({ color: 0xb8ac90, roughness: .4, side: THREE.DoubleSide }), cov = new THREE.MeshStandardMaterial({ color: coverCol.clone(), roughness: .6, side: THREE.DoubleSide });
+  for (let i = 0; i < 22; i++) {
+    const w = .14 + Math.random() * .2, g = new THREE.PlaneGeometry(w, w * (.5 + Math.random() * .6), 3, 2), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) p.setZ(k, (Math.random() - .5) * .05);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, i < 4 ? cov : i % 3 ? paper : wet), a = Math.random() * TAU, d = Math.random() * .28;
+    m.position.set(Math.cos(a) * d, .012 + i * .006, Math.sin(a) * d * .6); m.rotation.set(-Math.PI / 2 + (Math.random() - .5) * .6, (Math.random() - .5) * .5, Math.random() * TAU);
+    grp.add(m);
+  }
+  return grp;
 }
 function ashGeo() {
   if (R.ashGeo) return R.ashGeo;
@@ -452,7 +474,7 @@ function onCollide(b, e) {
   const other = e.body.userData?.book; let v = 0;
   try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { }
   if (v > 2.2) R.cb.onImpact && R.cb.onImpact(Math.min(1, v / 10));
-  if (other && other.state === 'shelf' && !other.ash && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
+  if (other && other.state === 'shelf' && !other.ash && !other.ate && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
 }
 function setLoose(b, vel, angVel) {
   b.state = 'loose';
@@ -548,7 +570,7 @@ function onUp(e) {
 function startHold(p) {
   const b = p.book;
   // a heap of ashes can't be picked up; a long-press just brings up its options
-  if (b.ash) { p.mode = 'none'; R.cb.onMenu && R.cb.onMenu(b.id); return; }
+  if (b.ash || b.ate) { p.mode = 'none'; R.cb.onMenu && R.cb.onMenu(b.id); return; }
   p.mode = 'hold';
   const wasShelf = b.state === 'shelf';
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }

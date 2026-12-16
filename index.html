@@ -475,8 +475,8 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=33"></script>
-<script src="lib3d.js?v=33" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=34"></script>
+<script src="lib3d.js?v=34" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1094,7 +1094,7 @@ function l3Init(){
 addEventListener('lib3d',()=>{if(!R.open)render();});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
-function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
+function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,bitten:(b.damage?.bites||[]).length>0,eaten:(b.damage?.chew||0)>=.999,pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
 function l3Insets(){
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
   const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
@@ -1154,6 +1154,7 @@ function switchTab(dir){
 async function openBookFx(id,card){
   const b=book(id);if(!b||R.open||document.body.classList.contains('opening3d'))return;
   if(isAshes(b)){ashesPrompt(b);return;}
+  if(isEaten(b)){eatenPrompt(b);return;}
   if(REDUCED||!b.hasFile||!L3.ok){openBook(id);return;}
   if(!(SET.tab==='library'&&L3.want)){
     // from Home: jump the camera to the shelf first so the book flies out of the bookcase
@@ -1253,6 +1254,7 @@ function setLoading(v){$('#rload').hidden=!v;}
 async function openBook(id,page){
   const b=book(id);if(!b||R.open)return;
   if(isAshes(b)){ashesPrompt(b);return;}
+  if(isEaten(b)){eatenPrompt(b);return;}
   if(!b.hasFile){toast(`Choose the PDF for “${b.title}”`);doImport();return;}
   let lib;try{lib=await ensurePdfjs();}catch(e){toast("Couldn't load the PDF engine — check your connection");return;}
   const rec=await DB.get('files',id);
@@ -1625,7 +1627,7 @@ function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
-    <div class="d-row"><span>Scene</span><div class="seg">${[['','Off'],['fire','Fireplace'],['rain','Garden']].map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
+    <div class="d-row"><span>Scene</span><div class="seg">${[['','Off'],['fire','Fireplace'],['rain','Garden'],['park','Park']].map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
@@ -1901,7 +1903,7 @@ window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout()
 
 
 /* ================= fireplace scene + book damage ================= */
-const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||Object.keys(b.damage.torn||{}).length));
+const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||(b.damage.chew||0)>0||(b.damage.bites||[]).length||(b.damage.slob||0)>0||Object.keys(b.damage.torn||{}).length));
 function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
 // burned all the way: there's nothing left to open, just a heap of ashes
 const isAshes=b=>(b?.damage?.burn||0)>=.999;
@@ -1909,12 +1911,18 @@ async function ashesPrompt(b){
   if(!await ask({title:'Only Ashes Left',message:`“${b.title}” burned to ashes, so there's nothing left to read. Buy a new copy to read it again. Your highlights, notes and progress stay.`,buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
   newCopy(b,true);
 }
+// the park dog ate it: nothing left but a few soggy scraps
+const isEaten=b=>(b?.damage?.chew||0)>=.999;
+async function eatenPrompt(b){
+  if(!await ask({title:'The Dog Ate It',message:`The dog ate “${b.title}”, so there's nothing left to read. Buy a new copy to read it again. Your highlights, notes and progress stay.`,buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
+  newCopy(b,true);
+}
 async function newCopy(b,sure){
   if(!sure&&!await ask({title:'Buy a New Copy?',message:'Your damaged copy goes away and a clean one takes its place. Your highlights, notes and progress stay.',buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
   b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();if(SET.scene)startFireside();}render();toast('A fresh copy is on your shelf');
 }
 function setScene(kind){
-  SET.scene=kind==='rain'?'rain':kind?'fire':'';saveSettings();
+  SET.scene=kind==='rain'||kind==='park'?kind:kind?'fire':'';saveSettings();
   if(!R.open)return;
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
   applyDmgReader();
@@ -1930,14 +1938,21 @@ function startFireside(){
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
       onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
       onTap:()=>setChrome(!R.chrome),
-      onTurn:()=>{if(!SET.sceneSound)return;if(Hearth.wetNow(R.book?.damage)>.12)Hearth.snd.slap();else Hearth.swish();},
+      onTurn:()=>{if(!SET.sceneSound)return;const d=R.book?.damage;if(Hearth.wetNow(d)>.12)Hearth.snd.slap();else if(Hearth.slobNow(d)>.12)Hearth.snd.stick();else Hearth.swish();},
       onInteract:()=>Hearth.unlock(),
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
       onNewCopy:()=>newCopy(R.book),
-      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0};},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
+      chewCover:(c,bites,slob)=>Hearth.chewCover(c,bites,slob),
+      chewMask:(c,bites)=>Hearth.chewMask(c,bites),
+      chewPage:(c,f,mirror,bites,slob)=>Hearth.chewPage(c,f,mirror,bites,slob),
+      // the dog gave it back (or ate it): keep the bite marks, the slobber, and how much of it he's chewed
+      onBookChew:async st=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.chew=Math.max(d.chew||0,Math.min(1,st.chew||0));d.bites=st.bites||[];d.slob=Math.max(Hearth.slobNow(d),Math.min(1,st.slob||0));d.slobAt=Date.now();
+        try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
+        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
       // pulled out of a puddle: it's soaked now, dries over a few days, and stays rippled and stained
       onBookSoak:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.wet=Math.max(Hearth.wetNow(d),Math.min(1,L));d.wetAt=Date.now();d.crinkle=Math.max(d.crinkle||0,Math.min(1,L));
         try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);}catch(e){}
@@ -1978,6 +1993,7 @@ async function pageCanvasFor(p,w,o={}){
   if(o.raw)return c;
   await charPage(c,p);
   const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
+  if(d&&((d.bites||[]).length||d.slob))Hearth.chewPage(c,p/Math.max(1,R.num-1),o.side<0,d.bites||[],Hearth.slobNow(d));
   return c;
 }
 // burn this copy's damage into a page canvas: charred, with the burnt-away parts left transparent (ragged edges)
