@@ -497,8 +497,8 @@ function loadCover() {
     F.charrer = F.hooks.makeCharrer ? F.hooks.makeCharrer(img, info.seed, info.title) : null;
     if (!F.charrer) return;
     charSet(F.burnL, false, 0);
-    if (F.burnL >= .999) { F.ashes = true; F.ashGlow = 0; F.book.grp.visible = false; setAshPile(BOOK_POS.clone().add(new THREE.Vector3(0, -.03, .02)), 1.4); label('Only ashes left. Tap here to buy a new copy', true); }
-    else if (F.eaten) { F.book.grp.visible = false; label('The dog ate this one. Tap here to buy a new copy', true); }
+    if (F.burnL >= .999) { F.ashes = true; F.ashGlow = 0; F.book.grp.visible = false; setAshPile(BOOK_POS.clone().add(new THREE.Vector3(0, -.03, .02)), 1.4); label('Only ashes left. Tap here to see the librarian', true); }
+    else if (F.eaten) { F.book.grp.visible = false; label('The dog ate this one. Tap here to see the librarian', true); }
     if (F.coverTex) F.coverTex.dispose();
     F.coverTex = tex(F.charrer.canvas); F.book.coverMat.map = F.coverTex; F.book.coverMat.emissiveMap = F.coverTex; F.book.coverMat.needsUpdate = true;
     setBurnLook(F.burnL);
@@ -738,7 +738,7 @@ function stepBurn(dt) {
     for (const e of F.room.ev) e.life = e.max;
     F.hooks.onBookBurn && F.hooks.onBookBurn(1);
     holdPoker(false); F.hooks.sfx && F.hooks.sfx('fireLevel', 0);
-    label('Burned to ashes. Tap here to buy a new copy', true);
+    label('Burned to ashes. Tap here to see the librarian', true);
     return;
   }
   if (!F.poker.held && F.label.textContent !== stageLabel()) label(stageLabel(), () => holdPoker(true));
@@ -1304,7 +1304,7 @@ function bookJob(dt, ctl) {
     // the last of it goes down: torn up, shredded, swallowed
     ctl.pose = 'lie'; ctl.act = J.t < 3 ? 'gnaw' : 'lick'; ctl.wag = .9; fp.hold = 0;
     if (J.t < 3) { const k = clamp(J.t / 3, 0, 1); g.scale.setScalar(Math.max(.05, 1 - k * .95)); if (Math.random() < dt * 14) { D.mouthPose(_mp, _mq); spawnScraps(_mp, 2); } if (Math.random() < dt * 3) sfx('tear', .8); }
-    else if (!J.done) { J.done = true; g.visible = false; g.scale.setScalar(1); F.eaten = true; fp.phase = 'eaten'; sfx('gulp', 1); F.chewL = 1; saveChew(); label('He ate the whole book. Tap here to buy a new copy', true); }
+    else if (!J.done) { J.done = true; g.visible = false; g.scale.setScalar(1); F.eaten = true; fp.phase = 'eaten'; sfx('gulp', 1); F.chewL = 1; saveChew(); label('He ate the whole book. Tap here to see the librarian', true); }
     if (J.t > 5.5) { F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.face = VIEWER.clone(); F.dogAI.act = 'pant'; F.dogAI.dur = 4; F.dogAI.t = 0; }
   }
 }

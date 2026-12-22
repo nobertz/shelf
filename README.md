@@ -42,9 +42,13 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 - **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
 - **Streaks and stats:** Home shows your streak, today's minutes, this week, a reading calendar, your yearly book goal and a chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
 
+## Repairs
+
+The **Repair** tab is Mr. Quill's desk. Tap a damaged book to hand it over: he takes one look, loses his composure (the worse the damage, the worse it gets), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+
 ## Fireplace
 
-In a book, tap **Aa → Scene → Fireplace** to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. (**Garden** is the rainy zen garden porch, below.)
+Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**) to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap. (**Garden** is the rainy zen garden porch, below.)
 
 - **Turn pages:** tap the outer edge of a page, or drag the page across.
 - **Lean in / sit back:** tap a page to read it up close; tap above the page, swipe down, or pinch in to sit back.
@@ -58,5 +62,5 @@ In a book, tap **Aa → Scene → Fireplace** to read in a 3D room: a stone fire
 **Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a zen garden on an overcast, rainy afternoon: raked wet gravel, moss, a lit stone lantern, clipped pines, rain dripping off the eave, and puddles rippling in the rain. Everything from the fireplace works here too: reading, zooming, tearing pages out.
 
 - **Into the puddle:** close the book, pick it up and flick it at the big puddle. It soaks up water while it sits there (tap it to pull it out). Misses come back to you.
-- **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until you **Buy a New Copy**.
+- **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until the librarian repairs it.
 - **Paper balls** thrown into a puddle go soggy and sink. That page "turned to mush"; you can tape in a photocopy.

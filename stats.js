@@ -104,7 +104,7 @@ const Stats=(()=>{
     for(const s of S){long=Math.max(long,s.seconds||0);if(s.end)hrs[new Date(s.end-(s.seconds||0)*500).getHours()]+=s.seconds||0;if(s.pages!=null){ts+=s.seconds;tp+=s.pages;}}
     for(const [k,d] of days())if(d.s>best[1])best=[k,d.s];
     const blk=[['Late nights',22,28],['Mornings',5,12],['Afternoons',12,17],['Evenings',17,22]].map(([l,a,b])=>{let s=0;for(let h=a;h<b;h++)s+=hrs[h%24];if(a===22)s+=hrs[4];return[l,s];}).sort((a,b)=>b[1]-a[1])[0];
-    const all=[...days().values()].reduce((a,d)=>a+d.s,0),rows=[['Longest sitting',minT(long)],['Best day',best[1]?`${minT(best[1])} on ${day(best[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`:'–'],['You mostly read',blk[1]?blk[0]:'–'],tp>=20&&['Your pace',`${Math.max(1,Math.round(tp/(ts/3600)))} pages an hour`],['All time',`${minT(all)} over ${[...days().values()].filter(d=>d.s>=60).length} days`]].filter(Boolean);
+    const all=[...days().values()].reduce((a,d)=>a+d.s,0),rows=[['Longest sitting',minT(long)],['Best day',best[1]>=60?`${minT(best[1])} on ${day(best[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`:'–'],['You mostly read',blk[1]>=60?blk[0]:'–'],tp>=20&&['Your pace',`${Math.max(1,Math.round(tp/(ts/3600)))} pages an hour`],['All time',`${minT(all)} over ${[...days().values()].filter(d=>d.s>=60).length} days`]].filter(Boolean);
     return`<section class="card"><div class="ch"><h2>Records</h2></div><dl class="rec">${rows.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></section>`;
   }
   /* ---------- the chaos record ---------- */

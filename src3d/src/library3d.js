@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
 import * as Nook from './nook.js';
+import * as Desk from './librarian.js';
 import * as BM from './bookmodel.js';
 import { governor } from './perf.js';
 
@@ -576,6 +577,10 @@ function onDown(e) {
     R.canvas.setPointerCapture?.(e.pointerId);
     R.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending', book: null, homeOnly: true }; return;
   }
+  if (R.active && R.mode === 'repair' && R.view === 'desk') {
+    R.canvas.setPointerCapture?.(e.pointerId); screenToNdc(e.clientX, e.clientY); Desk.lookAt(R.desk, ndc.x * 1.1, (ndc.y - .3) * 1.4);
+    R.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending', book: null, homeOnly: true, desk: true }; return;
+  }
   if (!R.active || R.opening || R.mode !== 'library' || R.view !== 'room') return;
   R.canvas.setPointerCapture?.(e.pointerId);
   const p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending' };
@@ -617,6 +622,7 @@ function onUp(e) {
   }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
   const v = fingerVel(p, e.timeStamp || performance.now());
+  if (p.desk && p.mode === 'pending') { ray.setFromCamera((screenToNdc(e.clientX, e.clientY), ndc), R.camera); R.cb.onDesk && R.cb.onDesk(ray.intersectObject(R.desk.head, true).length ? 'poke' : 'tap'); return; }
   if (p.mode === 'pending') { if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id); return; }
   if (p.homeOnly && p.mode !== 'hswipe') return;
   if (p.mode === 'scroll') { R.scrollVel = -v.vy * R.wpp; return; }
@@ -810,7 +816,7 @@ function resetAfterOpen(id) {
 /* ---------------- hoop corner ---------------- */
 // only the corner of the library you're looking at is drawn
 function showView() {
-  if (R.hoop) Hoop.show(R.hoop, R.view === 'hoops'); if (R.nook) R.nook.G.visible = R.view === 'nook'; if (R.caseGroup) R.caseGroup.visible = R.view === 'room'; wake();
+  if (R.hoop) Hoop.show(R.hoop, R.view === 'hoops'); if (R.nook) R.nook.G.visible = R.view === 'nook'; if (R.desk) R.desk.G.visible = R.view === 'desk'; if (R.caseGroup) R.caseGroup.visible = R.view === 'room'; wake();
 }
 // something changed: draw at full speed (and redraw the shadows) for a moment
 function wake(ms = 900) { if (R) R.wake = Math.max(R.wake || 0, performance.now() + ms); }
@@ -828,8 +834,15 @@ function ensureNook() {
   R.nook.wood = !!R.woodReady; R.nook.G.visible = R.view === 'nook'; wake();
   return R.nook;
 }
+// the repair desk and its librarian (librarian.js)
+function ensureDesk() {
+  if (R.desk) return R.desk;
+  R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); R.desk.G.visible = R.view === 'desk'; wake();
+  return R.desk;
+}
 function applyViewSettings() {
-  const sc = R.key.shadow.camera;
+  const sc = R.key.shadow.camera; R.key.intensity = R.view === 'desk' ? 2 : 3.2; R.hemi.intensity = R.view === 'desk' ? .62 : .75;
+  if (R.view === 'desk') { R.scene.fog.near = 7; R.scene.fog.far = 24; sc.top = 1.3; sc.bottom = -1.1; sc.left = -1.3; sc.right = 1.3; sc.far = 12; R.camera.fov = 34; R.dust.material.uniforms.uBox.value.set(3, 3, 2.5); sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix(); return; }
   if (R.view === 'nook') { R.scene.fog.near = 7; R.scene.fog.far = 24; sc.top = 5; sc.bottom = -3; sc.left = -4; sc.right = 4; sc.far = 22; R.camera.fov = 50; R.dust.material.uniforms.uBox.value.set(5, 5, 6); sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix(); return; }
   if (R.view === 'hoops') { R.scene.fog.near = 16; R.scene.fog.far = 40; sc.top = 6; sc.bottom = -6; sc.left = -7; sc.right = 7; sc.far = 30; R.camera.fov = 58; }
   else { R.camera.fov = 44; fitCamera(); return; }
@@ -844,15 +857,15 @@ const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
 function frame(now) {
   if (!R.active) { R.raf = 0; return; }
   R.raf = requestAnimationFrame(frame);
-  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : 'room', gap = now - (R.last || now - 34);
+  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : R.mode === 'repair' ? 'desk' : 'room', gap = now - (R.last || now - 34);
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
-  const moving = awake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop));
+  const moving = awake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
   const busy = moving || !!(R.ptr || R.sparks) || wantView !== R.view || R.xf > 0 || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
   if (!busy && gap < 30) return;
   R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
   if (moving) R.renderer.shadowMap.needsUpdate = true;
-  const dt = Math.min(.05, gap / 1000); R.last = now;
+  const dt = Math.max(0, Math.min(.05, gap / 1000)); R.last = now;
   const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
   if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
@@ -860,7 +873,7 @@ function frame(now) {
   // switching between the bookcase room and the hoop corner: quick fade through black
   if (wantView !== R.view) {
     R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22);
-    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); R.view = wantView; showView(); applyViewSettings(); }
+    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); if (wantView === 'desk') ensureDesk(); R.view = wantView; showView(); applyViewSettings(); }
   } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
   const goalMode = 1;
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
@@ -883,6 +896,7 @@ function frame(now) {
   // camera
   if (R.view === 'hoops' && R.hoop) { tmpPose.p.copy(R.hoop.cam.p); tmpPose.t.copy(R.hoop.cam.t); }
   else if (R.view === 'nook' && R.nook) { ensureNook(); tmpPose.p.copy(R.nook.pose.p); tmpPose.t.copy(R.nook.pose.t); tmpPose.p.x += Math.sin(R.time * .11) * .08; tmpPose.p.y += Math.sin(R.time * .17) * .04; }
+  else if (R.view === 'desk' && R.desk) { const q = Desk.deskPose(R.desk, R.camera.aspect, R.insetTop / ch, R.insetBot / ch, R.camera.fov); R.deskP = R.deskP || { p: q.p.clone(), t: q.t.clone() }; const k = 1 - Math.exp(-dt * 6); R.deskP.p.lerp(q.p, k); R.deskP.t.lerp(q.t, k); tmpPose.p.copy(R.deskP.p); tmpPose.t.copy(R.deskP.t); }
   else if (R.closeup) { const c = R.closeup.grp.position; tmpPose.t.copy(c); tmpPose.p.set(c.x - 1.5, c.y + .35, c.z + 2.4); }
   else cameraPose(tmpPose);
   R.camera.position.copy(tmpPose.p);
@@ -937,12 +951,17 @@ function frame(now) {
   }
   tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt);
+  if (R.view === 'desk' && R.desk) Desk.deskTick(R.desk, dt, R.time);
   // lights follow the view
   const cy = R.camera.position.y - .12;
   if (R.view === 'nook' && R.nook) {
     const cx = Nook.NX; Nook.nookTick(R.nook, R.time);
     R.key.position.set(cx - 1.6, 6.5, -4.5); R.key.target.position.set(cx + .6, 0, 2.2); R.key.target.updateMatrixWorld();
     R.lampL.position.copy(R.nook.lampPos); R.lampR.position.set(cx + 1.6, 2.6, 2.2);
+  } else if (R.view === 'desk') {
+    const cx = Desk.DX;
+    R.key.position.set(cx - 1.5, 3.9, 3.4); R.key.target.position.set(cx, 1.3, .1); R.key.target.updateMatrixWorld();
+    R.lampL.position.set(cx + .62, 1.62, .62); R.lampR.position.set(cx - .7, 1.75, -.35);
   } else if (R.view === 'hoops') {
     const cx = Hoop.HX;
     R.key.position.set(cx - 4, 9, 7); R.key.target.position.set(cx, 1.5, 1.5); R.key.target.updateMatrixWorld();
@@ -955,11 +974,11 @@ function frame(now) {
   }
   R.keyV = R.view;
   const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03;
-  R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick);
+  R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick); if (R.view === 'desk') { R.lampL.intensity = .55 + .05 * flick; R.lampR.intensity = 1.1; }
   for (const s of R.sconces) { const f = .85 + Math.sin(R.time * 9 + s.ph) * .08 + Math.sin(R.time * 23 + s.ph) * .05; s.flame.material.opacity = f; s.core.scale.set(.16 * f, .24 * f, 1); }
   // light shafts + dust follow the camera region
   R.shafts.visible = R.view === 'room';
-  if (R.view === 'hoops') R.shafts.position.set(Hoop.HX - 1, 2.5, 1.5); else R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
+  if (R.view === 'desk') R.shafts.position.set(Desk.DX - 40, 0, 0); else if (R.view === 'hoops') R.shafts.position.set(Hoop.HX - 1, 2.5, 1.5); else R.shafts.position.set(R.camera.position.x * .5, R.camera.position.y + .4, FRONT_Z + .5);
   R.shafts.children.forEach((m, i) => { m.material.opacity = (.055 + Math.sin(R.time * .4 + i * 1.7) * .02) * (1 - R.dim); });
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = 1 - R.dim * .7;
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
@@ -987,7 +1006,7 @@ export function init(canvas, cb) {
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
   R.bookVisual = bookVisual; R.poseCovers = poseCovers;
   // lights
-  scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a1408, .75));
+  R.hemi = new THREE.HemisphereLight(0xffe2b8, 0x2a1408, .75); scene.add(R.hemi);
   const key = new THREE.DirectionalLight(0xffd59a, 3.2); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024); const sc = key.shadow.camera; sc.left = -3; sc.right = 3; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 14;
   key.shadow.bias = -.0008; key.shadow.normalBias = .02; key.shadow.radius = 4;
@@ -1052,7 +1071,7 @@ export function setFollow(on) { if (R) { R.followOn = on; if (!on) R.follow = nu
 export function setInsets(top, bot) { if (!R) return; R.insetTop = top; R.insetBot = bot; fitCamera(); }
 export function setMode(m, instant) {
   if (!R) return; R.mode = m;
-  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : 'room'; if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); showView(); applyViewSettings(); }
+  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : m === 'repair' ? 'desk' : 'room'; if (R.view === 'desk') ensureDesk(); if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); showView(); applyViewSettings(); }
   if (m === 'hoops' && R.woodReady) ensureHoop();
 }
 export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }
@@ -1073,6 +1092,20 @@ export function bookRect(id) {
 }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
 export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }
+// the repair desk. `info` is a book like the ones given to setBooks (it doesn't have to be on the shelf)
+export function deskReady() { return !!(R && R.desk && R.view === 'desk' && !R.xf); }
+export function deskBook(info, where) {
+  if (!R) return; const D = ensureDesk(); if (!info) { Desk.setBook(D, null); return; }
+  const b = makeBook(info), heap = !!(b.ash || b.ate), sc = heap ? .4 : .27, hold = new THREE.Group(); R.scene.remove(b.plate); hold.add(b.grp); b.grp.position.set(0, heap ? b.h / 2 * sc : 0, 0); b.grp.quaternion.identity(); b.grp.scale.setScalar(sc);
+  if (b.heap) b.heap.rotation.set(0, 0, 0); if (b.scraps) b.scraps.rotation.set(0, 0, 0); poseCovers(b);
+  Desk.setBook(D, hold, heap, () => { hold.remove(b.grp); disposeBook(b); }); Desk.moveBook(D, where || 'drop', where !== 'drop'); wake();
+}
+export function deskMove(where) { if (R && R.desk) { Desk.moveBook(R.desk, where); wake(); } }
+export function deskMood(m, sev) { if (R && R.desk) { Desk.setMood(R.desk, m, sev); wake(); } }
+export function deskTalk(on) { if (R && R.desk) { R.desk.talk = on; wake(); } }
+export function deskWork(on) { if (R && R.desk) { Desk.setWork(R.desk, on); wake(); } }
+export function deskDuck() { if (R && R.desk) { Desk.duck(R.desk); wake(); } }
+export function deskSparkle() { if (R && R.desk) { Desk.sparkle(R.desk); wake(); } }
 export function debug() { return R; }
 // test hook: throw a book as if flicked at (vx, vy) screen px/s
 export function _throw(id, vx, vy) {

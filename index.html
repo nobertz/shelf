@@ -463,6 +463,26 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .chs.x7 div:last-child{grid-column:1/-1}
 .goals{padding:8px 20px 0}.gr{display:flex;align-items:center;padding:14px 0;border-bottom:.5px solid var(--sep)}.gr>span{flex:1;font-size:17px}.gr b{min-width:104px;text-align:center;font-weight:600}.gr em{font-style:normal;font-variant-numeric:tabular-nums}
 .gr button{width:40px;height:40px;border-radius:50%;background:var(--bg3);color:var(--accent);font-size:23px;line-height:1}.goals p{color:var(--sub);font-size:14px;line-height:1.4}
+/* ===== the repair desk ===== */
+.rpan{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 84px);height:196px;max-width:640px;margin:0 auto;padding:24px 0 12px;border-radius:22px;background:linear-gradient(180deg,rgba(42,24,12,.94),rgba(22,12,6,.96));border:1px solid rgba(240,196,106,.4);box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 0 0 4px rgba(0,0,0,.18),inset 0 0 0 5px rgba(240,196,106,.16);z-index:3}
+.rnm{position:absolute;left:18px;top:-14px;padding:5px 15px 6px;border-radius:14px;font:700 15px/1.1 var(--serif);color:#2a1608;background:linear-gradient(180deg,#f6d184,#c98f34);box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.rsay{margin:0 18px 10px;font:500 16px/1.3 var(--serif);color:var(--parch);min-height:21px}
+.rnone{margin:0 18px;color:var(--ink2);font-size:15px;line-height:1.4}
+.rlist{display:flex;gap:10px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}.rlist::-webkit-scrollbar{display:none}
+.rbk{flex:none;width:212px;height:104px;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:15px;background:rgba(240,196,106,.09);border:1px solid rgba(240,196,106,.2)}
+.rbk:active{background:rgba(240,196,106,.2)}
+.rbk .rc{flex:none;width:56px;height:82px;display:flex;align-items:center;justify-content:center}.rbk .rc img{max-width:100%;max-height:100%;border-radius:2px}
+.rbk .rc.lost{filter:grayscale(1) brightness(.45)}
+.rm{min-width:0}.rm b{font:700 15px/1.2 var(--serif);color:var(--parch);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rm i{display:block;font-style:normal;font-size:13px;line-height:1.25;color:#ffa37a;margin-top:4px}
+#view.over3d.desk{background:linear-gradient(180deg,rgba(13,7,4,.72) 0,rgba(13,7,4,.3) 62px,transparent 100px)!important}
+.rtx{margin:2px 20px 0;font:500 20px/1.35 var(--serif);color:#fff4dc}
+.rtx.big{font-size:27px;font-weight:700}.rtx.loud{font-size:33px;line-height:1.12;font-weight:800;color:#ffd9a0;animation:rshk .09s linear 9 alternate}
+.rtx.mad{font-weight:700}.rtx.nar{font-style:italic;color:var(--ink2);text-align:center;margin-top:44px}
+@keyframes rshk{from{transform:translate(-2px,1px)}to{transform:translate(2px,-1px)}}
+.rnx{position:absolute;right:20px;bottom:10px;color:var(--gold);font-size:20px;animation:rbob .6s ease-in-out infinite alternate}@keyframes rbob{to{transform:translateY(4px)}}
+.rskip{position:absolute;right:14px;top:-15px;padding:6px 14px;border-radius:14px;background:#2a180c;border:1px solid rgba(240,196,106,.4)!important;color:var(--gold);font-size:13px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.rtx.loud,.rnx{animation:none}}
 /* ===== hoops HUD ===== */
 .hud{display:flex;gap:10px;padding:0 20px 8px}
 .hs{flex:1;background:rgba(40,23,11,.82);border:1px solid rgba(240,196,106,.3);border-radius:14px;padding:6px 0 5px;text-align:center;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -547,10 +567,11 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=40"></script>
-<script src="books.js?v=40"></script>
-<script src="stats.js?v=40"></script>
-<script src="lib3d.js?v=40" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=41"></script>
+<script src="books.js?v=41"></script>
+<script src="stats.js?v=41"></script>
+<script src="repair.js?v=41"></script>
+<script src="lib3d.js?v=41" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -574,6 +595,7 @@ const I={
  reset:sv('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',{w:2.2,s:24}),
  palette:sv('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.1-.5-1.4.3-2.4 1.8-2.4H18a3 3 0 0 0 3-3C21 7.6 17 3 12 3Z"/><circle cx="8" cy="9.5" r="1"/><circle cx="12.5" cy="7.2" r="1"/><circle cx="16.6" cy="10" r="1"/><circle cx="7.3" cy="13.8" r="1"/>',{w:1.7,s:24}),
  target:sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',{w:2,s:26}),
+ wrench:sv('<path d="M14.8 6.2a4.6 4.6 0 0 1 5.6-1.3l-2.9 2.9.7 2 2 .7 2.9-2.9a4.6 4.6 0 0 1-6.3 5.7L8.3 21.8a2.2 2.2 0 0 1-3.1-3.1l8.5-8.5a4.6 4.6 0 0 1 1.1-4Z" transform="translate(-1.5 -1.5)"/>',{w:1.9,s:26}),
  back:sv('<path d="M15 4.5 7.5 12l7.5 7.5"/>',{w:2.8,s:26}),
  toc:sv('<path d="M9.5 6h11M9.5 12h11M9.5 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor" stroke="none"/>',{s:26}),
  markup:sv('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 16.8.8-3.3 5.6-6.6 2.4 2-5.6 6.7z"/>',{s:27,w:1.8}),
@@ -951,7 +973,7 @@ function bookMenu(anchor,b){
     b.hasFile&&{label:'Share PDF',icon:I.share,on:()=>sharePdf(b)},
     {label:'Export Highlights & Notes',icon:I.note,on:()=>exportNotes(b)},
     {label:'Reset Progress',icon:I.undo,on:()=>resetProgress(b)},
-    isDamaged(b)&&{label:'Buy a New Copy',icon:I.plusc,on:()=>newCopy(b)},
+    isDamaged(b)&&{label:'Take to the Librarian',icon:I.wrench,on:()=>Repair.bring(b)},
     'sep',
     {label:'Remove…',icon:I.trash,danger:true,on:()=>removeBooks([b.id])},
   ],{title:`${b.title}${b.pages?` · ${b.pages} pages`:''}`});
@@ -1012,13 +1034,13 @@ async function storageSheet(){
 
 /* ================= rendering: views ================= */
 function render(){
-  l3Init();
+  l3Init();if(SET.tab!=='repair')Repair.leave();
   const v=$('#view');
-  if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else if(SET.tab==='hoops')renderHoops(v);else renderLibrary(v);
+  if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else if(SET.tab==='hoops')renderHoops(v);else if(SET.tab==='repair')Repair.render(v);else renderLibrary(v);
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
-  const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok)||(SET.tab==='home'&&L3.ok);
-  v.classList.toggle('dash',SET.tab==='home');v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
+  const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok)||((SET.tab==='home'||SET.tab==='repair')&&L3.ok);
+  v.classList.toggle('dash',SET.tab==='home');v.classList.toggle('desk',SET.tab==='repair');v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
   if(L3.ok&&!R.open){
     const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
     Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{},slots:SET.slots||{}});
@@ -1034,7 +1056,7 @@ function renderTabbar(){
     nb.innerHTML=`<div class="selfoot" style="position:static;flex:1"><button data-s="coll" ${n?'':'disabled'}>${I.folder}Add to…</button><button data-s="want" ${n?'':'disabled'}>${I.plusc}Want to Read</button><button data-s="fin" ${n?'':'disabled'}>${I.checkc}Finished</button><button class="d" data-s="del" ${n?'':'disabled'}>${I.trash}Remove</button></div>`;
     return;
   }
-  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Library</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
+  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Library</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.wrench}Repair</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
@@ -1092,7 +1114,7 @@ async function runLibSearch(){
 /* ================= view events ================= */
 function onViewClick(e){
   const t=e.target;
-  if(SET.tab==='home'&&Stats.click(t))return;
+  if(SET.tab==='home'&&Stats.click(t))return;if(SET.tab==='repair'&&Repair.click(t))return;
   const coll=t.closest('[data-coll]');
   if(coll){const id=coll.dataset.coll;const c=COLLS.find(x=>x.id===id);
     if(SET.coll===id&&c){openMenu(coll,[{label:'Rename…',icon:I.pencil,on:()=>renameCollection(c)},{label:'Delete Collection',icon:I.trash,danger:true,on:()=>deleteCollection(c)}],{title:c.name});return;}
@@ -1146,6 +1168,7 @@ function l3Init(){
       onHold:on=>{document.body.classList.toggle('holding3d',on);},
       onSwipe:dir=>switchTab(dir),
       onHoop:(ev,st)=>hoopHud(ev,st),
+      onDesk:ev=>Repair.scene(ev),
       chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all)});
     Lib3D.setHoopBest(SET.hoopBest||0);Lib3D.setFollow(SET.follow!==false);
     L3.ok=true;
@@ -1157,6 +1180,7 @@ function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)))
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
 function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,eaten:(b.damage?.chew||0)>=.999,bites:b.damage?.bites||[],slob:window.Hearth?Math.round(Hearth.slobNow(b.damage)*10)/10:0,seed:b.damage?.seed||0,clean:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
 function l3Insets(){
+  if(SET.tab==='repair'){Lib3D.setInsets(...Repair.insets());return;}
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
   const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
   Lib3D.setInsets(top,bot);
@@ -1179,7 +1203,7 @@ function ensureFx(){
   const use=L3.ok&&!R.open;
   $('#stage').classList.toggle('on',use);
   if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
-  Lib3D.setMode(SET.tab==='hoops'?'hoops':lib&&L3.want?'library':'home');
+  Lib3D.setMode(SET.tab==='hoops'?'hoops':SET.tab==='repair'?'repair':lib&&L3.want?'library':'home');
   Lib3D.setActive(!document.hidden);
 }
 document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden);});
@@ -1252,7 +1276,7 @@ async function openBookFx(id,card){
 }
 
 /* swipe left/right between the tabs (Hoops isn't one: it's a room off the Library, so a swipe there goes back) */
-const TAB_ORDER=['home','library'];
+const TAB_ORDER=['home','library','repair'];
 function initTabSwipe(){
   const v=$('#view');let st=null;
   v.addEventListener('touchstart',e=>{
@@ -1724,14 +1748,14 @@ function openDisplay(anchor){
     <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>`:''}
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
-    ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Buy a New Copy</button></div>':''}
+    ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Repair It</button></div>':''}
     <div class="d-row"><span>Zoom</span><div class="zoom"><button data-z="-1">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1">+</button></div></div>
   </div>`);
   const rng=$('input',c);const fill=()=>{const p=(SET.brightness-.25)/.75*100;rng.style.background=`linear-gradient(90deg,#fff ${p}%,#555 ${p}%)`;};fill();
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
   c.onclick=e=>{
     const t=e.target;
-    if(t.closest('[data-d=newcopy]')){closeOverlays();newCopy(R.book);return;}
+    if(t.closest('[data-d=newcopy]')){closeOverlays();Repair.bring(R.book);return;}
     const fsb=t.closest('[data-fs]');if(fsb){const steps=[.8,.9,1,1.12,1.25,1.4,1.6,1.85];let k=steps.findIndex(x=>x>=(SET.rfs||1)-.001);if(k<0)k=2;k=clamp(k+ +fsb.dataset.fs,0,steps.length-1);if(steps[k]!==SET.rfs){SET.rfs=steps[k];saveSettings();$('#fsv',c).textContent=Math.round(SET.rfs*100)+'%';reflowSoon();}return;}
     const fnb=t.closest('[data-font]');if(fnb){if(SET.rfont!==fnb.dataset.font){SET.rfont=fnb.dataset.font;saveSettings();$$('[data-font]',c).forEach(x=>x.classList.toggle('on',x===fnb));reflowSoon();}return;}
     const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;}
@@ -2059,20 +2083,11 @@ async function dryCovers(){
 }
 // burned all the way: there's nothing left to open, just a heap of ashes
 const isAshes=b=>(b?.damage?.burn||0)>=.999;
-async function ashesPrompt(b){
-  if(!await ask({title:'Only Ashes Left',message:`“${b.title}” burned to ashes, so there's nothing left to read. Buy a new copy to read it again. Your highlights, notes and progress stay.`,buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
-  newCopy(b,true);
-}
+const toDesk=async(b,title,message)=>{if(await ask({title,message,buttons:[{label:'Not Now',value:false},{label:'See the Librarian',value:true,bold:true}]}))Repair.bring(b);};
+const ashesPrompt=b=>toDesk(b,'Only Ashes Left',`“${b.title}” burned to ashes, so there's nothing left to read. The librarian can put it back together. He won't be happy about it.`);
 // the park dog ate it: nothing left but a few soggy scraps
 const isEaten=b=>(b?.damage?.chew||0)>=.999;
-async function eatenPrompt(b){
-  if(!await ask({title:'The Dog Ate It',message:`The dog ate “${b.title}”, so there's nothing left to read. Buy a new copy to read it again. Your highlights, notes and progress stay.`,buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
-  newCopy(b,true);
-}
-async function newCopy(b,sure){
-  if(!sure&&!await ask({title:'Buy a New Copy?',message:'Your damaged copy goes away and a clean one takes its place. Your highlights, notes and progress stay.',buttons:[{label:'Cancel',value:false},{label:'Buy New Copy',value:true,bold:true}]}))return;
-  b.damage=null;b.coverDmg='';await saveBook(b);if(R.open&&R.book&&R.book.id===b.id){R.edge=null;applyDmgReader();if(SET.scene)startFireside();}render();toast('A fresh copy is on your shelf');
-}
+const eatenPrompt=b=>toDesk(b,'The Dog Ate It',`The dog ate “${b.title}”, so there's nothing left to read. The librarian can put it back together. He won't be happy about it.`);
 function setScene(kind){
   SET.scene=kind==='rain'||kind==='park'?kind:kind?'fire':'';saveSettings();
   if(!R.open)return;
@@ -2104,7 +2119,7 @@ function fsInit(){
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
-      onNewCopy:()=>newCopy(R.book),
+      onNewCopy:()=>Repair.bring(R.book),
       coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
       chewCover:(c,bites,slob)=>Hearth.chewCover(c,bites,slob),
