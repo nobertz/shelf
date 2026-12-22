@@ -2,6 +2,7 @@
 // Physics here runs in its own world, in meters (1 unit = 1 m).
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import * as BM from './bookmodel.js';
 
 export const HX = 40;              // hoop area offset in the shared scene
 const RIM_Y = 3.05, RIM_R = .2286;
@@ -155,19 +156,18 @@ export function spotInfo(S) { const sp = SPOTS[S.spot]; return { name: sp.name, 
 export function setSpot(S, i) {
   S.camFrom = { p: S.cam.p.clone(), t: S.cam.t.clone() }; S.camT = 0; S.spot = (i + SPOTS.length) % SPOTS.length;
 }
+// the same book as on your shelf, water damage, bites and all (just not the ones that are only ash or scraps now)
 function bookFor(S) {
-  const list = [...S.R.books.values()];
+  const list = [...S.R.books.values()].filter(b => !b.ash && !b.ate);
   const src = list.length ? list[S.readyIdx++ % list.length] : null;
-  const g = new THREE.Group();
-  const w = (src ? (src.wv || src.w) : .68), h = 1, t = src ? src.t : .16;
-  const spine = src ? src.spineMat : new THREE.MeshStandardMaterial({ color: 0x5a1d14, roughness: .6 });
-  const cover = src ? src.coverMat : spine;
-  const edge = new THREE.MeshStandardMaterial({ map: S.R.tex.edge, roughness: .9 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, t), [edge, spine, edge, edge, cover, spine]);
-  body.castShadow = true; g.add(body); g.scale.setScalar(BOOK_SCALE);
-  g.userData.half = new CANNON.Vec3(w / 2 * BOOK_SCALE, h / 2 * BOOK_SCALE, t / 2 * BOOK_SCALE);
-  S.R.scene.add(g); return g;
+  const v = S.R.bookVisual(src ? src.info : { id: '', pages: 200 }, src), w = src ? (src.wv || src.w) : v.w;
+  v.inner.scale.x = w / v.w; v.grp.scale.setScalar(BOOK_SCALE);
+  v.grp.userData.half = new CANNON.Vec3(w / 2 * BOOK_SCALE, v.h / 2 * BOOK_SCALE, v.t / 2 * BOOK_SCALE);
+  v.grp.userData.book = Object.assign(v, BM.newFlaps());
+  S.R.scene.add(v.grp); return v.grp;
 }
+function dropBook(S, g) { S.R.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+export function dropReady(S) { if (S.ready) { dropBook(S, S.ready); S.ready = null; ensureReady(S); } }
 export function ensureReady(S) { if (!S.ready) S.ready = bookFor(S); }
 
 export function hoopDown(S, x, y) { ensureReady(S); S.aim = { x0: x, y0: y, x, y, hist: [{ x, y, t: performance.now() }] }; }
@@ -208,8 +208,9 @@ export function shoot(S, vx, vy, cb) {
   body.angularVelocity.set(right.x * -4 + (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, right.z * -4 + (Math.random() - .5) * 1.5);
   S.world.addBody(body);
   S.att++;
+  g.userData.book.coverVel = .35;
   S.shots.push({ g, body, t: 0, prevY: pos.y, scored: false, done: false, cover: 0 });
-  while (S.shots.length > 7) { const o = S.shots.shift(); S.world.removeBody(o.body); R.scene.remove(o.g); if (!o.done) finishShot(S, o, cb); }
+  while (S.shots.length > 7) { const o = S.shots.shift(); S.world.removeBody(o.body); dropBook(S, o.g); if (!o.done) finishShot(S, o, cb); }
   setTimeout(() => ensureReady(S), 450);
   cb && cb({ type: 'shot' });
 }
@@ -254,6 +255,7 @@ export function hoopTick(S, dt, cam, cb) {
   for (const s of S.shots) {
     const b = s.body, p = b.position; s.t += dt;
     s.g.position.set(p.x + HX, p.y, p.z); s.g.quaternion.copy(b.quaternion);
+    const k = s.g.userData.book; if (b.sleepState !== CANNON.Body.SLEEPING) BM.shakeFlaps(k, b.angularVelocity.length(), p.y > .3 ? b.velocity.length() : 0, dt); BM.stepFlaps(k, dt, S.R.time); S.R.poseCovers(k);
     if (!s.scored && s.prevY > RIM_Y && p.y <= RIM_Y && Math.hypot(p.x, p.z) < RIM_R - .02 && b.velocity.y < 0) {
       s.scored = true; s.done = true;
       const pts = SPOTS[S.spot].pts * (S.streak >= 2 ? 2 : 1);

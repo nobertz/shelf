@@ -58,6 +58,16 @@ export function collide(p, v, r, bounce = .35, out = new THREE.Vector3(), cols =
   }
   return hit;
 }
+// the underside of the eave: it slopes up toward the house, so there's more headroom where you're sitting
+export const ceilY = z => GD.eaveY - .065 + .172 * (z - GD.eaveZ);
+// just the solid things near a point (r away or less), so a tumbling book only checks those
+export function nearCols(cols, p, r) {
+  return cols.filter(c => {
+    if (c.t === 'cap') { if (!c.mid) { c.mid = [(c.ax + c.bx) / 2, (c.ay + c.by) / 2, (c.az + c.bz) / 2]; c.br = Math.hypot(c.bx - c.ax, c.by - c.ay, c.bz - c.az) / 2 + c.r; } return Math.hypot(p.x - c.mid[0], p.y - c.mid[1], p.z - c.mid[2]) < c.br + r; }
+    const hx = c.rx || c.hx, hy = c.ry && c.t === 'ell' ? c.ry : c.hy, hz = c.rz || c.hz, k = c.ry && c.t === 'box' ? Math.hypot(hx, hz) : 0;
+    return Math.abs(p.x - c.x) < (k || hx) + r && Math.abs(p.y - c.y) < hy + r && Math.abs(p.z - c.z) < (k || hz) + r;
+  });
+}
 export function surfaceY(x, z) { return z > GD.edgeZ && Math.abs(x) < GD.porchW ? GD.porchY : GD.groundY; }
 
 const NOISE = `

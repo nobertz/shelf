@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
 import * as Nook from './nook.js';
+import * as BM from './bookmodel.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -13,6 +14,9 @@ const SIDE = 0.14;      // side post thickness
 const GRAV = -26;
 const FRONT_Z = D / 2;  // front edge of shelves
 const HOLD_Z = FRONT_Z + 0.55;
+const LANE_Z = FRONT_Z + 1.0;   // thrown books fly up in front of the bookcase, clear of the shelves
+const LOOK_UP = 2.4;             // how far above the bookcase the view will follow one
+const CASE = 2;                 // collision group for the shelves themselves
 const TAU = Math.PI * 2;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -37,20 +41,6 @@ function canvasTex(w, h, draw, srgb = true) {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
-}
-function pageEdgeTex() {
-  return canvasTex(256, 64, (g, w, h) => {
-    g.fillStyle = '#efe2c4'; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 1) {
-      const v = 200 + Math.random() * 40 | 0;
-      g.fillStyle = `rgba(${v - 40},${v - 60},${v - 100},${Math.random() * .35})`;
-      g.fillRect(0, y, w, 1);
-    }
-    const gr = g.createLinearGradient(0, 0, w, 0);
-    gr.addColorStop(0, 'rgba(120,80,30,.25)'); gr.addColorStop(.08, 'rgba(0,0,0,0)');
-    gr.addColorStop(.92, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(120,80,30,.25)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  });
 }
 function paperTex() {
   return canvasTex(256, 256, (g, w, h) => {
@@ -177,57 +167,83 @@ function makeDust(n) {
 
 /* ---------------- book meshes ---------------- */
 const ORIENT_Q = new THREE.Quaternion();
-// Spine/back colour: mostly the cover's left (spine-side) edge, blended with its overall colour.
-function avgColor(img) {
-  try {
-    const N = 24, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
-    g.drawImage(img, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data;
-    const acc = (x0, x1) => { let r = 0, gg = 0, b = 0, n = 0; for (let y = 0; y < N; y++) for (let x = x0; x < x1; x++) { const i = (y * N + x) * 4; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; } return [r / n, gg / n, b / n]; };
-    const e = acc(0, 3), a = acc(0, N), m = [0, 1, 2].map(k => (e[k] * .7 + a[k] * .3) / 255);
-    return new THREE.Color().setRGB(m[0], m[1], m[2], THREE.SRGBColorSpace);
-  } catch (e) { return new THREE.Color(.3, .15, .08); }
-}
 function hashHue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return [8, 18, 28, 140, 160, 210, 350, 0][Math.abs(h) % 8]; }
 
-function makeBook(info) {
-  const ratio = info.ratio || 1.45;
-  const h = 1.0, w = clamp(h / ratio, .55, .85);
-  const t = clamp(0.07 + (info.pages || 200) * 0.00075, 0.09, 0.32) * (1 + .95 * (info.swell || 0)); // a waterlogged book swells
-  const coverT = 0.018;
+// how much of a real metre one unit of shelf height is
+const REAL = BM.REAL_H, UP = 1 / REAL;
+const dmgKey = i => JSON.stringify([i.burn || 0, i.swell || 0, i.wet || 0, i.slob || 0, i.seed || 0, i.bites || [], i.pages, i.ratio]);
+// The book itself: the same boards, page block, rounded spine and damage as the one you read (bookmodel.js), blown up to
+// shelf size. With `from`, it borrows that book's materials (for Hoops). It stands facing +z with the spine on the left.
+function bookVisual(info, from) {
+  const ratio = info.ratio || 1.45, C = info.swell || 0, L = info.burn || 0;
+  const h = 1.0, w = clamp(h / ratio, .55, .85), coverT = BM.COVER_T * UP;
+  const T = BM.pagesThick(info.pages || 200) * UP, sw = s => BM.swellAt(s, 0, C);
+  const tSpine = T * sw(0), tFore = T * sw(1), t = T * sw(.7) + coverT * 2;   // a waterlogged book fans open toward the outer edge
   const grp = new THREE.Group(); grp.userData.id = info.id;
-  const inner = new THREE.Group(); grp.add(inner); // inner lets us offset pivot for opening
-
-  const spineMat = new THREE.MeshStandardMaterial({ color: 0x3a1a0c, roughness: .55, metalness: .05 });
-  const edgeMat = new THREE.MeshStandardMaterial({ map: R.tex.edge, roughness: .9 });
-  const paperMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
-  // page block
-  const sx = -w / 2 + .006;           // where the flat covers meet the rounded spine
-  const pw = w - .04, pd = t - coverT * 2 - .008;
-  const pages = new THREE.Mesh(new THREE.BoxGeometry(pw, h - .04, pd), [edgeMat, spineMat, edgeMat, edgeMat, paperMat, paperMat]);
-  pages.position.x = w / 2 - .008 - pw / 2; pages.castShadow = true; pages.receiveShadow = true; inner.add(pages);
-  const fill = new THREE.Mesh(new THREE.BoxGeometry(pages.position.x - pw / 2 - sx, h - .04, pd), spineMat);
-  fill.position.x = sx + (pages.position.x - pw / 2 - sx) / 2; inner.add(fill);
-  // back cover
-  const backHinge = new THREE.Group(); backHinge.position.set(sx, 0, -t / 2 + coverT / 2); inner.add(backHinge);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(w - .006, h, coverT), [spineMat, spineMat, spineMat, spineMat, R.paperInside || spineMat, spineMat]); back.position.x = (w - .006) / 2; back.castShadow = true; backHinge.add(back);
-  // rounded spine (half cylinder) wrapping the cover edges
-  const spineGeo = new THREE.CylinderGeometry(t / 2 + .002, t / 2 + .002, h + .002, 14, 1, false, Math.PI, Math.PI);
-  const spine = new THREE.Mesh(spineGeo, spineMat); spine.position.x = sx; spine.scale.x = .38; spine.castShadow = true; inner.add(spine);
-  // front cover on a hinge at the spine
-  const hinge = new THREE.Group(); hinge.position.set(sx, 0, t / 2 - coverT / 2); inner.add(hinge);
-  const coverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .45, metalness: 0 });
-  const insideMat = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
-  const front = new THREE.Mesh(new THREE.BoxGeometry(w - .006, h, coverT), [spineMat, spineMat, spineMat, spineMat, coverMat, insideMat]);
-  front.position.x = (w - .006) / 2; front.castShadow = true; hinge.add(front);
+  const inner = new THREE.Group(); grp.add(inner);
+  const M = from ? from : {
+    spineMat: new THREE.MeshStandardMaterial({ map: R.tex.leather, color: 0x4a2414, roughness: .7, side: THREE.DoubleSide }),
+    edgeMat: new THREE.MeshStandardMaterial({ map: R.tex.edge, roughness: .95 }),
+    paperMat: new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 }),
+    insideMat: new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 }),
+    coverMat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .55 }),
+    bodyMat: new THREE.MeshStandardMaterial({ roughness: 1, alphaTest: .5, color: 0xffffff }), leatherBase: new THREE.Color(0x4a2414),
+  };
+  const { spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat } = M;
+  const shrink = BM.burnShrink(L), ragged = L > .45, z0 = -t / 2 + coverT;   // z0: where the pages start, on top of the back cover
+  const x0 = -w / 2 + .012, W = w - .012, uv = (m, f) => { BM.flatUV(m.geometry, f); return m; };
+  // page block, bulging and lumpy if it's been soaked
+  const bx0 = x0 + .008, bw = (W - .008 - .017) * (ragged ? (1 + shrink) / 2 : 1), bh = (h - .031) * shrink;
+  const bg = BM.blockGeom(); BM.bendBlock(bg, C, 1, x => (bx0 - x0 + (x + .5) * bw) / W, y => y * bh * REAL);
+  const e = ragged ? bodyMat : edgeMat, pp = ragged ? bodyMat : paperMat;
+  const pages = uv(new THREE.Mesh(bg, [e, e, e, e, pp, pp]), x => x + .5); pages.scale.set(bw, bh, T); pages.position.set(bx0 + bw / 2, 0, z0 + T / 2); pages.castShadow = pages.receiveShadow = true; inner.add(pages);
+  // back and front covers, each on a hinge at the spine
+  const lm = ragged ? bodyMat : spineMat;
+  const board = mats => { const m = uv(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats), x => x + .5); m.scale.set(W, h, coverT); m.position.x = W / 2; m.castShadow = true; return m; };
+  const backHinge = new THREE.Group(); backHinge.position.set(x0, 0, -t / 2 + coverT / 2); inner.add(backHinge);
+  const back = board([lm, lm, lm, lm, ragged ? bodyMat : insideMat, lm]); back.scale.x *= shrink; back.scale.y *= shrink; backHinge.add(back);
+  const hinge = new THREE.Group(); hinge.position.set(x0, 0, z0 + tSpine + coverT / 2); inner.add(hinge);
+  const front = board([lm, lm, lm, lm, coverMat, ragged ? bodyMat : insideMat]); hinge.add(front);
+  // rounded spine wrapping the whole thickness, from the back cover to the front
+  const hs = (tSpine + coverT * 2) / 2 + .002;
+  const spine = uv(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true, Math.PI, Math.PI), spineMat), () => .01); spine.scale.set(.015 + hs * .55, h, hs); spine.position.set(x0 + .004, 0, -t / 2 + hs - .001); spine.castShadow = true; spine.visible = L < .6; inner.add(spine);
   // glow over the first page (used by the opening animation)
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 1.3), new THREE.MeshBasicMaterial({ map: R.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.position.set(.02, 0, t / 2 - coverT * 1.5 + .004); inner.add(glow);
+  glow.position.set(.02, 0, z0 + tFore + .004); glow.visible = false; inner.add(glow);
+  return { grp, inner, hinge, backHinge, front, glow, w, h, t, spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat, leatherBase: M.leatherBase, mats: [spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat],
+    gape: Math.atan2(tFore - tSpine, W) };   // a swollen book won't close flat: the cover rests on the fat outer edge of the pages
+}
+function poseCovers(b) { b.hinge.rotation.y = b.coverAng - b.gape * clamp(1 + b.coverAng / 1.5, 0, 1); b.backHinge.rotation.y = b.backAng; if (b.glow) b.glow.visible = b.glow.material.opacity > 0; }
+function setLeather(b, img) { b.leatherBase.copy(BM.avgColor(img)).multiplyScalar(.92); applyLook(b, b.info); }
+// burnt, soaked, chewed or slobbered on: the same colours, shine and missing chunks as in the reading rooms
+function applyLook(b, info) {
+  const d = { burn: info.burn, wet: info.wet, crinkle: info.swell, slob: info.slob }, L = d.burn || 0, bites = info.bites || [];
+  BM.damageLook(d, b.edgeMat, b.spineMat, b.leatherBase); b.coverMat.roughness = BM.coverRough(d);
+  b.paperMat.color.copy(b.edgeMat.color); b.insideMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), L).multiplyScalar(1 - .3 * (d.wet || 0));
+  if ((d.crinkle || 0) > .02 && !b.wetTex) { b.wetTex = BM.wetEdgeTex(info.seed || 7); b.edgeMat.map = b.wetTex; b.edgeMat.needsUpdate = true; }
+  const at = L > .4 || bites.length ? .5 : 0; if (b.coverMat.alphaTest !== at) { b.coverMat.alphaTest = at; b.coverMat.needsUpdate = true; }
+  // bites that went clean through cut the pages, the back and the spine as well
+  if (bites.some(q => q.r >= .12) && !b.biteTex && R.cb.chewMask) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 192; R.cb.chewMask(c, bites); b.biteTex = new THREE.CanvasTexture(c); b.biteTex.channel = 1;
+    for (const m of [b.edgeMat, b.spineMat, b.paperMat, b.insideMat]) { m.alphaMap = b.biteTex; m.alphaTest = .5; m.needsUpdate = true; }
+  }
+  R.dirty = true;
+}
+// badly burnt: the whole book is black and has burned away along the cover's ragged outline
+function charLook(b, img) {
+  if (!((b.info.burn || 0) > .45)) return;
+  const c = document.createElement('canvas'); c.width = Math.min(400, img.width); c.height = Math.round(c.width * img.height / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const t = new THREE.CanvasTexture(BM.charBody(c)); t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; if (b.bodyMat.map) b.bodyMat.map.dispose(); b.bodyMat.map = t; b.bodyMat.needsUpdate = true;
+}
+function makeBook(info) {
+  const vis = bookVisual(info);
   // brass plate on the shelf edge (positioned in world each frame)
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(.52, .146), new THREE.MeshStandardMaterial({ transparent: true, roughness: .35, metalness: .6, emissive: 0x2a1a05 }));
   R.scene.add(plate);
 
-  const b = { id: info.id, edgeMat, paperMat, insideMat, grp, inner, hinge, backHinge, backAng: 0, backV: 0, frontV: 0, ph: Math.random() * 10, front, coverMat, spineMat, glow, plate, w, h, t, info: {}, state: 'shelf', slot: -1, coverAng: 0, coverVel: 0, body: null, target: new THREE.Vector3(), yaw: (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .16), lean: -.05 - Math.random() * .04, lift: 0 };
-  R.scene.add(grp);
+  const b = { ...vis, ...BM.newFlaps(), id: info.id, plate, info: {}, state: 'shelf', slot: -1, body: null, target: new THREE.Vector3(), yaw: (Math.random() < .5 ? -1 : 1) * (.12 + Math.random() * .16), lean: -.05 - Math.random() * .04, lift: 0 };
+  if (info.swell > .2) b.yaw = -.3 - .12 * info.swell;   // turned a little, so you can see how fat and wavy the pages have gone
+  R.scene.add(b.grp);
   updateBookInfo(b, info);
   return b;
 }
@@ -239,27 +255,24 @@ function updateBookInfo(b, info) {
       img.onload = () => {
         const tx = new THREE.Texture(img); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
         b.coverMat.map = tx; b.coverMat.color.set(0xffffff); b.coverMat.needsUpdate = true;
-        const c = avgColor(img); c.multiplyScalar(.92); b.spineMat.color.copy(c); R.dirty = true;
+        if (!info.clean || info.clean === info.cover) setLeather(b, img);
+        charLook(b, img); R.dirty = true;
         const want = clamp(b.h / (img.height / img.width), .5, .9); b.inner.scale.x = want / b.w; b.wv = want;
       };
       img.src = info.cover;
+      // the leather takes its colour from the undamaged cover, like it does in the reading rooms
+      if (info.clean && info.clean !== info.cover) { const im2 = new Image(); im2.onload = () => { setLeather(b, im2); R.dirty = true; }; im2.src = info.clean; }
     } else {
       const hue = hashHue(info.title);
       b.coverMat.map = leatherCover(info.title || 'Untitled', hue); b.coverMat.needsUpdate = true;
-      b.spineMat.color.setHSL(hue / 360, .45, .2, THREE.SRGBColorSpace);
+      b.leatherBase.setHSL(hue / 360, .45, .2, THREE.SRGBColorSpace);
     }
   }
   if (b.info.plate !== info.plate || b.info.plateKind !== info.plateKind) {
     if (b.plate.material.map) b.plate.material.map.dispose();
     b.plate.material.map = plateTex(info.plate || '', info.plateKind); b.plate.material.needsUpdate = true;
   }
-  if ((b.info.burn || 0) !== (info.burn || 0) || (b.info.swell || 0) !== (info.swell || 0) || (b.info.wet || 0) !== (info.wet || 0)) {
-    // scorched page edges: the paper darkens toward charcoal as the burn level rises; water yellows and greys it
-    const k = clamp(info.burn || 0, 0, 1), c = new THREE.Color(1, 1, 1).lerp(new THREE.Color(.16, .11, .08), Math.pow(k, .7));
-    c.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.9, .8, .6), (info.swell || 0) * .6).lerp(new THREE.Color(.6, .62, .6), (info.wet || 0) * .7));
-    b.edgeMat.color.copy(c); b.paperMat.color.copy(c); b.insideMat.color.copy(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), k));
-    R.dirty = true;
-  }
+  applyLook(b, info);
   // burned all the way: only a heap of grey ash is left in its spot
   const ash = (info.burn || 0) >= .999;
   if (ash !== !!b.ash) {
@@ -268,8 +281,6 @@ function updateBookInfo(b, info) {
     if (b.heap) { b.heap.visible = ash; b.heap.position.set(0, -b.h / 2 - .004, 0); b.heap.rotation.set(-b.lean, 0, 0); b.heap.scale.set(Math.min(.36, b.w * .5), .2, .27); }
     R.dirty = true;
   }
-  // chewed by the park dog: the bites are cut out of the cover picture, so let them show through
-  if (!!info.bitten !== !!b.info.bitten) { b.coverMat.alphaTest = info.bitten ? .5 : 0; b.coverMat.needsUpdate = true; R.dirty = true; }
   // eaten: just a few soggy scraps of paper left in its spot
   const ate = !!info.eaten && !ash;
   if (ate !== !!b.ate) {
@@ -321,6 +332,7 @@ function ashMat() {
 function disposeBook(b) {
   R.scene.remove(b.grp); R.scene.remove(b.plate);
   b.grp.traverse(o => { if (o.geometry && o !== b.heap) o.geometry.dispose(); });
+  for (const m of b.mats) m.dispose(); if (b.wetTex) b.wetTex.dispose(); if (b.biteTex) b.biteTex.dispose(); if (b.bodyMat.map) b.bodyMat.map.dispose();
   if (b.coverMat.map) b.coverMat.map.dispose(); if (b.plate.material.map) b.plate.material.map.dispose();
   if (b.body) R.world.removeBody(b.body);
 }
@@ -336,8 +348,8 @@ function box(w, h, d, mat, x, y, z, shadow = true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z);
   m.castShadow = shadow; m.receiveShadow = true; R.caseGroup.add(m); return m;
 }
-function staticBox(w, h, d, x, y, z) {
-  const body = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: R.physMat });
+function staticBox(w, h, d, x, y, z, group) {
+  const body = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: R.physMat, collisionFilterGroup: group || 1 });
   body.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2))); body.position.set(x, y, z);
   R.world.addBody(body); R.caseBodies.push(body); return body;
 }
@@ -358,7 +370,7 @@ function buildCase(rows) {
     const x = sx * (W / 2 + SIDE / 2);
     box(SIDE, rows * P + .5, D + .12, mPost, x, (top + bottom) / 2 + .05, .02);
     box(SIDE * .45, rows * P + .4, .03, mTrim, x, (top + bottom) / 2 + .05, D / 2 + .09, false); // inset bead
-    staticBox(SIDE, rows * P + 4, D + 2.2, x, (top + bottom) / 2, .5);
+    staticBox(SIDE, rows * P + 24, 4, x, (top + bottom) / 2, 1.6);
   }
   // crown molding
   box(W + SIDE * 2 + .22, .14, D + .3, mTrim, 0, top + .32, .06);
@@ -369,7 +381,7 @@ function buildCase(rows) {
     const y = top - r * P;
     box(W, PLANK, D, mPlank, 0, y - PLANK / 2, 0);
     box(W, PLANK * 1.5, .045, mTrim, 0, y - PLANK * .6, D / 2 + .02); // front lip
-    staticBox(W, PLANK, D, 0, y - PLANK / 2, 0);
+    staticBox(W, PLANK, D, 0, y - PLANK / 2, 0, CASE);
   }
   // plinth
   box(W + SIDE * 2 + .06, .26, D + .16, mPost, 0, bottom - .2, .04);
@@ -384,8 +396,8 @@ function buildCase(rows) {
   // physics bounds: floor, back, front glass, ceiling
   const fb = new CANNON.Body({ mass: 0, material: R.physMat }); fb.addShape(new CANNON.Plane()); fb.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fb.position.set(0, R.floorY, 0); R.world.addBody(fb); R.caseBodies.push(fb);
   staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, -D / 2 - .12);
-  staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, HOLD_Z + .9);
-  staticBox(W + 8, .2, 6, 0, top + 3, 0);
+  staticBox(W + 8, rows * P + 24, .2, 0, (top + bottom) / 2, LANE_Z + 1.3);
+  staticBox(W + 8, .2, 6, 0, top + 11, 0);   // (well out of sight)
   // wall sconces between shelves
   R.sconces = [];
   for (let r = 1; r < rows; r += 3) {
@@ -476,6 +488,36 @@ function onCollide(b, e) {
   if (v > 2.2) R.cb.onImpact && R.cb.onImpact(Math.min(1, v / 10));
   if (other && other.state === 'shelf' && !other.ash && !other.ate && v > 4.2) R.knock.push({ b: other, v: b.body.velocity.clone() });
 }
+// A book thrown upward swings out in front of the bookcase and flies up there, so it can't bang into the shelf above
+// where you picked it up. On the way down the shelves are solid again.
+function throwLoose(b, v) {
+  const k = R.wpp, up = v.vy < 0 && -v.vy > Math.abs(v.vx) * .3, side = v.vx * k * 1.15, speed = Math.hypot(v.vx, v.vy) * k;
+  let vy = -v.vy * k * 1.15 + 2;
+  if (vy > 0) {
+    // harder flicks go higher, up to a little past the top of the screen
+    const top = R.camera.position.y + R.visH / 2 - R.insetTopW + clamp(R.scroll, 0, 5) + LOOK_UP, most = Math.sqrt(2 * -GRAV * Math.max(1.2, top - b.grp.position.y + .5)), knee = most * .6;
+    if (vy > knee) vy = knee + (most - knee) * Math.tanh((vy - knee) / (most - knee));
+  }
+  const r = () => Math.random() - .5, s = Math.min(speed, 16);
+  // it tumbles the way your finger sent it, with a bit of wobble
+  setLoose(b, new CANNON.Vec3(clamp(side, -14, 14), vy, up ? 2 : -(1.5 + Math.random() * 2.5)), new CANNON.Vec3(-Math.sign(vy) * (1.5 + s * .32) + r() * 2, clamp(side, -8, 8) * .35 + r() * 2, clamp(-side, -8, 8) * .3 + r() * 2.5));
+  if (vy > 0 && b.body.velocity.z > 0) { b.fly = { t: 0 }; b.body.collisionFilterMask = ~CASE; R.follow = { b, home: R.scroll, t: 0 }; }
+}
+function flyBooks(dt) {
+  for (const b of R.books.values()) {
+    const f = b.fly; if (!f) continue; if (b.state !== 'loose' || !b.body) { b.fly = null; continue; }
+    f.t += dt; const v = b.body.velocity, z = b.body.position.z;
+    if ((v.y > 0 || z < LANE_Z - .15) && f.t < 2.5) v.z = clamp((LANE_Z - z) * 9, -3, 6);
+    else { v.z = -.5; b.body.collisionFilterMask = -1; b.fly = null; }
+  }
+}
+// if it flies up out of view, look up after it, then come back down with it
+function followBook(dt) {
+  const f = R.follow; if (!f) return; f.t += dt;
+  const y = f.b.grp.position.y, want = clamp(Math.min(f.home, R.caseTop + .55 - (y + .9)), R.scrollMin - LOOK_UP, R.scrollMax);
+  R.scroll = lerp(R.scroll, want, 1 - Math.exp(-dt * 11)); R.scrollVel = 0;
+  if (f.b.state !== 'loose' || f.t > 5 || (f.t > .5 && want === f.home && Math.abs(R.scroll - want) < .01)) R.follow = null;
+}
 function setLoose(b, vel, angVel) {
   b.state = 'loose';
   const body = makeBody(b, 'dyn');
@@ -524,7 +566,7 @@ function onDown(e) {
   R.canvas.setPointerCapture?.(e.pointerId);
   const p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending' };
   p.book = pickBook(e.clientX, e.clientY) || catchable(e.clientX, e.clientY);
-  R.ptr = p; R.scrollVel = 0;
+  R.ptr = p; R.scrollVel = 0; R.follow = null;
   // a book that's flying or tumbling is caught instantly; books at rest need a short hold
   if (p.book && p.book.state === 'loose' && p.book.body && p.book.body.velocity.length() > .6) { startHold(p); return; }
   if (p.book) p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') startHold(p); }, 230);
@@ -533,7 +575,7 @@ function onMove(e) {
   if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY); return; }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return;
   const now = performance.now();
-  p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 8) p.hist.shift();
+  p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 24) p.hist.shift();
   const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
   if (p.mode === 'pending' && Math.hypot(dx, dy) > 9) {
     clearTimeout(p.timer);
@@ -549,7 +591,7 @@ function onMove(e) {
 }
 function fingerVel(p) {
   const h = p.hist; if (h.length < 2) return { vx: 0, vy: 0 };
-  const a = h[0], b = h[h.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
+  const b = h[h.length - 1], a = h.find(q => b.t - q.t <= 100), dt = Math.max(16, b.t - a.t) / 1000;
   if (performance.now() - b.t > 90) return { vx: 0, vy: 0 };
   return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt };
 }
@@ -608,9 +650,7 @@ function endHold(x, y, v) {
     placeOnShelf(b, d.wasShelf ? d.from : -1);
     R.cb.onMenu && R.cb.onMenu(b.id);
   } else if (speed > 650) {
-    const vel = new CANNON.Vec3(v.vx * scale * 1.15, -v.vy * scale * 1.15 + 2, -(1.5 + Math.random() * 2.5));
-    const spin = speed * scale * .9;
-    b.slot = -1; setLoose(b, vel, new CANNON.Vec3((Math.random() - .5) * spin, (Math.random() - .5) * spin, (Math.random() - .5) * spin));
+    b.slot = -1; throwLoose(b, v);
     b.coverVel += .4;
   } else if (plan) {
     for (const [bk, sl] of plan) bk.slot = sl;
@@ -803,11 +843,12 @@ function frame(now) {
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
   if (!isFinite(R.scroll)) R.scroll = 0; if (!isFinite(R.scrollVel)) R.scrollVel = 0;
   // scroll inertia + bounds
-  if (!R.ptr || R.ptr.mode !== 'scroll') {
+  if ((!R.ptr || R.ptr.mode !== 'scroll') && !R.follow) {
     R.scroll += R.scrollVel * dt; R.scrollVel *= Math.pow(.04, dt);
     if (R.scroll < R.scrollMin) { R.scroll = lerp(R.scroll, R.scrollMin, 1 - Math.pow(.0005, dt)); R.scrollVel = 0; }
     if (R.scroll > R.scrollMax) { R.scroll = lerp(R.scroll, R.scrollMax, 1 - Math.pow(.0005, dt)); R.scrollVel = 0; }
   }
+  followBook(dt);
   // auto-scroll while dragging near edges
   if (R.drag) {
     const h = R.canvas.clientHeight, y = R.drag.sy;
@@ -846,7 +887,7 @@ function frame(now) {
   // physics
   let anyAwake = false;
   for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { anyAwake = true; break; }
-  if (anyAwake || R.drag) { R.world.step(1 / 60, dt, 3); R.dirty = true; R.settled = false; }
+  if (anyAwake || R.drag) { flyBooks(dt); R.world.step(1 / 120, dt, 7); R.dirty = true; R.settled = false; }
   else if (!R.settled) { R.settled = true; emitOrder(); }
   // books
   for (const b of R.books.values()) {
@@ -867,17 +908,9 @@ function frame(now) {
       }
     }
     if (b.state !== 'opening') {
-      // both covers are loose springs: they flap open and wobble while the book flies, then fall shut
-      const fly = clamp(b.coverVel, 0, 1.3);
-      b.coverVel *= Math.pow(.08, dt);
-      const tF = -fly * (.75 + .25 * Math.sin(R.time * 7.1 + b.ph));
-      const tB = fly * (.6 + .4 * Math.sin(R.time * 5.7 + b.ph * 1.7));
-      b.frontV += ((tF - b.coverAng) * 70 - b.frontV * 9) * dt; b.coverAng = clamp(b.coverAng + b.frontV * dt, -2.9, 0);
-      b.backV += ((tB - b.backAng) * 55 - b.backV * 8) * dt; b.backAng = clamp(b.backAng + b.backV * dt, 0, 2.9);
-      if (b.coverAng === 0 || b.coverAng === -2.9) b.frontV *= -.3;
-      if (b.backAng === 0 || b.backAng === 2.9) b.backV *= -.3;
+      BM.stepFlaps(b, dt, R.time);
     }
-    b.hinge.rotation.y = b.coverAng; b.backHinge.rotation.y = b.backAng;
+    poseCovers(b);
   }
   tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt);
@@ -924,8 +957,8 @@ export function init(canvas, cb) {
   world.defaultContactMaterial.friction = .45;
   R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
     insetTop: 120, insetBot: 100, mode: 'library', view: 'room', xf: 0, xfading: false, modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true, sconces: [] };
-  R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: pageEdgeTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
-  R.paperInside = new THREE.MeshStandardMaterial({ map: R.tex.paper, roughness: .95 });
+  R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
+  R.bookVisual = bookVisual; R.poseCovers = poseCovers;
   // lights
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a1408, .75));
   const key = new THREE.DirectionalLight(0xffd59a, 3.2); key.castShadow = true;
@@ -959,10 +992,16 @@ export function setBooks(list, opts = {}) {
   if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; }
   const ids = new Set(list.map(b => b.id));
   for (const [id, b] of R.books) if (!ids.has(id)) { disposeBook(b); R.books.delete(id); }
-  const loose = opts.loose || {};
+  const loose = { ...(opts.loose || {}) };
   for (const info of list) {
     let b = R.books.get(info.id);
-    if (b && b.state === 'shelf' && (b.info.swell || 0) !== (info.swell || 0)) { const slot = b.slot; disposeBook(b); R.books.delete(info.id); b = null; R.reslot = R.reslot || {}; R.reslot[info.id] = slot; }
+    if (b && (b.state === 'shelf' || b.state === 'loose') && b.info.id && dmgKey(b.info) !== dmgKey(info)) {
+      // something has happened to this copy: make it again, in the same place
+      if (b.state === 'loose' && !loose[info.id]) { const p = b.grp.position, q = b.grp.quaternion; loose[info.id] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w]; }
+      const slot = b.slot; if (R.closeup === b) R.closeup = null; if (R.follow && R.follow.b === b) R.follow = null;
+      disposeBook(b); R.books.delete(info.id); b = null; R.reslot = R.reslot || {}; R.reslot[info.id] = slot;
+      if (R.hoop) Hoop.dropReady(R.hoop);
+    }
     if (!b) {
       b = makeBook(info); R.books.set(info.id, b);
       if (R.reslot && R.reslot[info.id] != null) { b.slot = R.reslot[info.id]; delete R.reslot[info.id]; }
