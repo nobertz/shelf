@@ -1,6 +1,6 @@
 // Shelf service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v35';
+const VERSION = 'shelf-v36';
 const CORE = [
   './',
   './index.html',
@@ -10,9 +10,11 @@ const CORE = [
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png',
-  './lib3d.js?v=35',
-  './scene.js?v=35',
-  './books.js?v=35',
+  './lib3d.js?v=36',
+  './scene.js?v=36',
+  './books.js?v=36',
+  './unrar.js',
+  './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg'
 ];

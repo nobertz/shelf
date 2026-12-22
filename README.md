@@ -24,12 +24,17 @@ Upload the new `index.html` to the same repository, replacing the old one. Then 
 
 ## Book formats
 
-Shelf opens **PDF**, **EPUB**, plain text (**.txt**, including Project Gutenberg files), **Markdown** (.md), **web pages** (.html) and comics (**.cbz**). Tap **Import Books** and pick them in the Files app.
+Tap **Import Books** and pick files in the Files app. Shelf opens:
 
-- **EPUB, text, Markdown and web pages** are laid out into real book pages, with chapters in Contents, their own cover (or a cloth title page when there isn't one), and everything the PDF reader does: search, highlights, notes, bookmarks, ink, and the 3D rooms.
-- **Text Size and Font** (Serif or Sans) appear in **Aa** for these books. Changing them re-lays out the book; your place, highlights, bookmarks and torn-out pages move with the text.
-- **Comics (CBZ)** show one picture per page.
-- Books bought from Kindle or Apple Books are copy-protected and can't be opened. DRM-free EPUBs (Project Gutenberg, Standard Ebooks, many indie stores) work.
+- **Books:** PDF, EPUB, Kindle books (MOBI, AZW, AZW3, PRC) and FictionBook (FB2).
+- **Documents:** Word (DOCX), OpenDocument (ODT), RTF, plain text (TXT, including Project Gutenberg files), Markdown and web pages (HTML).
+- **Comics:** CBZ, CBR and CBT, one picture per page.
+
+Everything except PDFs and comics is laid out into real book pages, with chapters in Contents (built from the headings when the file has no table of contents), its own cover or a cloth title page, and everything the PDF reader does: search, highlights, notes, bookmarks, ink, and the 3D rooms. **Aa → Text Size and Font** (Serif or Sans) re-lay out the book in place; your place, highlights, bookmarks and torn-out pages move with the text.
+
+Books bought from Kindle or Apple Books are copy-protected (DRM) and can't be opened; Shelf says so when you try. DRM-free books from Project Gutenberg, Standard Ebooks and many indie stores work. Old Word files (.doc) aren't supported; save them as .docx.
+
+CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT, see `vendor-unrar-LICENSE.md`).
 
 ## Good to know
 

@@ -471,13 +471,13 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <main id="view"></main>
 <nav id="tabbar"></nav>
 <div id="reader" hidden></div>
-<input type="file" id="filepick" accept="application/pdf,.pdf,application/epub+zip,.epub,text/plain,.txt,text/markdown,.md,.markdown,text/html,.html,.htm,.cbz,application/vnd.comicbook+zip,application/zip" multiple hidden>
+<input type="file" id="filepick" accept="application/pdf,.pdf,application/epub+zip,.epub,.mobi,.azw,.azw3,.prc,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.odt,.rtf,application/rtf,.fb2,text/plain,.txt,text/markdown,.md,.markdown,text/html,.html,.htm,.cbz,.cbr,.cbt,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/zip,application/x-rar-compressed" multiple hidden>
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=35"></script>
-<script src="books.js?v=35"></script>
-<script src="lib3d.js?v=35" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=36"></script>
+<script src="books.js?v=36"></script>
+<script src="lib3d.js?v=36" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -684,7 +684,8 @@ function cleanTitle(t,fname){
 }
 /* books: PDFs go through pdf.js; EPUB, text, Markdown, HTML and comics through books.js, which hands back a pdf.js-like document */
 const bookFmt=b=>(b&&b.fmt)||'pdf';
-const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic'};
+const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
+const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Shelf can’t open it':`Couldn't open this ${fname}`;
 const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
@@ -700,7 +701,7 @@ async function renderCover(doc,n=1,w=360){
 }
 async function importFiles(files){
   files=[...files].filter(f=>Books.formatOf(f.name,f.type));
-  if(!files.length){toast('Choose PDF, EPUB, text or comic (CBZ) files');return;}
+  if(!files.length){toast('Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics');return;}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const t=toast('Importing…',{sticky:true});let added=0,dup=0,relinked=0;
   for(let n=0;n<files.length;n++){
@@ -725,7 +726,7 @@ async function importFiles(files){
       await DB.put('files',{id,blob});await DB.put('books',b);
       const i=BOOKS.findIndex(x=>x.id===id);if(i>=0)BOOKS[i]=b;else BOOKS.push(b);
       doc.destroy();
-    }catch(e){console.error(e);toast(`Couldn't import ${f.name}`);await new Promise(r=>setTimeout(r,1200));}
+    }catch(e){console.error(e);toast(e&&e.drm?`“${f.name}” is copy-protected (DRM), so Shelf can’t open it`:`Couldn't import ${f.name}`);await new Promise(r=>setTimeout(r,1500));}
   }
   t.close();await reloadBooks();render();
   const msg=[added&&`Added ${added} book${added>1?'s':''}`,relinked&&`Restored ${relinked}`,dup&&`${dup} already in library`].filter(Boolean).join(' · ');
@@ -842,7 +843,7 @@ async function doShare(data,fallback){
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}
 async function sharePdf(b){
   const rec=await DB.get('files',b.id);if(!rec)return toast('The book file is missing');const fmt=bookFmt(b);
-  const file=new File([rec.blob],safeName(b.title)+'.'+({md:'md',txt:'txt',html:'html',epub:'epub',cbz:'cbz'}[fmt]||'pdf'),{type:Books.MIME[fmt]||'application/pdf'});
+  const file=new File([rec.blob],safeName(b.title)+'.'+(Books.FILE_EXT[fmt]||'pdf'),{type:Books.MIME[fmt]||'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))doShare({files:[file],title:b.title},()=>download(file,file.name));
   else download(file,file.name);
 }
@@ -1282,7 +1283,7 @@ async function openBook(id,page){
     // the text size changed since this book was last laid out: carry everything over to the new pages
     if(R.doc.reflow&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
     if(R.doc.reflow)b.lay=R.doc.key;}
-  catch(e){console.error(e);R.open=false;closeReaderUI();toast(`Couldn't open this ${fname}`);return;}
+  catch(e){console.error(e);R.open=false;closeReaderUI();toast(openErr(e,fname));return;}
   const doc=R.doc;R.num=doc.numPages;
   const p1=await doc.getPage(1);const v1=p1.getViewport({scale:1});
   R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
@@ -1906,9 +1907,36 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){R.activeMs+=Date.now()-R.activeSince;saveProgress.now();recordSession();}else R.activeSince=Date.now();
 });
 // re-lay out a reflowable book with the new text size/font, keeping your place
-const reflowSoon=debounce(async()=>{if(!R.open||!R.doc||!R.doc.reflow)return;const id=R.book.id,reveal=$('#reader').classList.contains('reveal');closeOverlays();await closeReader();await openBook(id);},650);
+const reflowSoon=debounce(()=>reflowInPlace(),350);
+async function reflowInPlace(){
+  if(!R.open||!R.doc||!R.doc.reflow)return;
+  const b=R.book,old=R.doc,pos=getPos();
+  const doc=Books.relayout(old,readOpts(b));if(doc.key===old.key){doc.destroy();return;}
+  // the character at the top of the screen, so the same words stay in view
+  const p=clamp(pos.p,0,old.numPages-1),a=old.pageStart(p),z=p+1<old.numPages?old.pageStart(p+1):a,cs=a+Math.round(clamp(pos.f||0,0,1)*(z-a));
+  saveProgress.now();
+  await migrateLayout(b,doc);
+  for(const t of R.tasks.values())try{t.cancel();}catch(e){}
+  R.io&&R.io.disconnect();
+  const keep=$$('#pages .pg canvas');
+  Object.assign(R,{doc,num:doc.numPages,slots:[],pgs:[],cssW:[],cssH:[],offsets:[],vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
+    thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null});
+  const v1=(await doc.getPage(1)).getViewport({scale:1});R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
+  R.annots=await DB.byBook('annots',b.id);
+  $('#pages').innerHTML='';keep.forEach(c=>{c.width=c.height=0;});
+  buildPages();layout();
+  const np=doc.pageOf(cs),ns=doc.pageStart(np),ne=np+1<doc.numPages?doc.pageStart(np+1):ns;
+  R.cur=-1;goTo(np,SET.vertical&&ne>ns?clamp((cs-ns)/(ne-ns),0,.95):0);
+  R.slots.forEach(s=>R.io.observe(s));
+  buildScrubber();updateUI();applyDmgReader();
+  for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
+  if(b.pages!==R.num){b.pages=R.num;saveBook(b);}
+  try{old.destroy();}catch(e){}
+  // the 3D rooms build their book from the page count, so rebuild it there
+  if(SET.scene&&window.Fireside&&Fireside.active()){stopFireside();startFireside();}
+}
 async function migrateLayout(b,doc){
-  const prev=b.lay.split('|');const old=Books.relayout(doc,{size:+prev[0]||1,font:prev[1]||'serif'});
+  const old=Books.relayout(doc,Books.parseKey(b.lay));
   const mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
   b.lastPage=mapPage(b.lastPage||0);b.lastOffset=0;b.progress=doc.numPages?(b.lastPage+1)/doc.numPages:0;b.pages=doc.numPages;
   for(const a of await DB.byBook('annots',b.id)){
