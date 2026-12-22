@@ -40,7 +40,7 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 
 - **Works offline** after the first launch.
 - **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
-- **Reading time:** each reading session is already logged in the background, ready for the gamification features later.
+- **Streaks and stats:** Home shows your streak, today's minutes, this week, a reading calendar, your yearly book goal and a chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
 
 ## Fireplace
 
