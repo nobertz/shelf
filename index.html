@@ -471,12 +471,13 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <main id="view"></main>
 <nav id="tabbar"></nav>
 <div id="reader" hidden></div>
-<input type="file" id="filepick" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="filepick" accept="application/pdf,.pdf,application/epub+zip,.epub,text/plain,.txt,text/markdown,.md,.markdown,text/html,.html,.htm,.cbz,application/vnd.comicbook+zip,application/zip" multiple hidden>
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=34"></script>
-<script src="lib3d.js?v=34" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=35"></script>
+<script src="books.js?v=35"></script>
+<script src="lib3d.js?v=35" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -579,7 +580,7 @@ const DB={db:null,mem:null,
   async del(s,k){if(this.mem){this.mem[s].delete(k);return;}return this.req(s,'readwrite',o=>{o.delete(k);});},
   async byBook(s,id){if(this.mem)return[...this.mem[s].values()].filter(a=>a.bookId===id);return this.req(s,'readonly',o=>o.index('bookId').getAll(id));},
 };
-const DEF={sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library',scene:'',sceneSound:true};
+const DEF={rfs:1,rfont:'serif',sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library',scene:'',sceneSound:true};
 let SET={...DEF};
 async function loadSettings(){try{const r=await DB.get('kv','settings');if(r)SET={...DEF,...r.v};}catch(e){}}
 function saveSettings(){DB.put('kv',{k:'settings',v:SET}).catch(()=>{});}
@@ -678,8 +679,17 @@ async function hashId(buf){
 function cleanTitle(t,fname){
   t=(t||'').replace(/^Microsoft (Word|PowerPoint) - /i,'').trim();
   if(!t||t.length<2||/^(untitled|document|doc\d*|title|\d+)$/i.test(t)||/\.(docx?|pdf|indd|pptx?|tex)$/i.test(t))
-    t=fname.replace(/\.pdf$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim();
+    t=fname.replace(/\.[a-z0-9]+$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim();
   return t;
+}
+/* books: PDFs go through pdf.js; EPUB, text, Markdown, HTML and comics through books.js, which hands back a pdf.js-like document */
+const bookFmt=b=>(b&&b.fmt)||'pdf';
+const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic'};
+const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',name:b&&b.fileName});
+async function openDocument(buf,fmt,opt){
+  if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
+  try{await ensurePdfjs();}catch(e){}
+  return Books.open(buf,fmt,opt||{});
 }
 async function renderCover(doc,n=1,w=360){
   const page=await doc.getPage(n);const vp1=page.getViewport({scale:1});const vp=page.getViewport({scale:w/vp1.width});
@@ -689,9 +699,8 @@ async function renderCover(doc,n=1,w=360){
   const url=c.toDataURL('image/jpeg',.82);c.width=c.height=0;return url;
 }
 async function importFiles(files){
-  files=[...files].filter(f=>/pdf/i.test(f.type)||/\.pdf$/i.test(f.name));
-  if(!files.length){toast('Choose PDF files');return;}
-  let lib;try{lib=await ensurePdfjs();}catch(e){toast("Couldn't load the PDF engine — check your connection");return;}
+  files=[...files].filter(f=>Books.formatOf(f.name,f.type));
+  if(!files.length){toast('Choose PDF, EPUB, text or comic (CBZ) files');return;}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const t=toast('Importing…',{sticky:true});let added=0,dup=0,relinked=0;
   for(let n=0;n<files.length;n++){
@@ -700,15 +709,17 @@ async function importFiles(files){
       const buf=await f.arrayBuffer();const id=await hashId(buf);
       const ex=book(id);
       if(ex&&ex.hasFile){dup++;continue;}
-      const blob=new Blob([buf],{type:'application/pdf'});
-      const doc=await lib.getDocument(docOpts(buf)).promise;
+      const fmt=Books.formatOf(f.name,f.type);
+      const blob=new Blob([buf],{type:Books.MIME[fmt]||'application/octet-stream'});
+      const doc=await openDocument(buf,fmt,readOpts({fileName:f.name}));
       let info={};try{info=(await doc.getMetadata()).info||{};}catch(e){}
       let b;
-      if(ex){b={...ex,hasFile:true,pages:doc.numPages};if(!b.cover)b.cover=await renderCover(doc);relinked++;}
+      if(ex){b={...ex,hasFile:true,pages:doc.numPages,fmt};if(doc.key)b.lay=doc.key;if(!b.cover)b.cover=await renderCover(doc);relinked++;}
       else{
         const minOrder=BOOKS.reduce((m,x)=>Math.min(m,x.order??0),0);
         b={id,title:cleanTitle(info.Title,f.name),author:(info.Author||'').trim()||'Unknown Author',cover:await renderCover(doc),pages:doc.numPages,
-           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:f.size,fileName:f.name,readSeconds:0,hasFile:true};
+           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:f.size,fileName:f.name,readSeconds:0,hasFile:true,fmt};
+        if(doc.key)b.lay=doc.key;
         added++;
       }
       await DB.put('files',{id,blob});await DB.put('books',b);
@@ -789,8 +800,8 @@ async function imageToCover(file){
   finally{URL.revokeObjectURL(url);}
 }
 async function coverFromPage(b,n){
-  const lib=await ensurePdfjs();const rec=await DB.get('files',b.id);if(!rec)throw new Error('no file');
-  const doc=await lib.getDocument(docOpts(await rec.blob.arrayBuffer())).promise;
+  const rec=await DB.get('files',b.id);if(!rec)throw new Error('no file');
+  const doc=await openDocument(await rec.blob.arrayBuffer(),bookFmt(b),readOpts(b));
   try{return await renderCover(doc,clamp(n,1,doc.numPages));}finally{doc.destroy();}
 }
 function editDetails(b){
@@ -830,8 +841,8 @@ async function doShare(data,fallback){
 }
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}
 async function sharePdf(b){
-  const rec=await DB.get('files',b.id);if(!rec)return toast('PDF file is missing');
-  const file=new File([rec.blob],safeName(b.title)+'.pdf',{type:'application/pdf'});
+  const rec=await DB.get('files',b.id);if(!rec)return toast('The book file is missing');const fmt=bookFmt(b);
+  const file=new File([rec.blob],safeName(b.title)+'.'+({md:'md',txt:'txt',html:'html',epub:'epub',cbz:'cbz'}[fmt]||'pdf'),{type:Books.MIME[fmt]||'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))doShare({files:[file],title:b.title},()=>download(file,file.name));
   else download(file,file.name);
 }
@@ -876,7 +887,7 @@ function sortMenu(anchor){
 }
 function libMoreMenu(anchor){
   openMenu(anchor,[
-    {label:'Import PDFs…',icon:I.plus,on:doImport},
+    {label:'Import Books…',icon:I.plus,on:doImport},
     {label:'Select',icon:I.checkc,on:()=>{S.select=new Set();render();}},
     {label:'Collections…',icon:I.folder,on:manageCollections},
     'sep',
@@ -947,7 +958,7 @@ function renderTabbar(){
   }
   nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'?' on':''}" data-tab="library">${I.lib}Library</button><button class="tab${SET.tab==='hoops'?' on':''}" data-tab="hoops">${I.hoop}Hoops</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
-function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import PDFs</button></div>`;}
+function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
   if(!allColls().some(c=>c.id===SET.coll)){SET.coll='all';}
   const sel=S.select;const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
@@ -1255,10 +1266,11 @@ async function openBook(id,page){
   const b=book(id);if(!b||R.open)return;
   if(isAshes(b)){ashesPrompt(b);return;}
   if(isEaten(b)){eatenPrompt(b);return;}
-  if(!b.hasFile){toast(`Choose the PDF for “${b.title}”`);doImport();return;}
-  let lib;try{lib=await ensurePdfjs();}catch(e){toast("Couldn't load the PDF engine — check your connection");return;}
+  const fmt=bookFmt(b),fname=FMT_NAME[fmt]||'file';
+  if(!b.hasFile){toast(`Choose the ${fname} for “${b.title}”`);doImport();return;}
+  if(fmt==='pdf'){try{await ensurePdfjs();}catch(e){toast("Couldn't load the PDF engine — check your connection");return;}}
   const rec=await DB.get('files',id);
-  if(!rec){b.hasFile=false;await saveBook(b);render();toast('The PDF is missing — tap the book to re-add it');return;}
+  if(!rec){b.hasFile=false;await saveBook(b);render();toast(`The ${fname} is missing — tap the book to re-add it`);return;}
   if(!$('#scroller'))buildReaderDOM();
   Object.assign(R,{open:true,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
@@ -1266,8 +1278,11 @@ async function openBook(id,page){
   const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
   if(window.Lib3D&&L3.ok&&!document.body.classList.contains('opening3d')){Lib3D.setActive(false);$('#stage').classList.remove('on');}
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
-  try{R.doc=await lib.getDocument(docOpts(await rec.blob.arrayBuffer())).promise;}
-  catch(e){console.error(e);R.open=false;closeReaderUI();toast("Couldn't open this PDF");return;}
+  try{const buf=await rec.blob.arrayBuffer();R.doc=await openDocument(buf,fmt,readOpts(b));
+    // the text size changed since this book was last laid out: carry everything over to the new pages
+    if(R.doc.reflow&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
+    if(R.doc.reflow)b.lay=R.doc.key;}
+  catch(e){console.error(e);R.open=false;closeReaderUI();toast(`Couldn't open this ${fname}`);return;}
   const doc=R.doc;R.num=doc.numPages;
   const p1=await doc.getPage(1);const v1=p1.getViewport({scale:1});
   R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
@@ -1423,7 +1438,7 @@ async function buildText(i,page){
   const tl=document.createElement('div');tl.className='textLayer';pg.append(tl);
   try{
     const sf=parseFloat(pg.style.getPropertyValue('--scale-factor'));
-    await pdfjsLib.renderTextLayer({textContentSource:page.streamTextContent(),container:tl,viewport:page.getViewport({scale:sf}),textDivs:[]}).promise;
+    await pdfjsLib.renderTextLayer({textContentSource:page.streamTextContent?page.streamTextContent():await page.getTextContent(),container:tl,viewport:page.getViewport({scale:sf}),textDivs:[]}).promise;
     const eoc=document.createElement('div');eoc.className='endOfContent';tl.append(eoc);
     if(R.search&&R.search.q)markText(tl,R.search.q);
     if(R.pendingMark===i){R.pendingMark=null;focusMark(i);}
@@ -1629,6 +1644,8 @@ function openDisplay(anchor){
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
     <div class="d-row"><span>Scene</span><div class="seg">${[['','Off'],['fire','Fireplace'],['rain','Garden'],['park','Park']].map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
+    ${R.doc&&R.doc.reflow?`<div class="d-row"><span>Text Size</span><div class="zoom"><button data-fs="-1" aria-label="Smaller text">A−</button><span id="fsv">${Math.round((SET.rfs||1)*100)}%</span><button data-fs="1" aria-label="Larger text">A+</button></div></div>
+    <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>`:''}
     <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
     ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Buy a New Copy</button></div>':''}
@@ -1639,6 +1656,8 @@ function openDisplay(anchor){
   c.onclick=e=>{
     const t=e.target;
     if(t.closest('[data-d=newcopy]')){closeOverlays();newCopy(R.book);return;}
+    const fsb=t.closest('[data-fs]');if(fsb){const steps=[.8,.9,1,1.12,1.25,1.4,1.6,1.85];let k=steps.findIndex(x=>x>=(SET.rfs||1)-.001);if(k<0)k=2;k=clamp(k+ +fsb.dataset.fs,0,steps.length-1);if(steps[k]!==SET.rfs){SET.rfs=steps[k];saveSettings();$('#fsv',c).textContent=Math.round(SET.rfs*100)+'%';reflowSoon();}return;}
+    const fnb=t.closest('[data-font]');if(fnb){if(SET.rfont!==fnb.dataset.font){SET.rfont=fnb.dataset.font;saveSettings();$$('[data-font]',c).forEach(x=>x.classList.toggle('on',x===fnb));reflowSoon();}return;}
     const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
@@ -1886,6 +1905,25 @@ document.addEventListener('visibilitychange',()=>{
   if(!R.open)return;
   if(document.hidden){R.activeMs+=Date.now()-R.activeSince;saveProgress.now();recordSession();}else R.activeSince=Date.now();
 });
+// re-lay out a reflowable book with the new text size/font, keeping your place
+const reflowSoon=debounce(async()=>{if(!R.open||!R.doc||!R.doc.reflow)return;const id=R.book.id,reveal=$('#reader').classList.contains('reveal');closeOverlays();await closeReader();await openBook(id);},650);
+async function migrateLayout(b,doc){
+  const prev=b.lay.split('|');const old=Books.relayout(doc,{size:+prev[0]||1,font:prev[1]||'serif'});
+  const mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
+  b.lastPage=mapPage(b.lastPage||0);b.lastOffset=0;b.progress=doc.numPages?(b.lastPage+1)/doc.numPages:0;b.pages=doc.numPages;
+  for(const a of await DB.byBook('annots',b.id)){
+    if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(r[0],r[1]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}
+    else a.page=mapPage(a.page);
+    await DB.put('annots',a);
+  }
+  // torn-out leaves move with their text (a leaf is two pages back to back)
+  const d=b.damage;if(d&&d.torn&&Object.keys(d.torn).length){
+    const first=(b.coverPage==null||b.coverPage===1)&&doc.numPages>2?1:0,nt={};
+    for(const [k,t] of Object.entries(d.torn)){const np=mapPage(+k);if(np<first)continue;const mate=(np-first)%2===0?np+1:np-1;const leaf=[np,mate].filter(q=>q>=first&&q<doc.numPages).sort((x,y)=>x-y);for(const q of leaf)nt[q]={...t,leaf};}
+    d.torn=nt;
+  }
+  b.lay=doc.key;await saveBook(b);
+}
 function closeReaderUI(){$('#reader').hidden=true;$('#view').hidden=false;$('#tabbar').hidden=false;}
 async function closeReader(){
   if(!R.open)return;

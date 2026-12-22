@@ -22,6 +22,15 @@ Privacy: only the app's code is public. Your PDFs, highlights and notes stay on 
 
 Upload the new `index.html` to the same repository, replacing the old one. Then edit `sw.js` and change `shelf-v1` to `shelf-v2` (then v3, and so on) so your phone picks up the change. To load the new version, close Shelf fully and reopen it.
 
+## Book formats
+
+Shelf opens **PDF**, **EPUB**, plain text (**.txt**, including Project Gutenberg files), **Markdown** (.md), **web pages** (.html) and comics (**.cbz**). Tap **Import Books** and pick them in the Files app.
+
+- **EPUB, text, Markdown and web pages** are laid out into real book pages, with chapters in Contents, their own cover (or a cloth title page when there isn't one), and everything the PDF reader does: search, highlights, notes, bookmarks, ink, and the 3D rooms.
+- **Text Size and Font** (Serif or Sans) appear in **Aa** for these books. Changing them re-lays out the book; your place, highlights, bookmarks and torn-out pages move with the text.
+- **Comics (CBZ)** show one picture per page.
+- Books bought from Kindle or Apple Books are copy-protected and can't be opened. DRM-free EPUBs (Project Gutenberg, Standard Ebooks, many indie stores) work.
+
 ## Good to know
 
 - **Works offline** after the first launch.
