@@ -475,9 +475,9 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=37"></script>
-<script src="books.js?v=37"></script>
-<script src="lib3d.js?v=37" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=38"></script>
+<script src="books.js?v=38"></script>
+<script src="lib3d.js?v=38" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -892,6 +892,7 @@ function libMoreMenu(anchor){
     {label:'Select',icon:I.checkc,on:()=>{S.select=new Set();render();}},
     {label:'Collections…',icon:I.folder,on:manageCollections},
     'sep',
+    {label:'Follow High Throws',checked:SET.follow!==false,on:()=>{SET.follow=SET.follow===false;saveSettings();if(window.Lib3D)Lib3D.setFollow(SET.follow);toast(SET.follow?'The view follows really hard throws':'The view stays put when you throw a book');}},
     {label:'Storage & Backup…',icon:I.info,on:storageSheet},
   ]);
 }
@@ -948,7 +949,7 @@ function render(){
     Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{},slots:SET.slots||{}});
     requestAnimationFrame(l3Insets);
   }
-  dryCovers();
+  if(!dryQ)dryQ=setTimeout(()=>{dryQ=0;if(!R.open)dryCovers();},6000);
   ensureFx();
 }
 function renderTabbar(){
@@ -1099,13 +1100,13 @@ function l3Init(){
       onHold:on=>{Lib3D.showOptions(on);document.body.classList.toggle('holding3d',on);},
       onSwipe:dir=>switchTab(dir),
       onHoop:(ev,st)=>hoopHud(ev,st),
-      chewMask:(c,bites)=>Hearth.chewMask(c,bites)});
-    Lib3D.setHoopBest(SET.hoopBest||0);
+      chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all)});
+    Lib3D.setHoopBest(SET.hoopBest||0);Lib3D.setFollow(SET.follow!==false);
     L3.ok=true;
   }catch(e){console.warn('3D unavailable',e);L3.ok=false;}
   return L3.ok;
 }
-addEventListener('lib3d',()=>{if(!R.open)render();});
+addEventListener('lib3d',()=>{if(!R.open)render();setTimeout(warmRoom,2500);});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
 function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,eaten:(b.damage?.chew||0)>=.999,bites:b.damage?.bites||[],slob:window.Hearth?Math.round(Hearth.slobNow(b.damage)*10)/10:0,seed:b.damage?.seed||0,clean:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
@@ -1392,10 +1393,12 @@ function setChrome(v){R.chrome=v;$('#reader').classList.toggle('nochrome',!v);cl
 function applyBrightness(){$('#dim')&&($('#dim').style.opacity=String(clamp(1-SET.brightness,0,.75)));}
 
 /* rendering pipeline */
-function schedule(){if(!R.open)return;if(R.loopRunning){R.loopAgain=true;return;}R.loopRunning=true;requestAnimationFrame(renderLoop);}
+// in a 3D room the normal pages are hidden, so they aren't drawn at all (they catch up when you switch the scene off)
+const in3d=()=>!!(SET.scene&&window.Fireside&&Fireside.active());
+function schedule(){if(!R.open||in3d())return;if(R.loopRunning){R.loopAgain=true;return;}R.loopRunning=true;requestAnimationFrame(renderLoop);}
 async function renderLoop(){
   try{
-    while(R.open){
+    while(R.open&&!in3d()){
       R.loopAgain=false;
       const want=[...R.vis].sort((a,b)=>Math.abs(a-R.cur)-Math.abs(b-R.cur));
       evict();
@@ -1617,7 +1620,9 @@ function reqThumb(p,urgent){
 async function thumbLoop(){
   R.tqBusy=true;const doc=R.doc;
   try{while(R.tq.length&&doc===R.doc){
-    const p=R.tq.shift();if(R.thumbs.has(p))continue;
+    // little pictures for the page scrubber: one at a time, once the book has settled, so they don't get in the way
+    await new Promise(r=>setTimeout(r,R.open&&Date.now()-R.activeSince<1800?1800:in3d()?90:0));if(doc!==R.doc)break;
+    const p=R.tq.shift();if(p==null||R.thumbs.has(p))continue;
     const page=await doc.getPage(p+1);const v1=page.getViewport({scale:1});const vp=page.getViewport({scale:90/v1.width});
     const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
     await page.render({canvasContext:ctx,viewport:vp}).promise;if(doc!==R.doc)break;
@@ -1978,7 +1983,7 @@ async function redoCover(b){
   if(!window.Hearth||!b.damage)return;const d=b.damage;
   try{b.coverDmg=await Hearth.damagedCover(b.cover,d,b.title);d.look={wet:Hearth.wetNow(d),slob:Hearth.slobNow(d)};}catch(e){}
 }
-let dryT=0;
+let dryT=0,dryQ=0;
 async function dryCovers(){
   if(!window.Hearth||Date.now()-dryT<6e5)return;dryT=Date.now();let n=0;
   for(const b of [...BOOKS]){
@@ -2018,7 +2023,16 @@ function startFireside(){
     addEventListener('lib3d',()=>{if(R.open&&SET.scene)startFireside();},{once:true});return;
   }
   try{
-    Fireside.init(rd,{
+    fsInit();
+    const s0=R.sizes[0]||{w:1,h:1.45};
+    // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
+    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan&&Math.abs(SET.fsPan.y)<.9?SET.fsPan:null,skipFirst:R.book.coverPage==null||R.book.coverPage===1,env:SET.scene});
+    rd.classList.add('scene');Hearth.start(SET.sceneSound,SET.scene);
+    for(const t of R.tasks.values())try{t.cancel();}catch(e){}for(const i of [...R.rendered])unrender(i);
+  }catch(e){firesideFailed(e);}
+}
+function fsInit(){
+    Fireside.init($('#reader'),{
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
       onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
       onTap:()=>setChrome(!R.chrome),
@@ -2031,7 +2045,7 @@ function startFireside(){
       coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
       chewCover:(c,bites,slob)=>Hearth.chewCover(c,bites,slob),
-      chewMask:(c,bites)=>Hearth.chewMask(c,bites),
+      chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all),
       chewPage:(c,f,mirror,bites,slob)=>Hearth.chewPage(c,f,mirror,bites,slob),
       // the dog gave it back (or ate it): keep the bite marks, the slobber, and how much of it he's chewed
       onBookChew:async st=>{const b=R.book;if(!b)return;const d=dmgOf(b);d.chew=Math.max(d.chew||0,Math.min(1,st.chew||0));d.bites=st.bites||[];d.slob=Math.max(Hearth.slobNow(d),Math.min(1,st.slob||0));d.slobAt=Date.now();
@@ -2051,18 +2065,20 @@ function startFireside(){
         await redoCover(b);
         await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
     },{assetBase:'assets/'});
-    const s0=R.sizes[0]||{w:1,h:1.45};
-    // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
-    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan,skipFirst:R.book.coverPage==null||R.book.coverPage===1,env:SET.scene});
-    rd.classList.add('scene');Hearth.start(SET.sceneSound,SET.scene);
-  }catch(e){firesideFailed(e);}
+}
+// get your reading room ready quietly in the background, once you've stopped touching the screen, so the first book opens fast
+let lastTouch=0;addEventListener('pointerdown',()=>{lastTouch=Date.now();},{capture:true,passive:true});
+function warmRoom(){
+  if(!SET.scene||R.open||!window.Fireside)return;
+  if(document.hidden||Date.now()-lastTouch<1500||document.body.classList.contains('opening3d')){setTimeout(warmRoom,1200);return;}
+  try{if(!$('#scroller'))buildReaderDOM();fsInit();Promise.resolve(Fireside.warm(SET.scene)).catch(()=>{});}catch(e){}
 }
 function firesideFailed(e){
   console.error('fireplace',e);try{window.Fireside&&Fireside.close();}catch(er){}
   $('#reader').classList.remove('scene');Hearth.stop();
   toast("The fireplace room couldn't start: "+String(e&&e.message||e).slice(0,90),{ms:6000});
 }
-function stopFireside(){$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();}
+function stopFireside(){$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();if(R.open)schedule();}
 function mountScene(r){
   r.addEventListener('pointerdown',()=>{if(SET.scene&&SET.sceneSound)Hearth.unlock();},{capture:true,passive:true});
 }

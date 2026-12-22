@@ -74,8 +74,8 @@ export function charBody(src, out) {
 
 /* ---------------- shape ---------------- */
 // a page block; on the top and bottom ends the texture is turned so the page lines run from the spine to the edge
-export function blockGeom() {
-  const g = new THREE.BoxGeometry(1, 1, 1, 14, 10, 4), n = g.attributes.normal, uv = g.attributes.uv, p = g.attributes.position;
+export function blockGeom(plain) {
+  const g = plain ? new THREE.BoxGeometry(1, 1, 1) : new THREE.BoxGeometry(1, 1, 1, 14, 10, 4), n = g.attributes.normal, uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < n.count; i++) if (Math.abs(n.getY(i)) > .5) uv.setXY(i, p.getZ(i) + .5, p.getX(i) + .5);
   return g;
 }
@@ -100,6 +100,37 @@ export function bendBlock(g, C, side, sOf, yOf) {
 // a second set of coordinates laid flat across the book (spine to outer edge, bottom to top), so one mask of
 // where the dog has bitten chunks out cuts the covers, the page edges and the spine all in the same place
 export function flatUV(geom, f) { const p = geom.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { a[i * 2] = f(p.getX(i)); a[i * 2 + 1] = p.getY(i) + .5; } geom.setAttribute('uv1', new THREE.BufferAttribute(a, 2)); }
+
+// A closed book at rest, baked from all its parts into one mesh with one piece per material: a shelf full of books
+// then costs a few draws each instead of twenty. `skip` leaves out materials you can't see while it's shut
+export function bakeBook(root, skip) {
+  const by = new Map(), M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert();
+  root.traverse(o => {
+    if (!o.isMesh || !o.visible) return;
+    const g = o.geometry, a = g.attributes, ix = g.index, mats = Array.isArray(o.material) ? o.material : null;
+    M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M);
+    for (const r of mats ? g.groups : [{ start: 0, count: ix.count, materialIndex: 0 }]) {
+      const m = mats ? mats[r.materialIndex] : o.material; if (skip.includes(m)) continue;
+      let b = by.get(m); if (!b) by.set(m, b = { p: [], n: [], u: [], u1: [], i: [] });
+      const seen = new Map();
+      for (let k = r.start; k < r.start + r.count; k++) {
+        const j = ix.getX(k); let t = seen.get(j);
+        if (t == null) {
+          t = b.p.length / 3; seen.set(j, t);
+          v.fromBufferAttribute(a.position, j).applyMatrix4(M); b.p.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(a.normal, j).applyMatrix3(N).normalize(); b.n.push(v.x, v.y, v.z);
+          b.u.push(a.uv.getX(j), a.uv.getY(j)); b.u1.push(a.uv1.getX(j), a.uv1.getY(j));
+        }
+        b.i.push(t);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry(), p = [], n = [], u = [], u1 = [], idx = [], mats = [];
+  for (const [m, b] of by) { const off = p.length / 3; g.addGroup(idx.length, b.i.length, mats.length); mats.push(m); for (const k of b.i) idx.push(k + off); p.push(...b.p); n.push(...b.n); u.push(...b.u); u1.push(...b.u1); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(u1, 2)); g.setIndex(idx);
+  return new THREE.Mesh(g, mats);
+}
 
 /* ---------------- damage ---------------- */
 // d: {burn, wet, crinkle, slob}. Paper chars, or yellows and greys with water; the leather darkens; wet things shine

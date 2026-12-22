@@ -175,10 +175,11 @@ function chewArt(c, bites, slob, o = {}) {
 const chewCover = (c, bites, slob) => chewArt(c, bites, slob, { cover: true });
 const chewPage = (c, f, mirror, bites, slob) => chewArt(c, bites, slob, { f, mirror });
 // for the 3D book: white where the book is still there, clear where he's bitten a chunk clean through it
-function chewMask(c, bites) {
+// (all: every bite, for the front cover, which even the small ones go through)
+function chewMask(c, bites, all) {
   const g = c.getContext('2d'), w = c.width, h = c.height; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
   g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
-  for (const b of bites || []) if (through(b)) { bitePath(g, biteAt(b, w, h, false), b, .92); g.fill(); }
+  for (const b of bites || []) if (all || through(b)) { bitePath(g, biteAt(b, w, h, false), b, all ? 1 : .92); g.fill(); }
   g.globalCompositeOperation = 'source-over';
 }
 // how slobbery it still is: spit dries in about half a day (the bite marks don't go anywhere)

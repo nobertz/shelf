@@ -164,18 +164,21 @@ function bookFor(S) {
   v.inner.scale.x = w / v.w; v.grp.scale.setScalar(BOOK_SCALE);
   v.grp.userData.half = new CANNON.Vec3(w / 2 * BOOK_SCALE, v.h / 2 * BOOK_SCALE, v.t / 2 * BOOK_SCALE);
   v.grp.userData.book = Object.assign(v, BM.newFlaps());
-  S.R.scene.add(v.grp); return v.grp;
+  v.grp.position.set(HX, -50, 0); v.grp.visible = S.on !== false; S.R.scene.add(v.grp); return v.grp;   // (out of sight until it's in your hand)
 }
 function dropBook(S, g) { S.R.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
 export function dropReady(S) { if (S.ready) { dropBook(S, S.ready); S.ready = null; ensureReady(S); } }
-export function ensureReady(S) { if (!S.ready) S.ready = bookFor(S); }
+export function ensureReady(S) { if (!S.ready) { S.ready = bookFor(S); S.fresh = true; S.settle = 1; } }
+export function show(S, on) { S.on = on; S.H.visible = on; if (S.ready) S.ready.visible = on; for (const s of S.shots) s.g.visible = on; }
+export function busy(S) { return !!(S.aim || S.camT < 1 || S.settle > 0 || S.swish > 0 || S.flash > 0 || S.sparks || S.shots.some(s => s.body.sleepState !== CANNON.Body.SLEEPING)); }
 
-export function hoopDown(S, x, y) { ensureReady(S); S.aim = { x0: x, y0: y, x, y, hist: [{ x, y, t: performance.now() }] }; }
-export function hoopMove(S, x, y) { const a = S.aim; if (!a) return; a.x = x; a.y = y; a.hist.push({ x, y, t: performance.now() }); while (a.hist.length > 24) a.hist.shift(); }
-export function hoopUp(S, x, y, cb) {
+// (the times are the touches' own: if the phone is busy they can arrive in a bunch, which used to look like a much harder flick)
+export function hoopDown(S, x, y, t) { ensureReady(S); S.aim = { x0: x, y0: y, x, y, hist: [{ x, y, t: t || performance.now() }] }; }
+export function hoopMove(S, x, y, t) { const a = S.aim; if (!a) return; a.x = x; a.y = y; a.hist.push({ x, y, t: t || performance.now() }); while (a.hist.length > 24) a.hist.shift(); }
+export function hoopUp(S, x, y, cb, t) {
   const a = S.aim; S.aim = null; if (!a || !S.ready) return;
   // release speed: average over the last ~110 ms of the swipe (smooths out jittery touch samples)
-  const now = performance.now(), h = a.hist.filter(p => now - p.t < 110);
+  const now = t || performance.now(), h = a.hist.filter(p => now - p.t < 110);
   if (h.length < 2) return;
   const l = h[h.length - 1], f = h[0], dt = Math.max(30, l.t - f.t) / 1000;
   const vx = (l.x - f.x) / dt, vy = (l.y - f.y) / dt;
@@ -191,14 +194,13 @@ export function shoot(S, vx, vy, cb) {
   const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28 * .45;
   toRim.applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
   const d = Math.hypot(pos.x, pos.z);
-  const el = (61 + clamp((4 - d) * 5, 0, 12)) * Math.PI / 180;   // high arc so books drop steeply into the hoop
-  let speed = clamp(2.6 + -vy * .0023, 2.5, 15.5);
+  const el = (d < 1.3 ? 81 : 61 + clamp((4 - d) * 5, 0, 12)) * Math.PI / 180;   // high arc so books drop steeply into the hoop
   const hgt = RIM_Y + .03 - pos.y, ct = Math.cos(el), den = 2 * ct * ct * (d * Math.tan(el) - hgt);
-  if (den > 0) {
-    const ideal = Math.sqrt(9.8 * d * d / den), rel = (speed - ideal) / ideal;
-    if (Math.abs(rel) < .3) speed = ideal * (1 + rel * .3);
-    else speed = ideal * (1 + Math.sign(rel) * (.09 + (Math.abs(rel) - .3)));
-  }
+  // Each spot has a comfortable flick that sends the book just right, a bit harder from further back. Anything
+  // reasonably close to that goes in if it's straight; well under falls short and well over sails long
+  let ideal = den > 0 ? Math.sqrt(9.8 * d * d / den) : 6; ideal *= 1 + .0165 * d / (ideal * ct);   // (a little extra for the air it loses speed to)
+  const just = 2050 + 125 * d, q = Math.log(clamp(-vy, 300, 9000) / just), a = Math.abs(q), free = .32;
+  const speed = ideal * Math.exp(Math.sign(q) * (Math.min(a, free) * .025 + Math.max(0, a - free) * .42));
   const vel = toRim.multiplyScalar(speed * Math.cos(el)); vel.y = speed * Math.sin(el);
   const body = new CANNON.Body({ mass: .45, material: S.mat, linearDamping: .03, angularDamping: .08, allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4 });
   body.addShape(new CANNON.Box(g.userData.half));
@@ -231,7 +233,7 @@ export function hoopTick(S, dt, cam, cb) {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     let ox = 0, oy = 0; if (S.aim) { ox = clamp((S.aim.x - S.aim.x0) / 400, -.25, .25); oy = clamp((S.aim.y - S.aim.y0) / 400, -.3, .3); }
     const p = cam.position.clone().addScaledVector(fwd, .85).addScaledVector(up, -.34 - oy * .5).addScaledVector(right, ox * .5);
-    S.ready.position.lerp(p, .45);
+    S.ready.position.lerp(p, S.fresh ? 1 : .45); S.fresh = false; S.settle = Math.max(0, S.settle - dt);
     const q = cam.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.35 + oy, ox * 1.2, ox * -.6)));
     S.ready.quaternion.slerp(q, .4);
   }

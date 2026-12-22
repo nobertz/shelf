@@ -5,6 +5,7 @@ import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
 import * as Nook from './nook.js';
 import * as BM from './bookmodel.js';
+import { governor } from './perf.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -28,7 +29,7 @@ let R; // module state
 
 /* ---------------- textures ---------------- */
 function loadTex(url, srgb = true) {
-  const t = new THREE.TextureLoader().load(url, () => { if (!R) return; R.dirty = true; R.texN = (R.texN || 0) + 1; if (R.texN >= 2) { R.woodReady = true; buildCase(R.rows || 4); relayoutShelf(); } });
+  const t = new THREE.TextureLoader().load(url, () => { if (!R) return; wake(); R.texN = (R.texN || 0) + 1; if (R.texN >= 2) { R.woodReady = true; buildCase(R.rows || 4); relayoutShelf(); } });
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
@@ -180,7 +181,7 @@ function bookVisual(info, from) {
   const T = BM.pagesThick(info.pages || 200) * UP, sw = s => BM.swellAt(s, 0, C);
   const tSpine = T * sw(0), tFore = T * sw(1), t = T * sw(.7) + coverT * 2;   // a waterlogged book fans open toward the outer edge
   const grp = new THREE.Group(); grp.userData.id = info.id;
-  const inner = new THREE.Group(); grp.add(inner);
+  const inner = new THREE.Group(), parts = new THREE.Group(); grp.add(inner); inner.add(parts);
   const M = from ? from : {
     spineMat: new THREE.MeshStandardMaterial({ map: R.tex.leather, color: 0x4a2414, roughness: .7, side: THREE.DoubleSide }),
     edgeMat: new THREE.MeshStandardMaterial({ map: R.tex.edge, roughness: .95 }),
@@ -194,26 +195,36 @@ function bookVisual(info, from) {
   const x0 = -w / 2 + .012, W = w - .012, uv = (m, f) => { BM.flatUV(m.geometry, f); return m; };
   // page block, bulging and lumpy if it's been soaked
   const bx0 = x0 + .008, bw = (W - .008 - .017) * (ragged ? (1 + shrink) / 2 : 1), bh = (h - .031) * shrink;
-  const bg = BM.blockGeom(); BM.bendBlock(bg, C, 1, x => (bx0 - x0 + (x + .5) * bw) / W, y => y * bh * REAL);
+  const bg = BM.blockGeom(!C); if (C) BM.bendBlock(bg, C, 1, x => (bx0 - x0 + (x + .5) * bw) / W, y => y * bh * REAL);
   const e = ragged ? bodyMat : edgeMat, pp = ragged ? bodyMat : paperMat;
-  const pages = uv(new THREE.Mesh(bg, [e, e, e, e, pp, pp]), x => x + .5); pages.scale.set(bw, bh, T); pages.position.set(bx0 + bw / 2, 0, z0 + T / 2); pages.castShadow = pages.receiveShadow = true; inner.add(pages);
+  const pages = uv(new THREE.Mesh(bg, [e, e, e, e, pp, pp]), x => x + .5); pages.scale.set(bw, bh, T); pages.position.set(bx0 + bw / 2, 0, z0 + T / 2); pages.castShadow = pages.receiveShadow = true; parts.add(pages);
   // back and front covers, each on a hinge at the spine
   const lm = ragged ? bodyMat : spineMat;
   const board = mats => { const m = uv(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats), x => x + .5); m.scale.set(W, h, coverT); m.position.x = W / 2; m.castShadow = true; return m; };
-  const backHinge = new THREE.Group(); backHinge.position.set(x0, 0, -t / 2 + coverT / 2); inner.add(backHinge);
+  const backHinge = new THREE.Group(); backHinge.position.set(x0, 0, -t / 2 + coverT / 2); parts.add(backHinge);
   const back = board([lm, lm, lm, lm, ragged ? bodyMat : insideMat, lm]); back.scale.x *= shrink; back.scale.y *= shrink; backHinge.add(back);
-  const hinge = new THREE.Group(); hinge.position.set(x0, 0, z0 + tSpine + coverT / 2); inner.add(hinge);
+  const hinge = new THREE.Group(); hinge.position.set(x0, 0, z0 + tSpine + coverT / 2); parts.add(hinge);
   const front = board([lm, lm, lm, lm, coverMat, ragged ? bodyMat : insideMat]); hinge.add(front);
   // rounded spine wrapping the whole thickness, from the back cover to the front
   const hs = (tSpine + coverT * 2) / 2 + .002;
-  const spine = uv(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true, Math.PI, Math.PI), spineMat), () => .01); spine.scale.set(.015 + hs * .55, h, hs); spine.position.set(x0 + .004, 0, -t / 2 + hs - .001); spine.castShadow = true; spine.visible = L < .6; inner.add(spine);
+  const spine = uv(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true, Math.PI, Math.PI), spineMat), () => .01); spine.scale.set(.015 + hs * .55, h, hs); spine.position.set(x0 + .004, 0, -t / 2 + hs - .001); spine.castShadow = true; spine.visible = L < .6; parts.add(spine);
   // glow over the first page (used by the opening animation)
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, h * 1.3), new THREE.MeshBasicMaterial({ map: R.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.position.set(.02, 0, z0 + tFore + .004); glow.visible = false; inner.add(glow);
-  return { grp, inner, hinge, backHinge, front, glow, w, h, t, spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat, leatherBase: M.leatherBase, mats: [spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat],
-    gape: Math.atan2(tFore - tSpine, W) };   // a swollen book won't close flat: the cover rests on the fat outer edge of the pages
+  const gape = Math.atan2(tFore - tSpine, W);   // a swollen book won't close flat: the cover rests on the fat outer edge of the pages
+  let still = null;
+  if (!from) {
+    hinge.rotation.y = -gape; const bitten = (info.bites || []).length;
+    still = BM.bakeBook(parts, C || L > .4 || bitten ? [] : [paperMat, insideMat]); still.castShadow = still.receiveShadow = true; inner.add(still); parts.visible = false;
+  }
+  return { grp, inner, parts, still, hinge, backHinge, front, glow, w, h, t, spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat, leatherBase: M.leatherBase, mats: [spineMat, edgeMat, paperMat, insideMat, coverMat, bodyMat],
+    gape };
 }
-function poseCovers(b) { b.hinge.rotation.y = b.coverAng - b.gape * clamp(1 + b.coverAng / 1.5, 0, 1); b.backHinge.rotation.y = b.backAng; if (b.glow) b.glow.visible = b.glow.material.opacity > 0; }
+function poseCovers(b) {
+  const shut = b.still && b.state === 'shelf' && b.coverAng > -.004 && b.backAng < .004;
+  if (b.still && b.still.visible !== shut) { b.still.visible = shut; b.parts.visible = !shut; }
+  if (shut) return;
+  b.hinge.rotation.y = b.coverAng - b.gape * clamp(1 + b.coverAng / 1.5, 0, 1); b.backHinge.rotation.y = b.backAng; if (b.glow) b.glow.visible = b.glow.material.opacity > 0; }
 function setLeather(b, img) { b.leatherBase.copy(BM.avgColor(img)).multiplyScalar(.92); applyLook(b, b.info); }
 // burnt, soaked, chewed or slobbered on: the same colours, shine and missing chunks as in the reading rooms
 function applyLook(b, info) {
@@ -227,7 +238,7 @@ function applyLook(b, info) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 192; R.cb.chewMask(c, bites); b.biteTex = new THREE.CanvasTexture(c); b.biteTex.channel = 1;
     for (const m of [b.edgeMat, b.spineMat, b.paperMat, b.insideMat]) { m.alphaMap = b.biteTex; m.alphaTest = .5; m.needsUpdate = true; }
   }
-  R.dirty = true;
+  wake();
 }
 // badly burnt: the whole book is black and has burned away along the cover's ragged outline
 function charLook(b, img) {
@@ -256,12 +267,12 @@ function updateBookInfo(b, info) {
         const tx = new THREE.Texture(img); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; tx.needsUpdate = true;
         b.coverMat.map = tx; b.coverMat.color.set(0xffffff); b.coverMat.needsUpdate = true;
         if (!info.clean || info.clean === info.cover) setLeather(b, img);
-        charLook(b, img); R.dirty = true;
+        charLook(b, img); wake();
         const want = clamp(b.h / (img.height / img.width), .5, .9); b.inner.scale.x = want / b.w; b.wv = want;
       };
       img.src = info.cover;
       // the leather takes its colour from the undamaged cover, like it does in the reading rooms
-      if (info.clean && info.clean !== info.cover) { const im2 = new Image(); im2.onload = () => { setLeather(b, im2); R.dirty = true; }; im2.src = info.clean; }
+      if (info.clean && info.clean !== info.cover) { const im2 = new Image(); im2.onload = () => { setLeather(b, im2); wake(); }; im2.src = info.clean; }
     } else {
       const hue = hashHue(info.title);
       b.coverMat.map = leatherCover(info.title || 'Untitled', hue); b.coverMat.needsUpdate = true;
@@ -279,7 +290,7 @@ function updateBookInfo(b, info) {
     b.ash = ash; b.inner.visible = !ash;
     if (ash && !b.heap) { b.heap = new THREE.Mesh(ashGeo(), ashMat()); b.heap.castShadow = b.heap.receiveShadow = true; b.grp.add(b.heap); }
     if (b.heap) { b.heap.visible = ash; b.heap.position.set(0, -b.h / 2 - .004, 0); b.heap.rotation.set(-b.lean, 0, 0); b.heap.scale.set(Math.min(.36, b.w * .5), .2, .27); }
-    R.dirty = true;
+    wake();
   }
   // eaten: just a few soggy scraps of paper left in its spot
   const ate = !!info.eaten && !ash;
@@ -287,7 +298,7 @@ function updateBookInfo(b, info) {
     b.ate = ate; if (!ash) b.inner.visible = !ate;
     if (ate && !b.scraps) { b.scraps = scrapHeap(b.spineMat.color); b.grp.add(b.scraps); }
     if (b.scraps) { b.scraps.visible = ate; b.scraps.position.set(0, -b.h / 2 - .004, 0); b.scraps.rotation.set(-b.lean, 0, 0); }
-    R.dirty = true;
+    wake();
   }
   b.info = { ...info };
 }
@@ -357,7 +368,7 @@ function buildCase(rows) {
   if (R.caseGroup) { R.scene.remove(R.caseGroup); R.caseGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const b of R.caseBodies) R.world.removeBody(b); R.caseBodies = [];
   R.caseGroup = new THREE.Group(); R.scene.add(R.caseGroup);
-  R.rows = rows;
+  R.rows = rows; R.caseGroup.visible = !R.view || R.view === 'room'; wake();
   const cols = R.cols, W = cols * S + .16, top = 0, bottom = -rows * P;
   R.caseW = W; R.caseTop = top; R.caseBottom = bottom; R.floorY = bottom - .32;
   const dark = new THREE.Color(0x5e3a20), darker = new THREE.Color(0x45291a), mid = new THREE.Color(0x7d5434);
@@ -492,16 +503,19 @@ function onCollide(b, e) {
 // where you picked it up. On the way down the shelves are solid again.
 function throwLoose(b, v) {
   const k = R.wpp, up = v.vy < 0 && -v.vy > Math.abs(v.vx) * .3, side = v.vx * k * 1.15, speed = Math.hypot(v.vx, v.vy) * k;
+  // an ordinary throw stays in view. A really hard one goes up past the top of the screen, and the view goes with it
+  // (unless that's been turned off, in the library's ••• menu)
+  const high = R.followOn !== false && -v.vy > 2600;
   let vy = -v.vy * k * 1.15 + 2;
   if (vy > 0) {
     // harder flicks go higher, up to a little past the top of the screen
-    const top = R.camera.position.y + R.visH / 2 - R.insetTopW + clamp(R.scroll, 0, 5) + LOOK_UP, most = Math.sqrt(2 * -GRAV * Math.max(1.2, top - b.grp.position.y + .5)), knee = most * .6;
+    const top = R.camera.position.y + R.visH / 2 - R.insetTopW + (high ? clamp(R.scroll, 0, 5) + LOOK_UP : 0), most = Math.sqrt(2 * -GRAV * Math.max(1.2, top - b.grp.position.y + .5)), knee = most * .6;
     if (vy > knee) vy = knee + (most - knee) * Math.tanh((vy - knee) / (most - knee));
   }
   const r = () => Math.random() - .5, s = Math.min(speed, 16);
   // it tumbles the way your finger sent it, with a bit of wobble
   setLoose(b, new CANNON.Vec3(clamp(side, -14, 14), vy, up ? 2 : -(1.5 + Math.random() * 2.5)), new CANNON.Vec3(-Math.sign(vy) * (1.5 + s * .32) + r() * 2, clamp(side, -8, 8) * .35 + r() * 2, clamp(-side, -8, 8) * .3 + r() * 2.5));
-  if (vy > 0 && b.body.velocity.z > 0) { b.fly = { t: 0 }; b.body.collisionFilterMask = ~CASE; R.follow = { b, home: R.scroll, t: 0 }; }
+  if (vy > 0 && b.body.velocity.z > 0) { b.fly = { t: 0 }; b.body.collisionFilterMask = ~CASE; if (high) R.follow = { b, home: R.scroll, t: 0 }; }
 }
 function flyBooks(dt) {
   for (const b of R.books.values()) {
@@ -555,7 +569,7 @@ function worldAt(x, y, z) {
 function onDown(e) {
   if (R.active && R.view === 'hoops' && R.mode === 'hoops' && R.hoop && !R.xfading) {
     R.canvas.setPointerCapture?.(e.pointerId); R.hptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY };
-    Hoop.hoopDown(R.hoop, e.clientX, e.clientY); return;
+    Hoop.hoopDown(R.hoop, e.clientX, e.clientY, e.timeStamp); return;
   }
   if (R.active && !R.opening && R.mode === 'home' && R.view === 'nook') {
     // Home: the room is just scenery; only sideways swipes (to change tabs) are handled
@@ -572,9 +586,9 @@ function onDown(e) {
   if (p.book) p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') startHold(p); }, 230);
 }
 function onMove(e) {
-  if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY); return; }
+  if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY, e.timeStamp); return; }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return;
-  const now = performance.now();
+  const now = e.timeStamp || performance.now();
   p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 24) p.hist.shift();
   const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
   if (p.mode === 'pending' && Math.hypot(dx, dy) > 9) {
@@ -582,27 +596,27 @@ function onMove(e) {
     p.mode = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'hswipe' : 'scroll';
   }
   if (p.mode === 'scroll' && !p.homeOnly) {
-    R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4); R.dirty = true;
+    R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4);
   } else if (p.mode === 'hold') {
     const w = worldAt(e.clientX, e.clientY, HOLD_Z); R.drag.goal.copy(w); R.drag.sx = e.clientX; R.drag.sy = e.clientY;
     updateDrop();
   }
   p.x = e.clientX; p.y = e.clientY;
 }
-function fingerVel(p) {
+function fingerVel(p, now) {
   const h = p.hist; if (h.length < 2) return { vx: 0, vy: 0 };
   const b = h[h.length - 1], a = h.find(q => b.t - q.t <= 100), dt = Math.max(16, b.t - a.t) / 1000;
-  if (performance.now() - b.t > 90) return { vx: 0, vy: 0 };
+  if (now - b.t > 90) return { vx: 0, vy: 0 };
   return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt };
 }
 function onUp(e) {
   if (R.hptr && R.hptr.id === e.pointerId) {
     const h = R.hptr; R.hptr = null; const dx = e.clientX - h.sx, dy = e.clientY - h.sy;
     if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 2) { R.hoop.aim = null; R.cb.onSwipe && R.cb.onSwipe(dx < 0 ? 1 : -1); return; }
-    Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt); return;
+    Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt, e.timeStamp); return;
   }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
-  const v = fingerVel(p);
+  const v = fingerVel(p, e.timeStamp || performance.now());
   if (p.mode === 'pending') { if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id); return; }
   if (p.homeOnly && p.mode !== 'hswipe') return;
   if (p.mode === 'scroll') { R.scrollVel = -v.vy * R.wpp; return; }
@@ -622,7 +636,7 @@ function startHold(p) {
   makeBody(b, 'kin');
   R.cb.onHold && R.cb.onHold(true);
   navigator.vibrate && navigator.vibrate(8);
-  updateDrop(); R.dirty = true;
+  updateDrop(); wake();
 }
 function overOptions(x, y) { const el = R.optEl; if (!el) return false; const r = el.getBoundingClientRect(); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 30; }
 function dropIndexAt(pos) {
@@ -658,7 +672,7 @@ function endHold(x, y, v) {
   } else {
     b.slot = -1; setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
   }
-  ensureRows(); emitOrder(); R.dirty = true;
+  ensureRows(); emitOrder(); wake();
 }
 function removeFromOrder(id) { const k = R.order.indexOf(id); if (k >= 0) R.order.splice(k, 1); }
 function placeOnShelf(b, slot) {
@@ -688,7 +702,7 @@ function updateScrollRange() {
 }
 function fitCamera() {
   const w = R.canvas.clientWidth, h = R.canvas.clientHeight; if (!w || !h) return;
-  R.renderer.setSize(w, h, false);
+  R.renderer.setSize(w, h, false); wake();
   R.camera.aspect = w / h;
   R.camera.fov = 44; fitRoom(w, h);           // keep the bookcase layout current in every view
   if (R.view && R.view !== 'room') applyViewSettings();
@@ -704,7 +718,7 @@ function fitRoom(w, h) {
   R.scene.fog.near = R.dist + 1.5; R.scene.fog.far = R.dist + 14; R.dust.material.uniforms.uBox.value.set(6, 7, 4);
   const sc = R.key.shadow.camera; sc.top = R.visH / 2 + .8; sc.bottom = -R.visH / 2 - .8; sc.left = -2.8; sc.right = 2.8; sc.far = 20; sc.updateProjectionMatrix();
   R.dust.material.uniforms.uPx.value = R.renderer.getPixelRatio() * h / 700;
-  updateScrollRange(); R.dirty = true;
+  updateScrollRange(); wake();
 }
 function cameraPose(out) {
   // library pose: straight at the case, top of crown just under the header
@@ -723,7 +737,7 @@ function startOpen(id) {
   return new Promise(res => {
     R.opening = { b, t0: performance.now(), from: b.grp.position.clone(), fromQ: b.grp.quaternion.clone(), res, fired: false, sparks: [] };
     if (b.body) { R.world.removeBody(b.body); b.body = null; }
-    b.state = 'opening'; R.dirty = true;
+    b.state = 'opening'; wake();
     burstSparks();
   });
 }
@@ -794,10 +808,16 @@ function resetAfterOpen(id) {
   if (b.state === 'opening') { b.state = 'shelf'; if (b.slot < 0 || occMap(b).has(b.slot)) b.slot = firstFree(occMap(b)); makeBody(b, 'kin'); }
   relayoutShelf();
   const pos = b.target; b.grp.position.copy(pos);
-  R.dim = 0; R.fade = 0; R.dirty = true;
+  R.dim = 0; R.fade = 0; wake();
 }
 
 /* ---------------- hoop corner ---------------- */
+// only the corner of the library you're looking at is drawn
+function showView() {
+  if (R.hoop) Hoop.show(R.hoop, R.view === 'hoops'); if (R.nook) R.nook.G.visible = R.view === 'nook'; if (R.caseGroup) R.caseGroup.visible = R.view === 'room'; wake();
+}
+// something changed: draw at full speed (and redraw the shadows) for a moment
+function wake(ms = 900) { if (R) R.wake = Math.max(R.wake || 0, performance.now() + ms); }
 function ensureHoop() {
   if (R.hoop) return R.hoop;
   R.hoop = Hoop.createHoop(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot });
@@ -809,7 +829,7 @@ function ensureNook() {
   if (R.nook && (R.nook.wood || !R.woodReady)) return R.nook;
   if (R.nook) { R.scene.remove(R.nook.G); R.nook.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   R.nook = Nook.createNook(R, { woodMat, glowTex: R.tex.glow, shaftTex: R.tex.shaft, rugTex: R.tex.rug, paperTex: R.tex.paper });
-  R.nook.wood = !!R.woodReady;
+  R.nook.wood = !!R.woodReady; R.nook.G.visible = R.view === 'nook'; wake();
   return R.nook;
 }
 function applyViewSettings() {
@@ -828,16 +848,23 @@ const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
 function frame(now) {
   if (!R.active) { R.raf = 0; return; }
   R.raf = requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - (R.last || now)) / 1000); R.last = now;
+  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : 'room', gap = now - (R.last || now - 34);
+  let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
+  // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
+  const moving = awake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop));
+  const busy = moving || !!(R.ptr || R.sparks) || wantView !== R.view || R.xf > 0 || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
+  if (!busy && gap < 30) return;
+  R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
+  if (moving) R.renderer.shadowMap.needsUpdate = true;
+  const dt = Math.min(.05, gap / 1000); R.last = now;
   const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
   if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
   // mode transition
   // switching between the bookcase room and the hoop corner: quick fade through black
-  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : 'room';
   if (wantView !== R.view) {
     R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22);
-    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); R.view = wantView; applyViewSettings(); }
+    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); R.view = wantView; showView(); applyViewSettings(); }
   } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
   const goalMode = 1;
   if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
@@ -885,14 +912,14 @@ function frame(now) {
     b.coverVel += clamp(vel.length() * .02, 0, .3) * dt * 8;
   }
   // physics
-  let anyAwake = false;
-  for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { anyAwake = true; break; }
-  if (anyAwake || R.drag) { flyBooks(dt); R.world.step(1 / 120, dt, 7); R.dirty = true; R.settled = false; }
+  const anyAwake = awake;
+  if (anyAwake || R.drag) { flyBooks(dt); R.world.step(1 / 120, dt, 7); wake(); R.settled = false; }
   else if (!R.settled) { R.settled = true; emitOrder(); }
   // books
   for (const b of R.books.values()) {
     if (b.state === 'shelf') {
       const g = b.grp;
+      const off = g.position.distanceToSquared(b.target); if (off > 1e-6 || Math.abs(g.scale.x - 1) > .002) R.moved = true;
       g.position.lerp(b.target, 1 - Math.pow(.00002, dt));
       eTmp.set(b.lean, b.yaw, 0); qTmp.setFromEuler(eTmp); g.quaternion.slerp(qTmp, 1 - Math.pow(.0005, dt));
       g.scale.setScalar(lerp(g.scale.x, 1, 1 - Math.pow(.001, dt)));
@@ -908,7 +935,7 @@ function frame(now) {
       }
     }
     if (b.state !== 'opening') {
-      BM.stepFlaps(b, dt, R.time);
+      if (b.coverVel > .002 || b.coverAng || b.backAng) { BM.stepFlaps(b, dt, R.time); R.moved = true; if (b.coverVel < .01 && b.coverAng > -.002 && b.backAng < .002) b.coverVel = b.coverAng = b.backAng = b.frontV = b.backV = 0; }
     }
     poseCovers(b);
   }
@@ -925,9 +952,12 @@ function frame(now) {
     R.key.position.set(cx - 4, 9, 7); R.key.target.position.set(cx, 1.5, 1.5); R.key.target.updateMatrixWorld();
     R.lampL.position.set(cx - 2.6, 3.6, .6); R.lampR.position.set(cx + 2.6, 3.2, 1.2);
   } else {
-  R.key.position.set(-3.2, cy + 4.5, 4.5); R.key.target.position.set(.3, cy - .6, 0); R.key.target.updateMatrixWorld();
+  // the light always comes from the same direction, so it (and the shadows) only need moving along now and then
+  if (R.keyY == null || Math.abs(cy - R.keyY) > .55 || R.keyV !== 'room') { R.keyY = cy; R.renderer.shadowMap.needsUpdate = true; }
+  R.key.position.set(-3.2, R.keyY + 4.5, 4.5); R.key.target.position.set(.3, R.keyY - .6, 0); R.key.target.updateMatrixWorld();
   R.lampL.position.set(-R.caseW / 2 - .1, cy + 1.1, 1.4); R.lampR.position.set(R.caseW / 2 + .2, cy - 1.2, 1.5);
   }
+  R.keyV = R.view;
   const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03;
   R.lampL.intensity = 2.3 * flick; R.lampR.intensity = 1.7 * (1.9 - flick);
   for (const s of R.sconces) { const f = .85 + Math.sin(R.time * 9 + s.ph) * .08 + Math.sin(R.time * 23 + s.ph) * .05; s.flame.material.opacity = f; s.core.scale.set(.16 * f, .24 * f, 1); }
@@ -947,7 +977,7 @@ export function init(canvas, cb) {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.debug.checkShaderErrors = false;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d0704);
   scene.fog = new THREE.Fog(0x0d0704, 12, 30);
   const camera = new THREE.PerspectiveCamera(44, 1, .05, 80);
@@ -957,6 +987,7 @@ export function init(canvas, cb) {
   world.defaultContactMaterial.friction = .45;
   R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
     insetTop: 120, insetBot: 100, mode: 'library', view: 'room', xf: 0, xfading: false, modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true, sconces: [] };
+  R.gov = governor(() => R.renderer.getPixelRatio(), v => { R.renderer.setPixelRatio(v); fitCamera(); }, Math.min(devicePixelRatio || 1, 1.4));
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex(), rug: rugTex() };
   R.bookVisual = bookVisual; R.poseCovers = poseCovers;
   // lights
@@ -990,7 +1021,7 @@ export function init(canvas, cb) {
 export function setBooks(list, opts = {}) {
   if (!R) return;
   if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; }
-  const ids = new Set(list.map(b => b.id));
+  wake(); const ids = new Set(list.map(b => b.id));
   for (const [id, b] of R.books) if (!ids.has(id)) { disposeBook(b); R.books.delete(id); }
   const loose = { ...(opts.loose || {}) };
   for (const info of list) {
@@ -1022,12 +1053,13 @@ export function setBooks(list, opts = {}) {
   ensureRows(); relayoutShelf(); fitCamera();
   if (fresh) { for (const b of R.books.values()) if (b.state === 'shelf') { b.grp.position.copy(b.target); } R.firstLayout = true; }
   for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.position.lengthSq() === 0) b.grp.position.copy(b.target);
-  R.dirty = true;
+  wake();
 }
+export function setFollow(on) { if (R) { R.followOn = on; if (!on) R.follow = null; } }
 export function setInsets(top, bot) { if (!R) return; R.insetTop = top; R.insetBot = bot; fitCamera(); }
 export function setMode(m, instant) {
   if (!R) return; R.mode = m;
-  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : 'room'; if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); applyViewSettings(); }
+  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : 'room'; if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); showView(); applyViewSettings(); }
   if (m === 'hoops' && R.woodReady) ensureHoop();
 }
 export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }
@@ -1037,7 +1069,7 @@ export function setHoopBest(v) { if (!R) return; R.hoopBest = v; if (R.hoop) R.h
 export function _shoot(vx, vy) { if (R && R.hoop) { Hoop.ensureReady(R.hoop); R.hoop.ready.position.copy(R.camera.position).add(new THREE.Vector3(0, -.34, -.85).applyQuaternion(R.camera.quaternion)); Hoop.shoot(R.hoop, vx, vy, hoopEvt); } }
 export function setActive(on) {
   if (!R) return; R.active = on;
-  if (on && !R.raf) { R.last = 0; R.raf = requestAnimationFrame(frame); }
+  if (on) wake(); if (on && !R.raf) { R.last = 0; R.raf = requestAnimationFrame(frame); }
 }
 export function open(id) { return startOpen(id); }
 export function afterOpen(id) { resetAfterOpen(id); }
