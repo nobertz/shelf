@@ -360,9 +360,28 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 #reader.scene [data-r=ink]{display:none}
 #reader.reveal{opacity:0}
 #reader.reveal.in{opacity:1;transition:opacity .35s}
-.l3-opt{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;background:rgba(40,23,11,.9);border:1px solid rgba(240,196,106,.45);color:var(--gold);font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;pointer-events:none;transition:transform .15s,background .15s;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-.l3-opt span{font-size:20px;line-height:1}
-.l3-opt.hot{transform:translateX(-50%) scale(1.12);background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608}
+/* ===== scene picker: tap a book, then choose where to read it ===== */
+#picker{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;padding:calc(var(--st) + 10px) 18px calc(var(--sb) + 76px);background:radial-gradient(ellipse 120% 60% at 50% 0,rgba(94,56,26,.55),transparent 70%),rgba(13,7,4,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:fade .2s}
+#picker.out{opacity:0;transition:opacity .18s;pointer-events:none}
+.pk-h{display:flex;align-items:center;gap:10px;min-height:48px}
+.pk-h h1{flex:1;min-width:0;margin:0;font:700 28px/1.1 var(--serif);color:var(--parch);letter-spacing:-.2px}
+.pk-h .round{width:40px;height:40px;flex:none;color:var(--gold);background:rgba(40,23,11,.86);border-color:rgba(240,196,106,.28)}
+.pk-theme{flex:none;height:40px;padding:0 15px 0 12px;border-radius:20px;display:flex;align-items:center;gap:7px;font-weight:600;font-size:15px;color:var(--gold);background:rgba(40,23,11,.86);border:1px solid rgba(240,196,106,.28)}
+.pk-theme svg{width:19px;height:19px}
+.pk-b{margin:2px 0 12px 50px;color:var(--ink2);font:italic 500 15px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-g{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:14px;max-width:620px;max-height:680px;width:100%;margin:0 auto}
+.sct{position:relative;border-radius:24px;overflow:hidden;background:#2a180c center/cover no-repeat;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 0 1px rgba(240,196,106,.28);transition:transform .15s}
+[data-sc=rain].sct{background-position:12% 50%}[data-sc=park].sct{background-position:82% 50%}
+.sct:active{transform:scale(.97)}
+.sct::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(240,196,106,.3)}
+.sct.on::after{box-shadow:inset 0 0 0 3px var(--gold)}
+.sct .nm{position:absolute;left:0;right:0;bottom:0;padding:34px 12px 12px;text-align:center;font:700 18px/1.1 var(--serif);color:#fff4dc;background:linear-gradient(0deg,rgba(10,5,2,.88),rgba(10,5,2,.5) 55%,transparent);text-shadow:0 1px 5px #000}
+.sct .last{position:absolute;top:10px;right:10px;z-index:1;padding:3px 9px;border-radius:10px;background:var(--gold);color:#2a1608;font-size:11px;font-weight:700}
+.sct .pg1{position:absolute;left:50%;top:12%;width:58%;height:100%;transform:translateX(-50%);border-radius:4px 4px 0 0;background:repeating-linear-gradient(180deg,rgba(60,42,24,.55) 0 2px,transparent 2px 11px) 50% 34px/76% 100% no-repeat,#fbf6ea;box-shadow:0 6px 22px rgba(0,0,0,.6)}
+.sct .pg1::before{content:"";position:absolute;left:28%;right:28%;top:16px;height:5px;border-radius:2px;background:rgba(60,42,24,.7)}
+.sct.soon{background:repeating-linear-gradient(135deg,rgba(240,196,106,.07) 0 2px,transparent 2px 13px),rgba(30,17,8,.75);box-shadow:none;display:grid;place-items:center;color:var(--ink2);font:italic 500 17px/1.2 var(--serif)}
+.sct.soon::after{box-shadow:none;border:1.5px dashed rgba(240,196,106,.24)}
+.sct.soon:active{transform:none}
 /* ===== Home: floating dock over the reading nook ===== */
 .hhome .greet{font:italic 500 15px/1.2 var(--serif);color:var(--ink2);margin-bottom:2px;text-shadow:0 2px 8px #000}
 .hdock{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 84px);display:flex;flex-direction:column;gap:8px;z-index:3}
@@ -475,9 +494,9 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=38"></script>
-<script src="books.js?v=38"></script>
-<script src="lib3d.js?v=38" async onload="window.__lib3d=1;dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=39"></script>
+<script src="books.js?v=39"></script>
+<script src="lib3d.js?v=39" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -499,6 +518,7 @@ const I={
  hoop:sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8"/>',{w:1.8,s:30}),
  play:sv('<path d="M8 5.5v13l10.5-6.5z"/>',{fill:1,s:24}),
  reset:sv('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',{w:2.2,s:24}),
+ palette:sv('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.1-.5-1.4.3-2.4 1.8-2.4H18a3 3 0 0 0 3-3C21 7.6 17 3 12 3Z"/><circle cx="8" cy="9.5" r="1"/><circle cx="12.5" cy="7.2" r="1"/><circle cx="16.6" cy="10" r="1"/><circle cx="7.3" cy="13.8" r="1"/>',{w:1.7,s:24}),
  back:sv('<path d="M15 4.5 7.5 12l7.5 7.5"/>',{w:2.8,s:26}),
  toc:sv('<path d="M9.5 6h11M9.5 12h11M9.5 18h11"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor" stroke="none"/>',{s:26}),
  markup:sv('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 16.8.8-3.3 5.6-6.6 2.4 2-5.6 6.7z"/>',{s:27,w:1.8}),
@@ -959,7 +979,7 @@ function renderTabbar(){
     nb.innerHTML=`<div class="selfoot" style="position:static;flex:1"><button data-s="coll" ${n?'':'disabled'}>${I.folder}Add to…</button><button data-s="want" ${n?'':'disabled'}>${I.plusc}Want to Read</button><button data-s="fin" ${n?'':'disabled'}>${I.checkc}Finished</button><button class="d" data-s="del" ${n?'':'disabled'}>${I.trash}Remove</button></div>`;
     return;
   }
-  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'?' on':''}" data-tab="library">${I.lib}Library</button><button class="tab${SET.tab==='hoops'?' on':''}" data-tab="hoops">${I.hoop}Hoops</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
+  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Library</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
@@ -974,7 +994,7 @@ function renderLibrary(v){
   else if(SET.view!=='list')body=shelvesHTML(list,sel);
   else if(false)body=`<div class="grid">${list.map(b=>`<div class="gcell" data-id="${b.id}"><div class="gcover">${coverImg(b)}</div>${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="gfoot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?'':`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div>`).join('')}</div>`;
   else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(SET.sort==='manual'?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
-  v.innerHTML=`<div class="hdr"><h1 class="big">Library</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
+  v.innerHTML=`<div class="hdr"><h1 class="big">Library</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`${L3.ok?`<button class="round" data-gotab="hoops" aria-label="Play Hoops">${I.hoop}</button>`:''}<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
    ${sel?`<div class="subhdr"><span>${sel.size} selected${SET.sort==='manual'&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${sel.size&&sel.size===list.length?'Deselect All':'Select All'}</button></div>`:''}
    ${BOOKS.length?`<div class="chips">${chips}</div>`:''}${body}`;
 }
@@ -1074,10 +1094,11 @@ function onViewClick(e){
   if(card){
     const id=card.dataset.id;
     if(S.select&&SET.tab==='library'){S.select.has(id)?S.select.delete(id):S.select.add(id);render();return;}
-    openBookFx(id,card);
+    pickScene(id,card);
   }
 }
 function onTabClick(e){
+  closePicker();
   const tb=e.target.closest('[data-tab]');
   if(tb){SET.tab=tb.dataset.tab;S.select=null;saveSettings();render();$('#view').scrollTop=0;if(SET.tab==='search')setTimeout(()=>$('#q')?.focus(),60);return;}
   const s=e.target.closest('[data-s]');if(!s||!S.select)return;const ids=[...S.select];if(!ids.length)return;
@@ -1093,11 +1114,11 @@ function l3Init(){
   if(L3.tried||!window.Lib3D)return L3.ok;L3.tried=true;
   try{
     Lib3D.init($('#scene'),{assetBase:'assets/',
-      onOpen:id=>openBookFx(id),
+      onOpen:id=>pickScene(id),
       onOpenStart:id=>{openBook(id);},
       onOrder:(order,loose,slots)=>saveShelfOrder(order,loose,slots),
       onMenu:id=>{const r=Lib3D.bookRect(id)||{x:innerWidth/2,y:innerHeight/2};const a=el(`<div style="position:fixed;left:${r.x-20}px;top:${r.y-20}px;width:40px;height:40px;pointer-events:none"></div>`);document.body.append(a);const b=book(id);if(b)bookMenu(a,b);setTimeout(()=>a.remove(),50);},
-      onHold:on=>{Lib3D.showOptions(on);document.body.classList.toggle('holding3d',on);},
+      onHold:on=>{document.body.classList.toggle('holding3d',on);},
       onSwipe:dir=>switchTab(dir),
       onHoop:(ev,st)=>hoopHud(ev,st),
       chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all)});
@@ -1139,7 +1160,7 @@ function ensureFx(){
 document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden);});
 function renderHoops(v){
   if(!L3.ok){v.innerHTML=`<div class="hdr"><h1 class="big">Hoops</h1></div><div class="empty-s">Hoops needs 3D graphics, which aren’t available on this device right now.</div>`;return;}
-  v.innerHTML=`<div class="hdr"><h1 class="big">Hoops</h1><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
+  v.innerHTML=`<div class="hdr"><div class="hbtns"><button class="round" data-gotab="library" aria-label="Back to Library">${I.back}</button><h1 class="big">Hoops</h1></div><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
   <div class="hud"><div class="hs"><b id="hScore">0</b><span>Score</span></div><div class="hs"><b id="hStreak">0</b><span>Streak</span></div><div class="hs"><b id="hBest">${SET.hoopBest||0}</b><span>Best</span></div></div>
   <div class="spotbar"><button data-a="hprev" aria-label="Previous spot">‹</button><span id="hSpot">Free throw</span><button data-a="hnext" aria-label="Next spot">›</button></div>
   <div id="hMsg" class="hmsg"></div><div class="htip">Flick a book upward to shoot · swipe sideways to leave</div>`;
@@ -1160,10 +1181,30 @@ function hoopHud(ev,st){
   const tip=document.querySelector('.htip');if(tip&&st.att>0)tip.style.opacity='0';
 }
 function switchTab(dir){
-  const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;const n=k+dir;if(n<0||n>=TAB_ORDER.length)return;
+  let n;if(SET.tab==='hoops')n=TAB_ORDER.indexOf('library');else{const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;n=k+dir;if(n<0||n>=TAB_ORDER.length)return;}
   SET.tab=TAB_ORDER[n];saveSettings();render();const v=$('#view');v.scrollTop=0;
   v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dir>0?'slideL':'slideR');
 }
+
+/* ===== scene picker ===== */
+const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park']];
+function pickScene(id,card){
+  const b=book(id);if(!b||R.open||$('#picker')||document.body.classList.contains('opening3d'))return;
+  // nothing to choose for a copy that can't be opened, or without the 3D rooms
+  if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){openBookFx(id,card);return;}
+  const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
+    <div class="pk-b">${esc(b.title)}</div>
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=39)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+  p.addEventListener('click',e=>{
+    const a=e.target.closest('[data-pk]')?.dataset.pk,sc=e.target.closest('[data-sc]');
+    if(a==='x')closePicker();
+    else if(a==='theme')toast('Themes are coming soon');
+    else if(sc){SET.scene=sc.dataset.sc;saveSettings();if(SET.scene&&window.Hearth)Hearth.unlock();closePicker();openBookFx(id,card);}
+  });
+  document.body.append(p);
+  Lib3D.setActive(false);   // the shelf behind it is only a blurred backdrop, so it doesn't need drawing
+}
+function closePicker(){const p=$('#picker');if(!p)return;p.classList.add('out');setTimeout(()=>p.remove(),180);if(!R.open)ensureFx();}
 
 /* ===== book opening animation ===== */
 async function openBookFx(id,card){
@@ -1185,8 +1226,8 @@ async function openBookFx(id,card){
   if(!R.open)render();
 }
 
-/* swipe left/right between Home and Library */
-const TAB_ORDER=['home','library','hoops'];
+/* swipe left/right between the tabs (Hoops isn't one: it's a room off the Library, so a swipe there goes back) */
+const TAB_ORDER=['home','library'];
 function initTabSwipe(){
   const v=$('#view');let st=null;
   v.addEventListener('touchstart',e=>{
@@ -2121,7 +2162,7 @@ function applyDmgReader(){}
   $('#tabbar').addEventListener('click',onTabClick);
   initTabSwipe();
   await DB.open();await loadSettings();await reloadBooks();
-  if(SET.tab==='search')SET.tab='library';
+  if(SET.tab==='search'||SET.tab==='hoops')SET.tab='library';
   if(!SET.libTheme){SET.view='shelf';SET.libTheme=1;saveSettings();}
   render();
   if(DB.mem)toast("Storage isn't available here, so books won't be saved",{ms:4000});

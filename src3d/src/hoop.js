@@ -191,7 +191,7 @@ export function shoot(S, vx, vy, cb) {
   const pos = g.position.clone(); pos.x -= HX;
   const toRim = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
   // shot assist: sideways aim is softened, and power close to the ideal shot is pulled toward it
-  const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28 * .45;
+  const yaw = clamp(vx / Math.max(600, -vy), -1, 1) * .28 * .5;
   toRim.applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
   const d = Math.hypot(pos.x, pos.z);
   const el = (d < 1.3 ? 81 : 61 + clamp((4 - d) * 5, 0, 12)) * Math.PI / 180;   // high arc so books drop steeply into the hoop
@@ -199,8 +199,8 @@ export function shoot(S, vx, vy, cb) {
   // Each spot has a comfortable flick that sends the book just right, a bit harder from further back. Anything
   // reasonably close to that goes in if it's straight; well under falls short and well over sails long
   let ideal = den > 0 ? Math.sqrt(9.8 * d * d / den) : 6; ideal *= 1 + .0165 * d / (ideal * ct);   // (a little extra for the air it loses speed to)
-  const just = 2050 + 125 * d, q = Math.log(clamp(-vy, 300, 9000) / just), a = Math.abs(q), free = .32;
-  const speed = ideal * Math.exp(Math.sign(q) * (Math.min(a, free) * .025 + Math.max(0, a - free) * .42));
+  const just = 2050 + 125 * d, q = Math.log(clamp(-vy, 300, 9000) / just), a = Math.abs(q), free = .24;   // (v39: narrower and a bit less forgiving; tuned with simulated flicks)
+  const speed = ideal * Math.exp(Math.sign(q) * (Math.min(a, free) * .035 + Math.max(0, a - free) * .42));
   const vel = toRim.multiplyScalar(speed * Math.cos(el)); vel.y = speed * Math.sin(el);
   const body = new CANNON.Body({ mass: .45, material: S.mat, linearDamping: .03, angularDamping: .08, allowSleep: true, sleepSpeedLimit: .15, sleepTimeLimit: .4 });
   body.addShape(new CANNON.Box(g.userData.half));

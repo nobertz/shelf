@@ -638,7 +638,6 @@ function startHold(p) {
   navigator.vibrate && navigator.vibrate(8);
   updateDrop(); wake();
 }
-function overOptions(x, y) { const el = R.optEl; if (!el) return false; const r = el.getBoundingClientRect(); return x > r.left - 20 && x < r.right + 20 && y > r.top - 20 && y < r.bottom + 30; }
 function dropIndexAt(pos) {
   const r = Math.floor((R.caseTop - pos.y) / P);
   if (r < 0 || r >= R.rows || Math.abs(pos.x) > R.caseW / 2 + .2) return null;
@@ -647,20 +646,17 @@ function dropIndexAt(pos) {
 }
 function updateDrop() {
   const d = R.drag; if (!d) return;
-  const over = overOptions(d.sx, d.sy);
-  R.optEl && R.optEl.classList.toggle('hot', over);
-  const idx = over ? null : dropIndexAt(d.goal);
+  const idx = dropIndexAt(d.goal);
   if (idx !== d.insert) { d.insert = idx; d.plan = idx == null ? null : planDrop(idx, d.b, d.from); relayoutShelf(); }
 }
 function endHold(x, y, v) {
   const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy);
-  // let go without moving (a plain long-press) also opens the book's options
+  // let go without moving (a plain long-press) opens the book's menu
   const still = d.x0 != null && Math.hypot(x - d.x0, y - d.y0) < 14 && speed < 400;
-  const toOptions = still || overOptions(x, y);
   const scale = R.wpp;
-  if (toOptions) {
+  if (still) {
     placeOnShelf(b, d.wasShelf ? d.from : -1);
     R.cb.onMenu && R.cb.onMenu(b.id);
   } else if (speed > 650) {
@@ -1009,9 +1005,6 @@ export function init(canvas, cb) {
   R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
   R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
   buildCase(4);
-  // options drop zone
-  R.optEl = document.createElement('div'); R.optEl.className = 'l3-opt'; R.optEl.innerHTML = '<span>⋯</span> Book options'; R.optEl.hidden = true;
-  canvas.parentElement.appendChild(R.optEl);
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
@@ -1073,7 +1066,6 @@ export function setActive(on) {
 }
 export function open(id) { return startOpen(id); }
 export function afterOpen(id) { resetAfterOpen(id); }
-export function showOptions(on) { if (R && R.optEl) { R.optEl.hidden = !on; R.optEl.classList.remove('hot'); } }
 export function bookRect(id) {
   const b = R && R.books.get(id); if (!b) return null;
   const v = b.grp.position.clone().project(R.camera); const r = R.canvas.getBoundingClientRect();
