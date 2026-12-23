@@ -19,7 +19,7 @@ const CORE = [
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=39',
+  './assets/scene-fire.jpg?v=43',
   './assets/scene-rain.jpg?v=43',
   './assets/scene-park.jpg?v=43'
 ];

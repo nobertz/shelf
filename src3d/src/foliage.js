@@ -74,6 +74,14 @@ export function leafAtlas(kind) {
         const k = i / 26, x = (r() - .5) * M * 1.5, y = M * (.55 - k * .55) + (r() - .5) * M * .5;
         for (let j = 0; j < 30; j++) { const a = -PI / 2 + (r() - .5) * 2.7, L = 26 + r() * 26; g.strokeStyle = col(50 + k * 85 + r() * 75); g.lineWidth = 1.7 + r() * 1.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * L * .5, y + Math.sin(a) * L * .55, x + Math.cos(a) * L, y + Math.sin(a) * L * .9); g.stroke(); }
       }
+    } else if (kind === 'cherry') { // clusters of five-petalled blossom
+      for (let i = 0; i < 120; i++) {
+        const k = i / 120, a = r() * PI * 2, d = Math.pow(r(), .58) * M * .88, R = 9 + r() * 6, x = Math.cos(a) * d, y = Math.sin(a) * d, t = r() * 7, l = 105 + k * 85 + r() * 45;
+        for (let j = 0; j < 5; j++) { const b = t + j / 5 * PI * 2; g.fillStyle = col(l + (j % 2) * 12); g.beginPath(); g.ellipse(x + Math.cos(b) * R * .55, y + Math.sin(b) * R * .55, R * .52, R * .4, b, 0, 7); g.fill(); }
+        g.fillStyle = col(l * .62); g.beginPath(); g.arc(x, y, R * .2, 0, 7); g.fill();
+      }
+    } else if (kind === 'bamboo') { // long narrow leaves, hanging in fans
+      for (let i = 0; i < 30; i++) { const k = i / 30, a = r() * PI * 2, d = Math.pow(r(), .6) * M * .72, x = Math.cos(a) * d, y = Math.sin(a) * d - M * .25; for (let j = 0; j < 3; j++) leaf(x, y, PI / 2 + (j - 1) * .55 + (r() - .5) * .9, 46 + r() * 26, 6.5, 60 + k * 95 + r() * 50); }
     } else { for (let i = 0; i < 60; i++) { const k = i / 60, a = r() * PI * 2, d = Math.pow(r(), .6) * M * .84; maple(Math.cos(a) * d, Math.sin(a) * d * .8, r() * 7, 19 + r() * 13, 75 + k * 95 + r() * 50); } }
     g.restore();
   }
@@ -92,7 +100,7 @@ export class Foliage {
       const wob = 1 + (o.lump == null ? .12 : o.lump) * (Math.sin(dx * 5 + (o.seed || 1)) * Math.sin(y * 4.3 + 1.3) + Math.sin(dz * 6 + (o.seed || 1) * 2) * .7), d = (r() < .22 ? .45 + r() * .35 : .86 + r() * .16) * wob;
       const nx = dx / rx, ny = y / ry, nz = dz / rz, L = Math.hypot(nx, ny, nz) || 1;
       const q = new THREE.Color().setHSL(hsl.h + (r() - .5) * (o.hue || .035), hsl.s * (.9 + r() * .2), hsl.l * (.84 + r() * .32));
-      this.items.push({ x: c.x + dx * rx * d, y: c.y + y * ry * d, z: c.z + dz * rz * d, nx: nx / L, ny: ny / L, nz: nz / L, s: o.size * (.75 + r() * .5), rot: this.kind === 'needle' ? (r() - .5) * .8 : r() * PI * 2, cell: r() * 4 | 0, ao: Math.min(1, (.42 + .58 * d) * (.62 + .38 * (y * .5 + .5))), sw: o.sway == null ? 1 : o.sway, c: q });
+      this.items.push({ x: c.x + dx * rx * d, y: c.y + y * ry * d, z: c.z + dz * rz * d, nx: nx / L, ny: ny / L, nz: nz / L, s: o.size * (.75 + r() * .5), rot: this.kind === 'needle' || this.kind === 'bamboo' ? (r() - .5) * .8 : r() * PI * 2, cell: r() * 4 | 0, ao: Math.min(1, (.42 + .58 * d) * (.62 + .38 * (y * .5 + .5))), sw: o.sway == null ? 1 : o.sway, c: q });
     }
     return this;
   }
@@ -104,11 +112,11 @@ export class Foliage {
     const S = new Float32Array(it.map(e => e.sw));
     g.setAttribute('p', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('q', new THREE.InstancedBufferAttribute(Q, 4)); g.setAttribute('c', new THREE.InstancedBufferAttribute(C, 4)); g.setAttribute('sw', new THREE.InstancedBufferAttribute(S, 1));
     const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { MAP: { value: leafAtlas(this.kind) }, T: U.T, SUN: { value: U.sun }, SUNC: { value: U.sunC }, SKYC: { value: U.skyC }, GNDC: { value: U.gndC }, LP: { value: U.lamp || new THREE.Vector4(0, -99, 0, 1) }, LC: { value: U.lampC || new THREE.Vector3() }, WET: { value: o.wet || 0 }, WIND: { value: o.wind == null ? 1 : o.wind } }),
+      uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { MAP: { value: leafAtlas(this.kind) }, T: U.T, SUN: { value: U.sun }, SUNC: { value: U.sunC }, SKYC: { value: U.skyC }, GNDC: { value: U.gndC }, LP: { value: U.lamp || new THREE.Vector4(0, -99, 0, 1) }, LC: { value: U.lampC || new THREE.Vector3() }, THRU: U.thru || { value: 0 }, WET: { value: o.wet || 0 }, THICK: { value: this.kind === 'bamboo' ? .1 : .28 }, WIND: { value: o.wind == null ? 1 : o.wind } }),
       fog: true, alphaToCoverage: true,
       // soft leaf edges through multisampling, but the picture itself stays opaque (or the page behind would shine through)
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: `attribute vec4 p,q,c;attribute float sw;uniform float T,WIND;uniform vec3 SUN,SUNC,SKYC,GNDC,LC;uniform vec4 LP;varying vec2 vU;varying vec3 vL;varying vec3 vC;varying float vG;
+      vertexShader: `attribute vec4 p,q,c;attribute float sw;uniform float T,WIND,THRU;uniform vec3 SUN,SUNC,SKYC,GNDC,LC;uniform vec4 LP;varying vec2 vU;varying vec3 vL;varying vec3 vC;varying float vG;
 #include <fog_pars_vertex>
 void main(){float cell=floor(c.w),ao=fract(c.w)*2.;vec3 w=(modelMatrix*vec4(p.xyz,1.)).xyz;
  float g=sin(T*.9+w.x*.7+w.z*.5)+.5*sin(T*2.1+w.x*1.9+w.y);w.x+=g*.014*sw*WIND;w.y+=g*.006*sw*WIND;
@@ -118,16 +126,17 @@ void main(){float cell=floor(c.w),ao=fract(c.w)*2.;vec3 w=(modelMatrix*vec4(p.xy
  vec3 n=normalize(q.xyz+vec3(0.,.15,0.));float d=dot(n,SUN),nl=clamp(d*.72+.28,0.,1.);
  vL=SUNC*nl*mix(.35,1.,ao)+mix(GNDC,SKYC,n.y*.5+.5)*ao;
  vec3 lv=LP.xyz-w;float ld=length(lv);vL+=LC*max(0.,dot(n,lv/ld)*.6+.4)/(1.+ld*ld*LP.w);
+ vL+=SUNC*THRU*pow(max(dot(normalize(w-cameraPosition),SUN),0.),4.)*(1.-.4*ao);   // a low sun behind the leaves lights them up
  vC=c.rgb;vG=max(0.,d)*ao;
  #include <fog_vertex>
 }`,
-      fragmentShader: `uniform sampler2D MAP;uniform float WET;varying vec2 vU;varying vec3 vL;varying vec3 vC;varying float vG;
+      fragmentShader: `uniform sampler2D MAP;uniform float WET,THICK;varying vec2 vU;varying vec3 vL;varying vec3 vC;varying float vG;
 #include <common>
 #include <fog_pars_fragment>
 void main(){vec4 t=texture2D(MAP,vU);
  // far away, small leaves blur into nothing: thicken them so a distant tree stays as full as a near one
  vec2 dx=dFdx(vU*512.),dy=dFdy(vU*512.);float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));
- float a=t.g*(1.+lod*.28);a=clamp((a-.5)/max(fwidth(a),.001)+.5,0.,1.);if(a<.08)discard;
+ float a=t.g*(1.+lod*THICK);a=clamp((a-.5)/max(fwidth(a),.001)+.5,0.,1.);if(a<.08)discard;
  float l=t.r;vec3 col=vC*(.35+1.5*l)*vL;col+=vC*vec3(1.1,1.,.4)*smoothstep(.55,.95,l)*vG*.35;col+=WET*vL*smoothstep(.62,.95,l)*.09;
  gl_FragColor=vec4(col,a);
  #include <tonemapping_fragment>

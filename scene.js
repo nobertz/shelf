@@ -373,6 +373,17 @@ const Snd = {
     }
   },
   bell(dest, t) { for (const s of [0, .22]) for (const [f, g] of [[2380, .05], [3560, .025], [5210, .012]]) { const c = this.ctx, o = c.createOscillator(), gg = c.createGain(); o.frequency.value = f; gg.gain.setValueAtTime(g, t + s); gg.gain.exponentialRampToValueAtTime(.0001, t + s + .9); o.connect(gg); gg.connect(dest); o.start(t + s); o.stop(t + s + .95); } },
+  // the cat on the hearth: purring, or being hit with a book
+  purr(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 92; i++) { const c = (i % 46) / 46; this.noise(this.brown, t + i * .042, .034, 'bandpass', i < 46 ? 150 : 125, 1.6, .55 * k * Math.sin(Math.PI * (c * .92 + .04)), .005); } },
+  mrow(k = .5) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t); o.frequency.linearRampToValueAtTime(640, t + .16); o.frequency.linearRampToValueAtTime(360, t + .5); f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.setValueAtTime(800, t); f.frequency.linearRampToValueAtTime(1750, t + .2); f.frequency.linearRampToValueAtTime(700, t + .5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16 * k, t + .07); g.gain.exponentialRampToValueAtTime(.0001, t + .55); o.connect(f); f.connect(g); g.connect(this.out); o.start(t); o.stop(t + .6); },
+  // petting: a hand through fur, a contented little grumble, a bulldog asleep, and the kissy noise that calls him over
+  ruffle(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .13, 'bandpass', 1500 + Math.random() * 900, .7, .07 * k, .04); },
+  happy(k = .5, v = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, f = 210 * Math.pow(v, .8) * (.95 + Math.random() * .1); this.tone(t, .34, f, f * 1.28, .1 * k); this.tone(t + .3, .42, f * 1.28, f * .82, .09 * k); this.noise(this.brown, t, .6, 'bandpass', 420 * v, 1, .1 * k, .12); },
+  snore(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 16; i++) this.noise(this.brown, t + i * .05, .045, 'bandpass', 190 + i * 7, 2, .5 * k * Math.sin((i + 1) / 17 * Math.PI), .006); this.noise(this.white, t + 1.25, .7, 'bandpass', 800, .8, .035 * k, .2); },
+  kiss(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const s of [0, .17, .34]) { this.tone(t + s, .06, 1500, 2700, .07 * k); this.noise(this.white, t + s, .03, 'highpass', 3000, .8, .1 * k, .002); } },
+  // the bamboo spout knocking on its stone, and a pinch of fish food landing on the water
+  tonk(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; this.tone(t, .16, 395, 360, .22 * k); this.tone(t, .09, 890, 800, .1 * k); this.noise(this.brown, t, .05, 'bandpass', 700, 1.4, .3 * k, .001); },
+  plip(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 6; i++) this.tone(t + i * .035 + Math.random() * .03, .05, 900 + Math.random() * 900, 1700 + Math.random() * 900, .05 * k); },
   // the dogs. v is the voice: 1 is the Scottie, lower is a bigger chest, higher is a yap
   bark(k = 1, v = 1) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;

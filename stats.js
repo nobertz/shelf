@@ -149,7 +149,7 @@ const Stats=(()=>{
   function resume(){if(T){T.last=T.act=T.at=Date.now();if(T.day!==key())T.day=key();}}
   function reading(){
     if(!T||document.hidden||!R.open||!R.doc)return false;if(Date.now()-T.act>IDLE)return false;
-    if(SET.scene&&window.Fireside&&Fireside.active()){const s=Fireside.state();if(s.closed||s.flying||s.tossing||s.burning||s.soaking||s.fetch||s.ashes||s.eaten)return false;}
+    if(SET.scene&&window.Fireside&&Fireside.active()){const s=Fireside.state();if(s.closed||s.flying||s.tossing||s.burning||s.soaking||s.fetch||s.pet||s.ashes||s.eaten)return false;}
     return true;
   }
   function page(p){if(!T||p===T.p)return;const n=Date.now(),d=p-T.p;if(n-T.at>=DWELL&&n-T.at<IDLE+6e4)for(let q=T.p;q<=(d===2?T.p+1:T.p);q++)T.pages.add(q);T.p=p;T.at=n;T.act=n;}

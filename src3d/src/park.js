@@ -61,17 +61,17 @@ function lawnMap(paint) {
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4; return t;
 }
 const LAWN_GLSL = `
-uniform sampler2D NZ,LM;uniform vec3 SUNC,AMB;
+uniform sampler2D NZ,LM;uniform vec3 SUNC,AMB,LMPC;uniform vec3 LMP[2];
 vec2 lmUV(vec2 p){return (p-vec2(${MAP.x.toFixed(1)},${MAP.z.toFixed(1)}))/${MAP.s.toFixed(1)};}
 // soft stripes from the mower, and a slow drift of greener and yellower patches
 vec3 lawnCol(vec2 p,float n,float m){
  float st=smoothstep(-.55,.55,sin(dot(p,vec2(.97,.24))*2.45));
  vec3 c=mix(vec3(.118,.27,.028),vec3(.205,.385,.05),st*.5+n*.5);
  return c*(.8+.4*m);}
-vec3 lawnLight(float sun){return AMB+SUNC*mix(.1,1.,sun);}`;
+vec3 lawnLight(float sun,vec2 p){vec3 l=AMB+SUNC*mix(.1,1.,sun);for(int i=0;i<2;i++){vec2 d=p-LMP[i].xy;float q=dot(d,d);l+=LMPC*(1./(1.+q*.42)-.03*step(q,60.))*step(q,60.);}return l;}`;
 function groundMat(U) {
   return new THREE.ShaderMaterial({
-    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, LM: U.LM, SUNC: { value: U.sunC }, AMB: { value: U.amb } }), fog: true,
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, LM: U.LM, SUNC: { value: U.sunC }, AMB: { value: U.amb }, LMPC: { value: U.lampC }, LMP: { value: U.lamps } }), fog: true,
     vertexShader: `varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
@@ -89,7 +89,7 @@ void main(){vec2 p=vW.xz;vec4 L=texture2D(LM,lmUV(p));
  vec3 gr=vec3(.47,.385,.275)*(.72+.34*texture2D(NZ,p*3.1).b+.3*(texture2D(NZ,p*9.7).r-.5)+.22*(m-.5));
  vec3 soil=vec3(.055,.034,.02)*(.7+.6*ff);
  c=mix(c,soil,smoothstep(.4,.7,L.b)*(1.-step(.02,L.g)));c=mix(c,gr,e);
- gl_FragColor=vec4(c*lawnLight(L.r),1.);
+ gl_FragColor=vec4(c*lawnLight(L.r,p),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  #include <fog_fragment>
@@ -112,7 +112,7 @@ function grass(n, U, near) {
   g.setAttribute('b', new THREE.InstancedBufferAttribute(B, 2)); g.setAttribute('a', new THREE.InstancedBufferAttribute(A, 4));
   const L = near ? 5 : 0;
   const m = new THREE.ShaderMaterial({
-    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, LM: U.LM, SUNC: { value: U.sunC }, AMB: { value: U.amb }, T: U.T, FC: U.FC, DOGS: U.DOGS }), fog: true, side: THREE.DoubleSide,
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, LM: U.LM, SUNC: { value: U.sunC }, AMB: { value: U.amb }, LMPC: { value: U.lampC }, LMP: { value: U.lamps }, T: U.T, FC: U.FC, DOGS: U.DOGS }), fog: true, side: THREE.DoubleSide,
     vertexShader: `attribute vec2 b;attribute vec4 a;uniform float T;uniform vec2 FC;uniform vec3 DOGS[4];varying vec3 vC;
 #include <common>
 #include <fog_pars_vertex>
@@ -134,7 +134,7 @@ void main(){
  vec4 mvPosition=viewMatrix*vec4(w3,1.);gl_Position=projectionMatrix*mvPosition;
  float far=smoothstep(3.,13.,dist);
  vec3 c=lawnCol(p,n,m);c=mix(c,c*vec3(1.25,1.12,.8),a.y*a.y*.6);
- vC=c*mix(mix(.74,1.24,k),mix(.84,1.12,k),far)*(.86+.28*a.x)*lawnLight(M.r);
+ vC=c*mix(mix(.74,1.24,k),mix(.84,1.12,k),far)*(.86+.28*a.x)*lawnLight(M.r,p);
  #include <fog_vertex>
 }`,
     fragmentShader: `varying vec3 vC;
@@ -151,11 +151,20 @@ void main(){gl_FragColor=vec4(vC,1.);
 
 /* ---------------- sky ---------------- */
 // fair-weather cumulus: rounded tops lit by the sun, soft grey undersides, drifting very slowly
+// What time of day it is. 'day' is the park as you know it; the other two aren't in the app yet.
+// top/hor: the sky. lit/shade: the clouds. haze: along the horizon. glow [r, g, b, how much] around the sun at [azimuth, height].
+// dir: where the light comes from. sun/sky/gnd/amb: how strong and what colour. lamp: the lampposts. thru: light through the leaves.
+export const PARK_MOODS = {
+  day: { top: [.25, .5, .87], hor: [.72, .86, .965], lit: [1, .998, .985], shade: [.66, .735, .845], haze: [.8, .895, .945], glow: [0, 0, 0, 0], at: [0, 1.2], night: 0, dir: [3.5, 8, 4.5], sun: [1.24, 1.13, .92], sky: [.5, .62, .78], gnd: [.2, .27, .1], amb: [.34, .42, .46], lamp: [0, 0, 0], thru: 0, depth: 1, woods: [1, 1, 1], hemi: [0xd6ecff, 0x8aa860, 1.7], sunL: [0xfff2dc, 3.2], fill: .35, fog: [.812, .886, .925], expo: 1.12 },
+  sunset: { top: [.33, .4, .66], hor: [.98, .7, .46], lit: [1, .72, .5], shade: [.55, .4, .52], haze: [1, .74, .46], glow: [1, .6, .22, 1], at: [-.06, .29], night: 0, dir: [-1.7, 2.7, -7.6], sun: [1.35, .72, .3], sky: [.42, .37, .47], gnd: [.2, .15, .07], amb: [.36, .32, .37], lamp: [.42, .27, .11], thru: 1.5, depth: 1, woods: [1.05, .72, .56], hemi: [0xf0c8b8, 0x7a6a40, 1.35], sunL: [0xffa860, 2.6], fill: .5, fog: [.96, .74, .56], expo: 1.08 },
+  night: { top: [.022, .035, .09], hor: [.075, .11, .21], lit: [.24, .29, .42], shade: [.06, .08, .15], haze: [.1, .14, .24], glow: [.5, .62, .9, .5], at: [-.03, .345], night: 1, dir: [1.6, 5, -6], sun: [.13, .18, .3], sky: [.05, .075, .14], gnd: [.012, .018, .025], amb: [.035, .055, .1], lamp: [1.3, .82, .36], thru: .25, depth: .75, woods: [.13, .19, .3], hemi: [0x7f9ad8, 0x20281c, .42], sunL: [0xa8c0ff, .75], fill: .15, fog: [.075, .105, .18], expo: 1.12 },
+};
 function skyMat() {
+  const v = () => ({ value: new THREE.Vector3() });
   return new THREE.ShaderMaterial({
-    uniforms: { T: { value: 0 }, NZ: { value: noiseMap() } }, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: { T: { value: 0 }, NZ: { value: noiseMap() }, TOP: v(), HOR: v(), LIT: v(), SHD: v(), HAZ: v(), GLO: { value: new THREE.Vector4() }, AT: { value: new THREE.Vector2() }, NIGHT: { value: 0 } }, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `precision highp float;varying vec3 vD;uniform float T;uniform sampler2D NZ;
+    fragmentShader: `precision highp float;varying vec3 vD;uniform float T,NIGHT;uniform sampler2D NZ;uniform vec3 TOP,HOR,LIT,SHD,HAZ;uniform vec4 GLO;uniform vec2 AT;
 const float OFFX=.0,OFFY=.0;
 // how thick the cloud is at a point: big slow shapes, broken up by rounded puffs on puffs
 float dens(vec2 q){
@@ -163,19 +172,23 @@ float dens(vec2 q){
  float puff=1.-(texture2D(NZ,q*vec2(1.5,1.8)+vec2(.37,T*.0004)).b*.56+texture2D(NZ,q*vec2(3.7,4.1)+vec2(T*.0008,.2)).b*.29+texture2D(NZ,q*vec2(8.3,9.1)+.6).b*.15);
  return big+(puff-.4)*.34;}
 void main(){vec3 d=normalize(vD);float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,-d.z);
- vec3 col=mix(vec3(.72,.86,.965),vec3(.25,.5,.87),pow(clamp(el/1.1,0.,1.),.6));
+ vec3 col=mix(HOR,TOP,pow(clamp(el/1.1,0.,1.),.6));
+ vec2 sd=vec2((az-AT.x)*cos(el),el-AT.y);float sr=length(sd);
+ col+=GLO.rgb*GLO.w*(exp(-sr*sr*40.)*.26+exp(-sr*2.4)*.2);
+ if(NIGHT>.5){vec2 g=vec2(az*26.,el*30.),c=floor(g);vec4 h=texture2D(NZ,(c+.5)*.37);vec2 o=fract(vec2(h.r*37.,h.g*53.))*.7+.15;float b=fract(h.b*91.);float s=smoothstep(.1*b+.02,0.,length(fract(g)-o))*step(.42,b);col+=vec3(.85,.9,1.)*s*(.5+.5*b)*(.75+.25*sin(T*1.7+h.r*90.))*smoothstep(.05,.3,el);}
+ float disc=smoothstep(.0355,.0335,sr);vec3 face=NIGHT>.5?vec3(.98,.97,.9)*(.82+.25*texture2D(NZ,sd*3.+.3).r):vec3(1.,.98,.86);col=mix(col,face,disc*step(.01,GLO.w));
  vec2 q=vec2(az*.8+T*.0021+OFFX,el*.86+OFFY);
  float n=dens(q);
  float cover=.535+.05*smoothstep(.3,.9,el);
- float a=smoothstep(cover,cover+.1,n);
+ float a=smoothstep(cover,cover+.1,n)*(1.-.92*step(.01,GLO.w)*smoothstep(.2,.06,sr));
  // the sun is high and behind you: a cloud is bright where it thins out above, and shaded where more cloud sits over it
  float up=dens(q+vec2(.008,.016)),up2=dens(q+vec2(.016,.045)),up3=dens(q+vec2(.02,.09));
  float shade=clamp((up2-cover)*2.6+(up3-cover)*2.6+(up-n)*4.5+.08,0.,1.);
- vec3 cl=mix(vec3(1.,.998,.985),vec3(.66,.735,.845),shade*.68);
+ vec3 cl=mix(LIT,SHD,shade*.68);cl+=GLO.rgb*GLO.w*exp(-sr*3.4)*(1.-shade)*.5;
  float wisp=smoothstep(.45,.95,texture2D(NZ,vec2(az*.3-T*.0003,el*2.)).g*.6+texture2D(NZ,vec2(az*.9,el*5.)).r*.45)*.28*smoothstep(.1,.4,el);
- col=mix(col,vec3(1.),wisp);
+ col=mix(col,LIT,wisp);
  col=mix(col,cl,a*smoothstep(-.01,.06,el));
- col=mix(col,vec3(.8,.895,.945),smoothstep(.14,-.01,el)*.8);
+ col=mix(col,HAZ,smoothstep(.14,-.01,el)*.8);
  gl_FragColor=vec4(col,1.);}`,
   });
 }
@@ -200,10 +213,10 @@ export function buildPark(parent, renderer, assetBase) {
   const sunDir = new THREE.Vector3(3.5, 8, 4.5).normalize();
   const U = {
     T, sun: sunDir, sunC: new THREE.Vector3(1.24, 1.13, .92), skyC: new THREE.Vector3(.5, .62, .78), gndC: new THREE.Vector3(.2, .27, .1), amb: new THREE.Vector3(.34, .42, .46),
-    LM: { value: null }, FC: { value: new THREE.Vector2(0, -4) }, DOGS: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 99, .2)) },
+    lampC: new THREE.Vector3(), lamps: [new THREE.Vector3(2.5, -3.4, 0), new THREE.Vector3(1.75, -10.2, 0)], lamp: new THREE.Vector4(1.75, 2.76, -10.2, .22), thru: { value: 0 }, LM: { value: null }, FC: { value: new THREE.Vector2(0, -4) }, DOGS: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 99, .2)) },
   };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29, 32, 16), skyMat()); sky.renderOrder = -1; grp.add(sky);
-  grp.add(farWoods());
+  const woods = farWoods(); grp.add(woods);
 
   /* --- trees --- */
   const bark = new THREE.MeshStandardMaterial({ ...barkMaps(), bumpScale: 2.2, color: 0xd8cdbf, roughness: .95 });
@@ -265,12 +278,22 @@ export function buildPark(parent, renderer, assetBase) {
 
   /* --- things people have put here --- */
   const iron = new THREE.MeshStandardMaterial({ color: 0x24332c, roughness: .5, metalness: .35 }), ironG = [];
-  const lx = 2.5, lz = -3.4;
-  ironG.push(placed(new THREE.LatheGeometry([[.13, 0], [.13, .05], [.1, .08], [.09, .3], [.06, .36], [.036, .42], [.03, 1.5], [.045, 1.53], [.03, 1.56], [.026, 2.5], [.05, 2.54], [.09, 2.6], [.1, 2.62], [0, 2.62]].map(p => new THREE.Vector2(...p)), 14), lx, 0, lz));
-  ironG.push(placed(new THREE.LatheGeometry([[.185, 2.9], [.15, 2.96], [.06, 3.02], [.03, 3.08], [.035, 3.12], [0, 3.17]].map(p => new THREE.Vector2(...p)), 14), lx, 0, lz));
-  for (let k = 0; k < 4; k++) { const a = k / 4 * PI * 2 + .4; ironG.push(limb([new THREE.Vector3(lx + Math.cos(a) * .095, 2.62, lz + Math.sin(a) * .095), new THREE.Vector3(lx + Math.cos(a) * .16, 2.9, lz + Math.sin(a) * .16)], .008, .008, 2, 5)); }
-  const glass = new THREE.Mesh(placed(new THREE.CylinderGeometry(.15, .09, .28, 14, 1, true), lx, 2.76, lz), new THREE.MeshStandardMaterial({ color: 0xfbf6e4, roughness: .25, emissive: 0x8a8066, transparent: true, opacity: .8 })); grp.add(glass);
-  C.push({ t: 'cap', ax: lx, ay: 0, az: lz, bx: lx, by: 3.1, bz: lz, r: .07 }); O.push({ x: lx, z: lz, r: .35 });
+  const glassG = [], LAMPS = [[2.5, -3.4], [1.75, -10.2]];
+  for (const [lx, lz] of LAMPS) {
+    ironG.push(placed(new THREE.LatheGeometry([[.13, 0], [.13, .05], [.1, .08], [.09, .3], [.06, .36], [.036, .42], [.03, 1.5], [.045, 1.53], [.03, 1.56], [.026, 2.5], [.05, 2.54], [.09, 2.6], [.1, 2.62], [0, 2.62]].map(p => new THREE.Vector2(...p)), 14), lx, 0, lz));
+    ironG.push(placed(new THREE.LatheGeometry([[.185, 2.9], [.15, 2.96], [.06, 3.02], [.03, 3.08], [.035, 3.12], [0, 3.17]].map(p => new THREE.Vector2(...p)), 14), lx, 0, lz));
+    for (let k = 0; k < 4; k++) { const a = k / 4 * PI * 2 + .4; ironG.push(limb([new THREE.Vector3(lx + Math.cos(a) * .095, 2.62, lz + Math.sin(a) * .095), new THREE.Vector3(lx + Math.cos(a) * .16, 2.9, lz + Math.sin(a) * .16)], .008, .008, 2, 5)); }
+    glassG.push(placed(new THREE.CylinderGeometry(.15, .09, .28, 14, 1, true), lx, 2.76, lz));
+    C.push({ t: 'cap', ax: lx, ay: 0, az: lz, bx: lx, by: 3.1, bz: lz, r: .07 }); O.push({ x: lx, z: lz, r: .35 });
+  }
+  const glass = new THREE.Mesh(mergeAll(glassG), new THREE.MeshStandardMaterial({ color: 0xfbf6e4, roughness: .25, emissive: 0x8a8066, transparent: true, opacity: .8 })); grp.add(glass);
+  const haloT = (() => { const c = cv(128, 128), g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,214,140,.85)'); q.addColorStop(.25, 'rgba(255,184,96,.28)'); q.addColorStop(1, 'rgba(255,160,70,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return tex(c); })();
+  const lampOn = new THREE.Group(); lampOn.visible = false; grp.add(lampOn);
+  for (const [lx, lz] of LAMPS) { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); h.position.set(lx, 2.78, lz); h.scale.set(2.4, 2.4, 1); h.renderOrder = 3; const l = new THREE.PointLight(0xffc070, 7, 9, 1.6); l.position.set(lx, 2.7, lz); lampOn.add(h, l); }
+  // fireflies come out at dusk
+  const FN = 60, fp = new Float32Array(FN * 4), fq = rng(77); for (let i = 0; i < FN; i++) fp.set([(fq() - .5) * 9, .15 + fq() * .9, -2.2 - fq() * 10, fq()], i * 4);
+  const fgeo = new THREE.BufferGeometry(); fgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FN * 3), 3)); fgeo.setAttribute('a', new THREE.BufferAttribute(fp, 4));
+  const fireflies = new THREE.Points(fgeo, new THREE.ShaderMaterial({ uniforms: { T }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 a;uniform float T;varying float vB;void main(){float k=a.w*40.;vec3 p=a.xyz+vec3(sin(T*.33+k)*.7,sin(T*.52+k*2.)*.22,cos(T*.27+k)*.6);vB=smoothstep(.35,1.,sin(T*(.8+a.w*.7)+k*3.));vec4 m=viewMatrix*vec4(p,1.);gl_PointSize=clamp(46./-m.z,3.,22.);gl_Position=projectionMatrix*m;}', fragmentShader: 'precision mediump float;varying float vB;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.85,1.,.35)*(exp(-d*d*14.)*1.4+exp(-d*3.5)*.3*(1.-d))*vB,1.);}' })); fireflies.frustumCulled = false; fireflies.visible = false; fireflies.renderOrder = 3; grp.add(fireflies);
 
   const slat = new THREE.MeshStandardMaterial({ map: new THREE.TextureLoader().load(assetBase + 'wood.jpg', t => { t.colorSpace = THREE.SRGBColorSpace; }), color: 0x9c8468, roughness: .75 });
   const BX = -3.1, BZ = -7.4, BR = .55, slats = [], at = (g, x, y, z, rx = 0) => { if (rx) g.rotateX(rx); g.translate(x, y, z); return placed(g, BX, 0, BZ, BR); };
@@ -301,8 +324,8 @@ export function buildPark(parent, renderer, assetBase) {
 
   /* --- the lawn, now that everything standing on it is known --- */
   const way = new THREE.CatmullRomCurve3([[-15, -5.9], [-9, -6.5], [-4, -6.35], [-.6, -6.9], [1.6, -8.9], [4.2, -11.2], [8, -13.2], [15, -14.8]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  const dx = -sunDir.x / sunDir.y, dz = -sunDir.z / sunDir.y;   // which way shadows fall, per metre of height
-  U.LM.value = lawnMap({
+  const lawnFor = (sunDir, depth) => { const dx = -sunDir.x / sunDir.y, dz = -sunDir.z / sunDir.y;   // which way shadows fall, per metre of height
+  return lawnMap({
     shade(g, X, Z, k) {
       const r = rng(4);
       for (const [x, y, z, s, solid] of shadeOf) {
@@ -313,8 +336,9 @@ export function buildPark(parent, renderer, assetBase) {
         for (let i = 0; i < 46; i++) { const a = r() * 7, d = Math.sqrt(r()) * s, R = (.12 + r() * .3) * s; const gx = X(cx + Math.cos(a) * d), gy = Z(cz + Math.sin(a) * d), q = g.createRadialGradient(gx, gy, 0, gx, gy, R * k); q.addColorStop(0, 'rgba(0,0,0,.42)'); q.addColorStop(.6, 'rgba(0,0,0,.3)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(gx - R * k, gy - R * k, R * 2 * k, R * 2 * k); }
       }
       const soft = (x, z, rx, rz, ry, al) => { g.save(); g.translate(X(x), Z(z)); g.rotate(-ry); g.scale(rx * k, rz * k); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(0,0,0,${al})`); q.addColorStop(.6, `rgba(0,0,0,${al * .75})`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
-      soft(BX - .18, BZ - .25, 1.0, .5, BR, .75); soft(nx - .12, nz - .16, .36, .34, 0, .8); soft(-1.08, -10.1, .36, .28, .4, .7); soft(lx, lz, .22, .22, 0, .8); soft(bx - .1, bz - .12, 1.35, 1.35, 0, .5);
-      g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = .06 * k; g.beginPath(); g.moveTo(X(lx), Z(lz)); g.lineTo(X(lx + dx * 2.6), Z(lz + dz * 2.6)); g.stroke(); soft(lx + dx * 2.8, lz + dz * 2.8, .2, .26, 0, .5);
+      soft(BX - .18, BZ - .25, 1.0, .5, BR, .75); soft(nx - .12, nz - .16, .36, .34, 0, .8); soft(-1.08, -10.1, .36, .28, .4, .7); soft(bx - .1, bz - .12, 1.35, 1.35, 0, .5);
+      g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = .06 * k; for (const [lx, lz] of LAMPS) { soft(lx, lz, .22, .22, 0, .8); g.beginPath(); g.moveTo(X(lx), Z(lz)); g.lineTo(X(lx + dx * 2.6), Z(lz + dz * 2.6)); g.stroke(); soft(lx + dx * 2.8, lz + dz * 2.8, .2, .26, 0, .5); }
+      if (depth < 1) { g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${depth})`; g.fillRect(0, 0, 1024, 1024); g.globalCompositeOperation = 'source-over'; }
     },
     path(g, X, Z, k) {
       const r = rng(6); for (let i = 0; i <= 420; i++) { const p = way.getPoint(i / 420), w = .62 * (1 + .05 * Math.sin(i * .21) + .04 * Math.sin(i * .57)); const R = w * k, q = g.createRadialGradient(X(p.x), Z(p.z), R * .82, X(p.x), Z(p.z), R * 1.1); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.arc(X(p.x), Z(p.z), R * 1.12, 0, 7); g.fill(); }
@@ -323,7 +347,7 @@ export function buildPark(parent, renderer, assetBase) {
       g.fillStyle = '#000'; g.beginPath(); g.arc(X(bx), Z(bz), 1.16 * k, 0, 7); g.fill();
       g.save(); g.translate(X(-1.4), Z(-10.2)); g.rotate(-.4); g.fillRect(-.74 * k, -.59 * k, 1.48 * k, 1.18 * k); g.restore();
     },
-  });
+  }); };
   const gg = new THREE.PlaneGeometry(60, 30, 1, 40); gg.rotateX(-PI / 2); gg.translate(0, 0, -12); const gp = gg.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, rise(gp.getZ(i))); gg.computeVertexNormals();
   grp.add(new THREE.Mesh(gg, groundMat(U)));
   const near = grass(46000, U, true), far = grass(26000, U, false); grp.add(near, far);
@@ -354,12 +378,24 @@ export function buildPark(parent, renderer, assetBase) {
     for (const f of flies) {
       const k = t * f.sp + f.ph, p = f.b.position;
       p.set(f.c.x + Math.sin(k * 1.3) * 1.1 + Math.sin(k * 3.1) * .2, f.c.y + Math.sin(k * 2.2) * .25 + Math.sin(k * 7.3) * .05, f.c.z + Math.cos(k * .9) * .9);
-      f.b.visible = p.distanceToSquared(cam.position) > 1.4;   // never a giant wing across the view
+      f.b.visible = f.out && p.distanceToSquared(cam.position) > 1.4;   // never a giant wing across the view
       const dx = Math.cos(k * 1.3) * 1.43, dz = -Math.sin(k * .9) * .81; f.b.rotation.y = Math.atan2(dx, dz);
       const flap = Math.sin(t * 22 + f.ph * 5) * .9 + .2; f.L.rotation.z = flap; f.R.rotation.z = -flap; f.b.rotation.x = -.3;
     }
   }
   // on a phone that can't keep up, fewer blades (k: 1 all of them)
   function thin(k) { near.geometry.instanceCount = Math.round(46000 * k * k); far.geometry.instanceCount = Math.round(26000 * k); }
-  return { grp, update, thin };
+  const lawns = {};
+  function setMood(name) {
+    if (!PARK_MOODS[name]) name = 'day'; const m = PARK_MOODS[name], u = sky.material.uniforms;
+    u.TOP.value.set(...m.top); u.HOR.value.set(...m.hor); u.LIT.value.set(...m.lit); u.SHD.value.set(...m.shade); u.HAZ.value.set(...m.haze); u.GLO.value.set(...m.glow); u.AT.value.set(...m.at); u.NIGHT.value = m.night;
+    sunDir.set(...m.dir).normalize(); U.sunC.set(...m.sun); U.skyC.set(...m.sky); U.gndC.set(...m.gnd); U.amb.set(...m.amb); U.lampC.set(...m.lamp); U.thru.value = m.thru;
+    U.LM.value = lawns[name] || (lawns[name] = lawnFor(sunDir, m.depth)); woods.material.color.setRGB(...m.woods, THREE.SRGBColorSpace);
+    hemi.color.set(m.hemi[0]); hemi.groundColor.set(m.hemi[1]); hemi.intensity = m.hemi[2]; sun.color.set(m.sunL[0]); sun.intensity = m.sunL[1]; sun.position.set(...m.dir); fill.intensity = m.fill;
+    lampOn.visible = m.lamp[0] > 0; for (const o of lampOn.children) if (o.isLight) o.intensity = 9 * m.lamp[0]; else o.material.opacity = Math.min(1, m.lamp[0]); glass.material.emissive.set(m.lamp[0] ? 0xffd890 : 0x8a8066); glass.material.emissiveIntensity = m.lamp[0] ? 1.3 : 1;
+    fireflies.visible = !!m.night; for (const f of flies) f.out = !m.night;
+    return { fog: m.fog, expo: m.expo };
+  }
+  setMood('day');
+  return { grp, update, thin, setMood };
 }

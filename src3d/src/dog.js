@@ -131,7 +131,7 @@ function body(root, B) {
   const head = new THREE.Group(); head.position.set(...B.head); neck.add(head);
   skin(B.skull, { k: B.ks, cell: Math.max(.0034, B.skull[0][4] / 12.5), paint: B.face, rough: B.rough2, shag: B.shag2 }, head);
   const [ex, ey, ez, er] = B.eye, glint = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er, 14, 10), shiny); e.position.set(s * ex, ey, ez); head.add(e); const w = new THREE.Mesh(new THREE.SphereGeometry(er * .2, 6, 5), glint); w.position.set(s * ex + er * .3, ey + er * .42, ez + er * .86); head.add(w); }
+  const eyes = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * ex, ey, ez); head.add(g); g.add(new THREE.Mesh(new THREE.SphereGeometry(er, 14, 10), shiny)); const w = new THREE.Mesh(new THREE.SphereGeometry(er * .2, 6, 5), glint); w.position.set(er * .3, er * .42, er * .86); g.add(w); return g; });
   const [, ny, nz, ns] = B.nose, nose = new THREE.Mesh(sculpt([['e', 0, 0, 0, .0135 * ns, .0088 * ns, .008 * ns], ['e', .006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns], ['e', -.006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns]], { k: .004, cell: .0022 * ns, paint: () => [1, 1, 1] }), shiny); nose.position.set(0, ny, nz); head.add(nose);
   const eg = earGeom(B.ear), ears = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * B.earAt[0], B.earAt[1], B.earAt[2]); head.add(g); const e = new THREE.Mesh(eg, fur); e.rotation.set(B.earR[0], s * B.earR[1], -s * B.earR[2], 'YZX'); g.add(e); g.userData.s = s; return g; });
   const jaw = new THREE.Group(); jaw.position.set(...B.jawAt); head.add(jaw);
@@ -143,16 +143,16 @@ function body(root, B) {
   const tail = new THREE.Group(); tail.position.set(...B.tailAt); torso.add(tail);
   skin(B.tail, { k: .008, cell: .0036, paint: B === BREEDS.corgi ? () => WHITE : (x, y, z) => B.coat(0, .05, -.05) }, tail);
   const dim = { stand: L - B.hip, sit: .9 * B.rb + .435 * B.zb + .004, sitZ: -.03, lie: B.rb + .012, beg: .436 * B.rb + .9 * B.zb + .006, begZ: -.05, neckZ: B.neck[2], neckY: B.neck[1] + B.head[1], hipF: [B.hip, B.legF], leg: L, step: 15 * .138 / L, reach: B.reach, r: B.r, ear: 0, wiggle: B.wiggle || 0, tongueZ: jl * .62, shadow: B.shadow };
-  return { torso, neck, head, jaw, tongue, tail, ears, legs, mouth, dim };
+  return { torso, neck, head, jaw, tongue, tail, ears, eyes, legs, mouth, dim };
 }
 
 export function buildDog(scene, breed = 'scottie') {
   const root = new THREE.Group(); scene.add(root);
-  const { torso, neck, head, jaw, tongue, tail, ears, legs, mouth, dim: K } = body(root, BREEDS[breed]);
+  const { torso, neck, head, jaw, tongue, tail, ears, eyes, legs, mouth, dim: K } = body(root, BREEDS[breed]);
   const D = {
     breed, B: BREEDS[breed], K, root, torso, neck, head, jaw, tongue, tail, ears, legs, mouth,
     pos: new THREE.Vector3(1.4, 0, -5), yaw: PI, speed: 0, gait: 0,
-    sitK: 0, lieK: 0, begK: 0, bowK: 0, hy: 0, hp: 0, hr: 0, jawK: 0, tongueK: 0, earK: 0, wagK: .3, twitch: 0, shakeK: 0, gnawK: 0, chompAt: 0,
+    sitK: 0, lieK: 0, begK: 0, bowK: 0, rollK: 0, squint: 0, hy: 0, hp: 0, hr: 0, jawK: 0, tongueK: 0, earK: 0, wagK: .3, twitch: 0, shakeK: 0, gnawK: 0, chompAt: 0,
     onStep: null, onChomp: null,
   };
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -185,7 +185,7 @@ export function buildDog(scene, breed = 'scottie') {
       if (Math.abs(da) > 1.3) want *= .35; // slow down to turn round
       if (!moving && Math.abs(da) > .05) D.turning = Math.sign(da); else D.turning = 0;
     } else D.turning = 0;
-    if (D.sitK > .4 || D.lieK > .4 || D.begK > .3) want = 0; // gets up first
+    if (D.sitK > .4 || D.lieK > .4 || D.begK > .3 || D.rollK > .2) want = 0; // gets up first
     D.speed = damp(D.speed, want, want > D.speed ? 5 : 7, dt);
     D.pos.x += Math.sin(D.yaw) * D.speed * dt; D.pos.z += Math.cos(D.yaw) * D.speed * dt;
     for (const o of ctl.obst || []) { tmp2.set(D.pos.x - o.x, 0, D.pos.z - o.z); const d = tmp2.length(); if (d < o.r * .8) { tmp2.multiplyScalar((o.r * .8 - d) / Math.max(d, .001)); D.pos.add(tmp2); } }
@@ -193,7 +193,7 @@ export function buildDog(scene, breed = 'scottie') {
 
     // --- posture ---
     const pose = D.speed > .08 || want > .02 ? 'stand' : (ctl.pose || 'stand');
-    D.sitK = damp(D.sitK, pose === 'sit' ? 1 : 0, 6, dt); D.lieK = damp(D.lieK, pose === 'lie' ? 1 : 0, pose === 'lie' ? 3.5 : 7, dt); D.begK = damp(D.begK, pose === 'beg' ? 1 : 0, 5, dt); D.bowK = damp(D.bowK, pose === 'bow' ? 1 : 0, 9, dt);
+    D.sitK = damp(D.sitK, pose === 'sit' ? 1 : 0, 6, dt); D.lieK = damp(D.lieK, pose === 'lie' ? 1 : 0, pose === 'lie' ? 3.5 : 7, dt); D.begK = damp(D.begK, pose === 'beg' ? 1 : 0, 5, dt); D.bowK = damp(D.bowK, pose === 'bow' ? 1 : 0, 9, dt); D.rollK = damp(D.rollK, pose === 'belly' ? 1 : 0, 4.5, dt);
     const sk = D.sitK, lk = D.lieK, bk = D.begK, run = clamp(D.speed / 3, 0, 1);
     // trot: diagonal pairs together; a run turns into a bounding gallop
     D.gait += dt * (D.speed * K.step + (D.turning ? 7 : 0)); const ph = D.gait;
@@ -206,7 +206,9 @@ export function buildDog(scene, breed = 'scottie') {
     ty = lerp(ty, K.beg, bk); tz = lerp(tz, K.begZ, bk); pitch = lerp(pitch, -1.12, bk);
     // "play with me": elbows on the grass, bottom in the air
     const wk = D.bowK; ty -= K.stand * .2 * wk; pitch += .42 * wk;
-    torso.position.set(0, ty, tz); torso.rotation.x = pitch;
+    // over on his back for a belly rub, wriggling
+    const ro = D.rollK; if (ro > .001) { ty = lerp(ty, K.lie * .92, ro) + Math.sin(ro * PI) * .06; pitch = lerp(pitch, 0, ro); }
+    torso.position.set(0, ty, tz); torso.rotation.x = pitch; torso.rotation.z = ro * 2.75 + Math.sin(t * 5) * .09 * ro;
     // body twists against the head when he shakes something
     torso.rotation.y = -Math.sin(t * 38) * .12 * D.shakeK + (K.wiggle ? Math.sin(t * (7 + D.wagK * 11)) * .07 * D.wagK * K.wiggle * (1 - lk) : 0);
     // when sitting, the front legs are as long as it takes to reach the ground
@@ -217,6 +219,7 @@ export function buildDog(scene, breed = 'scottie') {
       let rx = swing - pitch, rz = 0, sy = 1;
       if (L.front) { rx = lerp(rx, -pitch, sk); sy = lerp(1, sitLeg, sk); rx = lerp(rx, -1.45, lk); rx = lerp(rx, -.55, bk); rx = lerp(rx, -1.25 - pitch, wk); }
       else { rx = lerp(rx, -1.25, sk); rx = lerp(rx, -.9, lk); rz = lerp(0, L.side * .9, lk); rx = lerp(rx, -.3 - pitch * .2, bk); }
+      if (ro > .001) { rx = lerp(rx, (L.front ? .5 : -.45) + Math.sin(t * (L.kick ? 24 : 3.1) + L.i * 1.7) * (L.kick ? .5 : .14), ro); rz = lerp(rz, L.side * .35, ro); sy = lerp(sy, .85, ro); }
       L.g.rotation.set(rx, 0, rz); L.g.scale.y = sy;
     }
 
@@ -237,6 +240,10 @@ export function buildDog(scene, breed = 'scottie') {
     if (act === 'gnaw') { hp = .62; hr = .5; hy = .3; jawT = Math.sin(t * 8.5) > -.1 ? .32 : .02; }
     if (act === 'present') { jawT = .14; hp = lerp(-.25, .25, bk); }
     if (act === 'gulp') { hp = -.35 + Math.sin(t * 7) * .15; jawT = Math.sin(t * 7) > 0 ? .3 : 0; }
+    // being stroked: he tips his head into your hand and his eyes go narrow
+    const jo = ctl.joy || 0; if (jo) { hr += (ctl.lean || 0) * .42; hp += -.12; earT -= .9; }
+    D.squint = damp(D.squint, ctl.shut ? 1 : jo > .15 ? .8 : 0, 7, dt); for (const e of eyes) e.scale.y = 1 - D.squint * .84;
+    for (const L of legs) L.kick = !!ctl.kick && !L.front && L.side > 0;
     D.shakeK = damp(D.shakeK, act === 'shake' ? 1 : 0, 9, dt); D.gnawK = damp(D.gnawK, act === 'gnaw' ? 1 : 0, 6, dt);
     if (D.shakeK > .01) { hp = lerp(hp, .3, D.shakeK); jawT = lerp(jawT, .16, D.shakeK); }
     D.hy = damp(D.hy, hy, 7, dt); D.hp = damp(D.hp, hp, 7, dt); D.hr = damp(D.hr, hr, 6, dt);
@@ -259,6 +266,8 @@ export function buildDog(scene, breed = 'scottie') {
     if (D.speed > .3 && D.onStep && Math.floor(ph / PI) !== D.lastStep) { D.lastStep = Math.floor(ph / PI); D.onStep(D.speed); }
   };
   D.mouthPose = (p, q) => { root.updateMatrixWorld(true); mouth.getWorldPosition(p); mouth.getWorldQuaternion(q); };
+  // which part of him a ray goes through: his 'head', 'body', or nothing
+  D.hit = (ray, slack = 0) => { root.updateMatrixWorld(true); const a = new THREE.Vector3(), b = new THREE.Vector3(); head.getWorldPosition(a); torso.getWorldPosition(b); const s = K.r + slack; return ray.distanceToPoint(a) < s * .55 ? 'head' : ray.distanceToPoint(b) < s * .95 ? 'body' : null; };
   D.headPos = p => { head.getWorldPosition(p); return p; };
   root.position.copy(D.pos); root.rotation.y = D.yaw;
   return D;

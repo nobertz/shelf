@@ -3,6 +3,7 @@
 // and puddles that ripple in the rain (and take a book, if you throw one in).
 // Same coordinates as the fireplace room: the viewer sits at the origin looking toward -z, the floor is y = 0.
 import * as THREE from 'three';
+import { buildPond, POND_EDGE } from './pond.js';
 import { Foliage, noiseMap, barkMaps, limb, mergeAll, placed, rng, cv } from './foliage.js';
 
 const PI = Math.PI;
@@ -11,7 +12,7 @@ function tex(c, srgb = true, rep) { const t = new THREE.CanvasTexture(c); if (sr
 
 export const GD = {
   porchY: 0, edgeZ: -1.3, eaveZ: -1.65, eaveY: 1.5, groundY: -.5, porchW: 4.5,
-  // the big puddle is where a good flick lands; the small ones are scenery (but still wet)
+  // the first is the koi pond, where a good flick lands; the others are just puddles (but still wet)
   puddles: [{ x: .1, z: -5.6, rx: 1.35, rz: .85 }, { x: -2.25, z: -4.3, rx: .55, rz: .3 }, { x: 2.5, z: -7.3, rx: .75, rz: .38 }],
 };
 export function inPuddle(x, z, m = 0) { for (const p of GD.puddles) if (((x - p.x) / (p.rx + m)) ** 2 + ((z - p.z) / (p.rz + m)) ** 2 < .8) return p; return null; }
@@ -149,7 +150,7 @@ function mossGeom(seed) {
 // Rain clouds: heavy, soft-bellied banks with paler gaps between them, sliding slowly across while they change shape.
 // The puddles use the same sky, so what you see in them is what's overhead.
 const SKY = `
-uniform sampler2D NZ;uniform float T;
+uniform sampler2D NZ;uniform float T;uniform vec3 CT,CP,CD,CH;uniform vec4 CG;
 float cloud(vec2 q){
  float big=texture2D(NZ,q*vec2(.27,.5)).r*.62+texture2D(NZ,q*vec2(.62,1.05)+vec2(.31,-T*.00025)).g*.38;
  float puff=1.-(texture2D(NZ,q*vec2(.95,1.5)+vec2(T*.0006,.1)).b*.62+texture2D(NZ,q*vec2(2.3,3.3)+vec2(.2,T*.0008)).b*.38);
@@ -160,13 +161,25 @@ vec3 skyCol(vec3 d){float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,-d.z);
  // each bank is pale along its top and dark underneath, and the thin places between let the light through
  float body=smoothstep(.36,.56,n);
  float shade=clamp(.36+(lo-n)*3.6+(lo2-.45)*2.4,0.,1.);shade=shade*shade*(3.-2.*shade);
- vec3 thin=vec3(.835,.865,.885),pale=vec3(.76,.795,.825),dark=vec3(.45,.495,.545);
- vec3 c=mix(thin,mix(pale,dark,shade),body*.94);
+ vec3 c=mix(CT,mix(CP,CD,shade),body*.94);
+ // toward sunset the light comes in low, under the clouds
+ float g=exp(-pow((az+.25)*1.05,2.))*smoothstep(.62,.0,el)*CG.w;c=mix(c,CG.rgb*(.55+.6*(1.-shade*body)),g);
  c*=1.-.14*smoothstep(.35,1.3,el);
- return mix(c,vec3(.735,.77,.79),smoothstep(.16,-.02,el)*.85);}`; // rain haze toward the horizon
-function skyMat() {
+ return mix(c,mix(CH,CG.rgb,g*.75),smoothstep(.16,-.02,el)*.85);}`; // rain haze toward the horizon
+// What the light is like. 'storm' is the garden as you know it: a dark, cold, wet afternoon, with the lantern and the
+// house lights doing the warming. The other two aren't in the app yet.
+// thin, pale, dark, haze: the clouds, from the gaps to their bellies, and the air at the horizon. glow: low sun under them.
+// amb: light on the ground. sun/sky/gnd: light on leaves. lamp: how strongly the lantern shows.
+export const GARDEN_MOODS = {
+  storm: { thin: [.6, .64, .675], pale: [.49, .53, .57], dark: [.24, .275, .32], haze: [.45, .49, .52], glow: [0, 0, 0, 0], amb: [.3, .345, .385], sun: [.17, .195, .215], sky: [.235, .275, .305], gnd: [.05, .06, .055], lamp: 1.35, hemi: .95, dir: .42, hemiC: 0xb4c4ce, mist: [.6, .635, .665], shine: .62, rain: 1, expo: 1.05 },
+  sunset: { thin: [.78, .66, .66], pale: [.62, .5, .56], dark: [.27, .235, .33], haze: [.74, .55, .5], glow: [1.0, .56, .32, .95], amb: [.4, .315, .32], sun: [.42, .22, .13], sky: [.28, .23, .29], gnd: [.07, .055, .05], lamp: 1.45, hemi: 1.0, dir: .75, hemiC: 0xd8b0b0, mist: [.86, .62, .6], shine: .8, rain: .8, expo: 1.05 },
+  night: { thin: [.17, .205, .285], pale: [.125, .155, .225], dark: [.045, .06, .1], haze: [.105, .135, .2], glow: [0, 0, 0, 0], amb: [.075, .1, .155], sun: [.05, .07, .115], sky: [.065, .09, .15], gnd: [.012, .016, .025], lamp: 2.1, hemi: .34, dir: .2, hemiC: 0x7090c8, mist: [.155, .195, .285], shine: .22, rain: .62, expo: 1.08 },
+};
+const newSky = () => ({ T: { value: 0 }, NZ: { value: noiseMap() }, CT: { value: new THREE.Vector3() }, CP: { value: new THREE.Vector3() }, CD: { value: new THREE.Vector3() }, CH: { value: new THREE.Vector3() }, CG: { value: new THREE.Vector4() } });
+function paintSky(k, m) { k.CT.value.set(...m.thin); k.CP.value.set(...m.pale); k.CD.value.set(...m.dark); k.CH.value.set(...m.haze); k.CG.value.set(...m.glow); }
+function skyMat(k) {
   return new THREE.ShaderMaterial({
-    uniforms: { T: { value: 0 }, NZ: { value: noiseMap() } }, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: k, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `precision highp float;varying vec3 vD;${SKY}
 void main(){gl_FragColor=vec4(skyCol(normalize(vD)),1.);}`,
@@ -178,16 +191,17 @@ const BACK = -8.5;
 function groundMat(U, isl) {
   const n = isl.length;
   return new THREE.ShaderMaterial({
-    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, GR: { value: gravelTex() }, MS: { value: U.mossMap }, ISL: { value: isl.map(a => new THREE.Vector4(...a)) }, PD: { value: GD.puddles.map(p => new THREE.Vector4(p.x, p.z, p.rx, p.rz)) }, LP: { value: U.lamp }, LC: { value: U.lampC }, TP: { value: U.tea } }), fog: true,
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { NZ: { value: noiseMap() }, GR: { value: gravelTex() }, MS: { value: U.mossMap }, ISL: { value: isl.map(a => new THREE.Vector4(...a)) }, PD: { value: GD.puddles.map(p => new THREE.Vector4(p.x, p.z, p.rx, p.rz)) }, LP: { value: U.lamp }, LC: { value: U.lampC }, TP: { value: U.tea }, AMB: { value: U.amb }, SHINE: U.shine }), fog: true,
     vertexShader: `varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
  #include <fog_vertex>
 }`,
-    fragmentShader: `varying vec3 vW;uniform sampler2D NZ,GR,MS;uniform vec4 ISL[${n}];uniform vec4 PD[3];uniform vec4 LP;uniform vec3 LC,TP;
+    fragmentShader: `varying vec3 vW;uniform sampler2D NZ,GR,MS;uniform vec4 ISL[${n}];uniform vec4 PD[3];uniform vec4 LP;uniform vec3 LC,TP,AMB;uniform float SHINE;
 #include <common>
 #include <fog_pars_fragment>
-void main(){vec2 p=vW.xz;vec4 nz=texture2D(NZ,p*.37);float ff=texture2D(NZ,p*2.3).r;
+${POND_EDGE}
+void main(){vec2 p=vW.xz;vec2 pe=(p-PD[0].xy)/PD[0].zw;if(length(pe)<pondR(atan(pe.y,pe.x))*1.01)discard;vec4 nz=texture2D(NZ,p*.37);float ff=texture2D(NZ,p*2.3).r;
  // how far to the nearest island, and which way
  float D=9.,mossD=9.;vec2 G=vec2(0.,1.);
  for(int i=0;i<${n};i++){vec2 e=p-ISL[i].xy;float l=length(e)+1e-4,d=l-ISL[i].z;if(d<D){D=d;G=e/l;}if(ISL[i].w>.5)mossD=min(mossD,d);}
@@ -208,14 +222,14 @@ void main(){vec2 p=vW.xz;vec4 nz=texture2D(NZ,p*.37);float ff=texture2D(NZ,p*2.3
  col=mix(col,mc,mo);N=normalize(mix(N,vec3((ff-.5)*.5,1.,(nz.b-.6)*.5),mo));
  vec3 v=normalize(cameraPosition-vW);
  float sky=.62+.38*dot(N,normalize(vec3(.25,.75,-.62)));
- vec3 lit=vec3(.62,.67,.70)*sky;
+ vec3 lit=AMB*sky;
  // darker right under and beside things
  lit*=mix(.6,1.,smoothstep(-.02,.16,abs(D)+ring*.02));
  vec3 lv=LP.xyz-vW;float ld=length(lv);lit+=LC*max(0.,dot(N,lv/ld)*.7+.3)/(1.+ld*ld*LP.w);
  vec3 tv=TP-vW;float td=length(tv);lit+=LC*.55*max(0.,dot(N,tv/td)*.7+.3)/(1.+td*td*1.6);
- vec3 o=col*lit;
+ vec3 o=col*lit;vec3 hv=normalize(lv/ld+normalize(cameraPosition-vW));o+=LC*pow(max(dot(N,hv),0.),26.)*.5/(1.+ld*ld*.35)*(1.-mo*.8);
  // wet: the pale sky glances off the ridges
- float fz=pow(1.-max(dot(N,v),0.),4.);o+=vec3(.55,.6,.64)*fz*mix(.30,.07,mo)*(.55+.9*(g.r-.3))*(1.+dampen);
+ float fz=pow(1.-max(dot(N,v),0.),4.);o+=AMB*(.9*SHINE+.3)*fz*mix(.30,.07,mo)*(.55+.9*(g.r-.3))*(1.+dampen);
  gl_FragColor=vec4(o,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -224,11 +238,12 @@ void main(){vec2 p=vW.xz;vec4 nz=texture2D(NZ,p*.37);float ff=texture2D(NZ,p*2.3
   });
 }
 // puddle: the clouds and the dark shapes of the trees upside down, with raindrop rings and the ripples of whatever falls in
-function puddleMat(shared, p) {
+function puddleMat(shared, p, pond) {
   return new THREE.ShaderMaterial({
-    uniforms: { T: shared.T, NZ: { value: noiseMap() }, IMP: shared.IMP, C: { value: new THREE.Vector4(p.x, p.z, p.rx, p.rz) }, LP: { value: shared.lamp } }, transparent: true, depthWrite: false, toneMapped: false,
+    uniforms: { ...shared.sky, IMP: shared.IMP, DIM: shared.shine, POND: { value: pond ? 1 : 0 }, C: { value: new THREE.Vector4(p.x, p.z, p.rx, p.rz) }, LP: { value: shared.lamp } }, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader: `precision highp float;varying vec3 vW;uniform vec4 IMP[6];uniform vec4 C,LP;${SKY}
+    fragmentShader: `precision highp float;varying vec3 vW;uniform vec4 IMP[6];uniform vec4 C,LP;uniform float DIM,POND;${SKY}
+${POND_EDGE}
 vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 vec2 rings(vec2 p,float sc,float sp){vec2 g=floor(p/sc),acc=vec2(0.);
  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 c=g+vec2(float(i),float(j));vec2 hh=h2(c+40.);vec2 ctr=(c+hh)*sc;
@@ -236,7 +251,7 @@ vec2 rings(vec2 p,float sc,float sp){vec2 g=floor(p/sc),acc=vec2(0.);
   float w=exp(-pow((L-r)*90./sc*.35,2.))*(1.-ph)*(1.-ph);acc+=d/L*w*sin((L-r)*120.);}
  return acc;}
 void main(){
- vec2 e=(vW.xz-C.xy)/C.zw;float ang=atan(e.y,e.x);float nn=texture2D(NZ,vW.xz*.55).r-.5;float edge=.88+.09*sin(ang*3.+C.x*7.)+.05*sin(ang*7.+C.y*3.)+nn*.22;
+ vec2 e=(vW.xz-C.xy)/C.zw;float ang=atan(e.y,e.x);float nn=texture2D(NZ,vW.xz*.55).r-.5;float edge=POND>.5?1.2:.88+.09*sin(ang*3.+C.x*7.)+.05*sin(ang*7.+C.y*3.)+nn*.22;
  float L=length(e);float a=smoothstep(edge,edge-.1,L);if(a<.01)discard;
  float dist=distance(cameraPosition,vW),near=1.-smoothstep(5.,13.,dist);
  vec2 nr=(rings(vW.xz,.24,.95)*.15+rings(vW.xz+7.,.14,1.35)*.09)*mix(.35,1.,near);
@@ -247,11 +262,13 @@ void main(){
  vec3 sky=skyCol(normalize(r));
  float az=atan(r.x,-r.z),el=r.y;
  float tr=.15+.24*texture2D(NZ,vec2(az*.42,.3)).r+.08*(texture2D(NZ,vec2(az*2.3,el*1.2)).b-.5);
- sky=mix(vec3(.235,.275,.245),sky,smoothstep(tr-.03,tr+.035,el));
+ sky=mix(vec3(.235,.275,.245)*DIM,sky,smoothstep(tr-.03,tr+.035,el));
  vec3 lv=LP.xyz-vW;float t=max(0.,dot(lv,r));float cl=length(lv-r*t);sky+=vec3(1.,.62,.26)*(exp(-cl*cl*90.)*1.1+exp(-cl*cl*9.)*.2);
- vec3 bed=vec3(.15,.16,.155)*(.8+.5*texture2D(NZ,vW.xz*2.1).b);
+ vec3 bed=vec3(.15,.16,.155)*DIM*(.8+.5*texture2D(NZ,vW.xz*2.1).b);
  vec3 col=mix(bed,sky,fres);
- col+=vec3(.8,.85,.88)*smoothstep(.06,.3,length(nr))*.13*near;
+ col+=vec3(.8,.85,.88)*DIM*smoothstep(.06,.3,length(nr))*.13*near;
+ if(POND>.5){ // deep, clear water: you see down into it, except where the sky glances off
+  float f=.05+.95*pow(1.-nv,3.6);vec3 deep=vec3(.045,.095,.08)*DIM;float al=f+(1.-f)*.34;vec3 c2=(sky*f+deep*(1.-f)*.34)/al+vec3(.8,.85,.88)*DIM*smoothstep(.05,.25,length(nr))*.16*near;gl_FragColor=vec4(c2,clamp(al,0.,1.));return;}
  gl_FragColor=vec4(col,a*mix(.72,.97,smoothstep(edge,edge-.3,L)));
 }`,
   });
@@ -265,6 +282,8 @@ function mistLayers() {
   ridge('rgba(138,152,158,.9)', a => 3.1 + 1.7 * Math.sin(a * .1 + 3.6) + .8 * Math.sin(a * .27 + 1) + .2 * Math.sin(a * 1.4)); mist(-1, 4.2, .8);
   const cedar = (x, h, col, r) => { const top = Y(h), bot = Y(-2), w = (bot - top) * .15; g.fillStyle = col; g.beginPath(); g.moveTo(x, top); const n = 15; for (let i = 1; i <= n; i++) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x + ww, y); g.lineTo(x + ww * .62, y - 2); } for (let i = n; i >= 1; i--) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x - ww * .62, y - 2); g.lineTo(x - ww, y); } g.closePath(); g.fill(); };
   for (const [col, base, n, sd] of [['rgba(120,136,138,.92)', 3.6, 74, 5], ['rgba(88,106,104,.95)', 2.7, 58, 6]]) { const r = rng(sd); for (let i = 0; i < n; i++) { const x = (i + r() * .9) / n * W; cedar(x, base + 1.5 * Math.sin(x * .009 + sd) + r() * 1.9, col, r); } mist(-1.5, 2.6, .75); }
+  // and, half lost in it, the roofs of an old pagoda
+  { const px = W * .435, b = 1.2, k = W / 162; for (let i = 0; i < 5; i++) { const w = (2.5 - i * .3) * k, y = Y(b + i * .82), h = H / 14; g.fillStyle = 'rgba(104,118,122,.9)'; g.fillRect(px - w * .3, y - h * .62, w * .6, h * .66); g.beginPath(); g.moveTo(px - w * .68, y - h * .5); g.quadraticCurveTo(px - w * .3, y - h * .62, px - w * .2, y - h * .95); g.lineTo(px + w * .2, y - h * .95); g.quadraticCurveTo(px + w * .3, y - h * .62, px + w * .68, y - h * .5); g.fill(); } g.fillRect(px - 1.5, Y(b + 6.1), 3, H / 14 * 1.6); mist(-1.5, 3.4, .7); }
   const R = 24, y0 = R * Math.tan(-2 * PI / 180), y1 = R * Math.tan(12 * PI / 180);
   const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, y1 - y0, 48, 1, true, PI * .55, PI * .9), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
   m.position.y = .92 + (y0 + y1) / 2; m.renderOrder = -.5; return m;
@@ -304,35 +323,42 @@ void main(){float c=T*1.6+s*17.;float k=floor(c);vT=fract(c);vec3 p=position+vec
   const p = new THREE.Points(g, m); p.frustumCulled = false; return p;
 }
 
-// one maple leaf, for the ones that have fallen
-function leafTex1() {
-  const c = cv(64, 64), g = c.getContext('2d'); g.translate(32, 36); g.fillStyle = '#fff'; g.beginPath();
-  for (const t of [-2.2, -1.15, 0, 1.15, 2.2]) { const a = t - PI / 2, L = 30 * (1 - Math.abs(t) * .16); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a - .5) * L * .62, Math.sin(a - .5) * L * .62, Math.cos(a) * L, Math.sin(a) * L); g.quadraticCurveTo(Math.cos(a + .5) * L * .62, Math.sin(a + .5) * L * .62, 0, 0); }
-  g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(2, 26); g.stroke(); return tex(c);
+// one cherry petal, with the little notch at its tip
+function petalTex() { const c = cv(32, 32), g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(16, 31); g.bezierCurveTo(-2, 20, 4, 2, 13, 2); g.lineTo(16, 7); g.lineTo(19, 2); g.bezierCurveTo(28, 2, 34, 20, 16, 31); g.fill(); return tex(c); }
+// petals drifting down from the tree, each one worked out on the GPU from the time
+function petalFall(U, map) {
+  const n = 26, r = rng(5), A = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) A.set([-1.2 + r() * 4.2, r(), -8.6 + r() * 2.6, r()], i * 4);
+  g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('a', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ uniforms: { T: U.T, MAP: { value: map }, L: { value: U.amb } }, side: THREE.DoubleSide,
+    vertexShader: `attribute vec4 a;uniform float T;varying vec2 vU;void main(){float t=fract(T*(.045+.03*a.w)+a.y);vec3 p=vec3(a.x+sin(t*17.+a.w*9.)*.16-t*.7,mix(1.9,${GD.groundY.toFixed(2)},t),a.z+cos(t*13.+a.w*5.)*.12);
+ float r=t*22.+a.w*6.;vec3 q=vec3(position.x*cos(r),position.y*sin(r*.7+1.),position.x*sin(r))*.017;vU=position.xy*.5+.5;gl_Position=projectionMatrix*viewMatrix*vec4(p+q,1.);}`,
+    fragmentShader: 'uniform sampler2D MAP;uniform vec3 L;varying vec2 vU;void main(){if(texture2D(MAP,vU).a<.5)discard;gl_FragColor=vec4(vec3(1.,.8,.87)*(L*1.6+.05),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
 }
 
 /* ---------------- the garden ---------------- */
 export function buildGarden(parent, renderer, assetBase) {
   const grp = new THREE.Group(); parent.add(grp);
-  const T = { value: 0 }, IMP = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) };
+  const sk = newSky(), T = sk.T, shine = { value: 1 }; paintSky(sk, GARDEN_MOODS.storm);
+  const IMP = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) };
   const gy = GD.groundY, TX = -1.45, TZ = -6.55;   // the ground, and where the stone lantern stands
   const U = {
     T, sun: new THREE.Vector3(.25, .9, -.35).normalize(), sunC: new THREE.Vector3(.36, .39, .41), skyC: new THREE.Vector3(.44, .49, .52), gndC: new THREE.Vector3(.1, .12, .1),
-    lamp: new THREE.Vector4(TX, gy + .82, TZ, 1.5), lampC: new THREE.Vector3(1.5, .82, .34), tea: new THREE.Vector3(2.95, gy + .7, -8.8), mossMap: mossTex(),
+    lamp: new THREE.Vector4(TX, gy + .82, TZ, 1.5), lampC: new THREE.Vector3(1.5, .82, .34), amb: new THREE.Vector3(), shine, tea: new THREE.Vector3(2.95, gy + .7, -8.8), mossMap: mossTex(),
   };
-  const shared = { T, IMP, lamp: U.lamp };
+  const shared = { T, IMP, lamp: U.lamp, sky: sk, shine };
   // a soft reflection of the grey sky for the wet wood and stone
   let envMap = null;
   try {
-    const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat()));
+    const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat(sk)));
     const ground = new THREE.Mesh(new THREE.CircleGeometry(10, 24), new THREE.MeshBasicMaterial({ color: 0x1c1f1b })); ground.rotation.x = -PI / 2; ground.position.y = -.4; es.add(ground);
     const pm = new THREE.PMREMGenerator(renderer); envMap = pm.fromScene(es, .03).texture; pm.dispose();
   } catch (e) { }
   const wetStd = (o) => new THREE.MeshStandardMaterial(Object.assign({ envMap, envMapIntensity: .6 }, o));
 
   // sky, and the hills and cedars in the mist
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(26, 32, 16), skyMat()); sky.renderOrder = -1; grp.add(sky);
-  grp.add(mistLayers());
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(26, 32, 16), skyMat(sk)); sky.renderOrder = -1; grp.add(sky);
+  const mist = mistLayers(); grp.add(mist);
 
   // the porch: dark wet boards running along the veranda, a beam along the edge, posts, and the low eave above
   const woodMap = new THREE.TextureLoader().load(assetBase + 'wood.jpg'); woodMap.colorSpace = THREE.SRGBColorSpace; woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping; woodMap.repeat.set(3, 1.4); woodMap.anisotropy = 8;
@@ -365,7 +391,7 @@ export function buildGarden(parent, renderer, assetBase) {
     rock(g, x, gy - .01, z, i, new THREE.Vector3(s * 1.08, s, s * .92));
     C.push({ t: 'ell', x, y: gy - .01, z, rx: s * 1.1, ry: s * .3, rz: s * 1.05 });
   });
-  const ROCKS = [[1.2, -4.6, .32], [-1.9, -6.0, .45], [2.1, -5.4, .25], [.9, -8.2, .5], [-3.2, -7.4, .38]];
+  const ROCKS = [[1.2, -4.6, .32], [-1.9, -6.0, .45], [2.1, -5.4, .25], [.35, -8.5, .46], [-3.2, -7.4, .38]];
   ROCKS.forEach(([x, z, s], i) => { rock(rockGeom(i + 11, .95, [.55, .8, .45, .75, .9][i]), x, gy - .03, z, i * 1.7, s * 1.08); C.push({ t: 'ell', x, y: gy - .05, z, rx: s * 1.12, ry: s * .9, rz: s * 1.12 }); });
   // a smaller stone leaning in beside two of them, the way they're always set
   rock(rockGeom(31, .75, .5, 14), 1.55, gy - .02, -4.42, 1, .17); rock(rockGeom(32, .7, .7, 14), -1.42, gy - .02, -5.72, 2, .2);
@@ -379,10 +405,12 @@ export function buildGarden(parent, renderer, assetBase) {
   const ISL = [[1.32, -4.55, .42, 0], [-1.8, -5.95, .56, 0], [2.1, -5.4, .3, 0], [TX, TZ, .52, 1], [2.05, -6.75, 1.15, 1], [-2.35, -7.35, 1.0, 1], [-.75, -7.75, 1.0, 1], [.5, -7.35, .72, 1], [3.5, -6.9, .95, 1], [-3.6, -6.3, .8, 1]];
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(34, 25).rotateX(-PI / 2), groundMat(U, ISL)); ground.position.set(0, gy, -12.4); grp.add(ground);
   // puddles
-  GD.puddles.forEach(p => { const m = new THREE.Mesh(new THREE.PlaneGeometry(p.rx * 2.5, p.rz * 2.5), puddleMat(shared, p)); m.rotation.x = -PI / 2; m.position.set(p.x, gy + .006, p.z); m.renderOrder = 1; grp.add(m); });
+  GD.puddles.forEach((p, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(p.rx * 2.5, p.rz * 2.5), puddleMat(shared, p, i === 0)); m.rotation.x = -PI / 2; m.position.set(p.x, i ? gy + .006 : gy - .025, p.z); m.renderOrder = 1; grp.add(m); });
+
+  const pond = buildPond(grp, U, GD.puddles[0], gy, stone, rockGeom, C, (x, z, k) => ripple(x, z, k));
 
   /* --- planting --- */
-  const fine = new Foliage('fine'), needle = new Foliage('needle'), maple = new Foliage('maple'), broad = new Foliage('broad'), wood = [];
+  const fine = new Foliage('fine'), needle = new Foliage('needle'), cherry = new Foliage('cherry'), cane = new Foliage('bamboo'), broad = new Foliage('broad'), wood = [];
   // clipped azaleas
   [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55]].forEach(([x, z, s], i) => {
     fine.mass(new THREE.Vector3(x, gy + s * .25, z), s, s * .72, s * .88, { n: Math.round(300 * s + 60), size: .115, col: ['#33562a', '#3d6330', '#2f5230'][i % 3], seed: i + 3, flat: .8, lump: .05, sway: .15 });
@@ -391,32 +419,52 @@ export function buildGarden(parent, renderer, assetBase) {
   // grasses at the foot of the lantern and the rocks
   for (const [x, z, s] of [[-1.72, -6.3, .15], [-1.2, -6.32, .13], [1.02, -4.42, .1], [-2.25, -5.72, .15], [.55, -7.9, .16], [2.9, -6.2, .15]]) needle.mass(new THREE.Vector3(x, gy + s * .5, z), s * .7, s * .4, s * .7, { n: 12, size: s * .9, col: '#3f5a2b', seed: x * 9 | 0, sway: .8 });
 
-  // trees: clipped pines (niwaki) with cloud-pruned pads, and a maple in its autumn red
   const bark = wetStd({ ...barkMaps(true), bumpScale: 2, color: 0xcabfb4, roughness: .7, envMapIntensity: .3 });
-  const tree = (x, z, ht, F, cols, pads, seed, lean = .3) => {
-    const r = rng(seed), pts = []; for (let k = 0; k <= 5; k++) pts.push(new THREE.Vector3(Math.sin(k * 1.1 + seed) * lean * k / 5, k / 5 * ht, Math.cos(k * .9 + seed) * lean * .5 * k / 5));
-    const curve = new THREE.CatmullRomCurve3(pts), pine = F === needle; wood.push(placed(limb(pts.map((p, i) => i ? p : p.clone().setY(-.05)), ht * .036, ht * .014, 18, 9, .8), x, gy, z));
-    for (let k = 0; k < 5; k++) { const a = curve.getPoint(k / 5), b = curve.getPoint((k + 1) / 5); C.push({ t: 'cap', ax: x + a.x, ay: gy + a.y, az: z + a.z, bx: x + b.x, by: gy + b.y, bz: z + b.z, r: ht * .03 + .01 }); }
-    const puff = (c, s, sy, i) => F.mass(c, s, s * sy, s * .85, pine ? { n: Math.round(70 + 190 * s), size: .13, col: cols[i % cols.length], seed: seed * 5 + i, flat: .62, lump: .06, sway: .25 } : { n: Math.round(60 + 170 * s), size: .19, col: cols[i % cols.length], seed: seed * 5 + i, lump: .22, hue: .05, sway: .9 });
-    for (let k = 0; k < pads; k++) {
-      const t = .45 + .55 * k / Math.max(1, pads - 1), c = curve.getPoint(Math.min(1, t)), ang = r() * PI * 2, reach = (1 - t) * ht * .45 + .15;
-      const to = new THREE.Vector3(c.x + Math.cos(ang) * reach, c.y + .05, c.z + Math.sin(ang) * reach * .6), a = new THREE.Vector3(x + c.x, gy + c.y - .05, z + c.z), b = new THREE.Vector3(x + to.x, gy + to.y, z + to.z);
-      wood.push(limb([a, a.clone().lerp(b, .55).add(new THREE.Vector3(0, .05, 0)), b], ht * .015, ht * .006, 6, 6));
-      const s = (.35 + r() * .25) * ht * .32 + .2; puff(b.clone().add(new THREE.Vector3(0, s * .12, 0)), s, pine ? .36 : .5, k);
-      C.push({ t: 'ell', x: b.x, y: b.y + s * .12, z: b.z, rx: s * .95, ry: s * .38, rz: s * .9 });
-    }
-    const top = curve.getPoint(1), s = ht * .17 + .2; puff(new THREE.Vector3(x + top.x, gy + top.y + s * .1, z + top.z), s, pine ? .46 : .6, pads);
-    C.push({ t: 'ell', x: x + top.x, y: gy + top.y + s * .1, z: z + top.z, rx: s * .95, ry: s * .5, rz: s * .85 });
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z), cap = (a, b, r) => C.push({ t: 'cap', ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, r });
+  // Garden bonsai (niwaki): old black pines, trained for decades. A thick trunk that twists as it climbs, and flat clouds
+  // of needles held out on bare arms. d: which way it leans; pads: [how far up, how far out, how big]
+  const PINE = ['#2d4f33', '#335738', '#294a31'];
+  const niwaki = (x, z, ht, d, seed, pads) => {
+    const r = rng(seed), at = V3(x, gy, z), pts = [[0, -.05], [.1, .1], [.3, .26], [.16, .45], [-.08, .6], [.1, .78], [.26, .92]].map(([a, b], i) => V3(a * d * ht * .72, b * ht, Math.sin(i * 1.9 + seed) * ht * .05).add(at)), cu = new THREE.CatmullRomCurve3(pts);
+    wood.push(limb(pts, ht * .062, ht * .018, 22, 10, .8)); for (let k = 0; k < 6; k++) cap(cu.getPoint(k / 6), cu.getPoint((k + 1) / 6), ht * .045);
+    const puff = (c, s, i) => { needle.mass(c, s, s * .3, s * .74, { n: Math.round(60 + 200 * s), size: .125, col: PINE[i % 3], seed: seed * 5 + i, flat: .75, lump: .07, sway: .25 }); needle.mass(V3(c.x + (r() - .5) * s * .9, c.y + s * .13, c.z), s * .5, s * .24, s * .42, { n: Math.round(26 + 70 * s), size: .12, col: PINE[(i + 1) % 3], seed: seed * 9 + i, flat: .7, sway: .25 }); C.push({ t: 'ell', x: c.x, y: c.y, z: c.z, rx: s * .95, ry: s * .32, rz: s * .72 }); };
+    pads.forEach(([t, out, s, dz = 0], i) => { const a = cu.getPoint(t), b = V3(a.x + out * d, a.y + .05 + Math.abs(out) * .05, a.z + dz); wood.push(limb([a, V3(a.x + out * d * .45, a.y - .06, a.z + dz * .4), V3(b.x - out * d * .15, b.y - .05, b.z), b], ht * .024, ht * .009, 8, 6)); puff(b.clone().add(V3(0, s * .1, 0)), s, i); });
+    const top = cu.getPoint(1); puff(top.clone().add(V3(0, .04, 0)), ht * .17, 9);
   };
-  const PINE = ['#2d4f33', '#335738', '#294a31'], RED = ['#8c3524', '#9a4628', '#772a20', '#a3572e'];
-  tree(-2.6, -8.9, 2.6, needle, PINE, 5, 3, .5); tree(2.0, -9.4, 2.9, maple, RED, 7, 8, .35); tree(-.4, -10.2, 2.2, needle, PINE, 4, 12, .4); tree(3.9, -7.6, 2.4, needle, PINE, 4, 21, .6);
+  niwaki(-2.45, -8.7, 2.5, 1, 3, [[.33, -.62, .42], [.5, .72, .46, .15], [.68, -.56, .36], [.84, .5, .33]]);
+  niwaki(-.75, -10.1, 1.9, -1, 12, [[.36, .55, .38], [.52, -.5, .34], [.74, .42, .28]]);
+  niwaki(3.7, -7.5, 2.2, -1, 21, [[.35, .5, .4], [.5, -.6, .4], [.7, .5, .34], [.86, -.3, .28]]);
+  // A cherry tree in full blossom, leaning out toward the water
+  const PINK = ['#f0bccb', '#eaa9bd', '#f6cfd8', '#e79db4'];
+  {
+    const x = 1.55, z = -8.35, B = [[0, -.05, 0], [-.08, .3, .03], [.05, .62, .06], [-.02, .95, .1]].map(p => V3(x + p[0], gy + p[1], z + p[2])); wood.push(limb(B, .135, .085, 12, 11, .9)); cap(B[0], B[3], .11);
+    const fork = B[3], arms = [[[-.35, 1.32, .25], [-.85, 1.62, .5], [-1.45, 1.72, .7]], [[-.15, 1.4, -.1], [-.4, 1.95, -.1], [-.6, 2.4, 0]], [[.25, 1.35, .1], [.6, 1.85, .2], [.95, 2.25, .15]], [[.4, 1.2, .3], [.95, 1.5, .5], [1.5, 1.62, .55]], [[.05, 1.4, .1], [.12, 2.0, .15], [.1, 2.65, .1]]];
+    const mass = (c, s, i) => { cherry.mass(c, s, s * .62, s * .85, { n: Math.round(40 + 190 * s), size: .17, col: PINK[i % 4], seed: 70 + i, lump: .26, hue: .02, sway: .9 }); C.push({ t: 'ell', x: c.x, y: c.y, z: c.z, rx: s * .9, ry: s * .55, rz: s * .8 }); };
+    let n = 0; for (const A of arms) { const p = A.map(q => V3(x + q[0], gy + q[1], z + q[2])); wood.push(limb([fork, ...p], .062, .014, 12, 8)); cap(fork, p[1], .045); mass(p[2], .46, n++); mass(p[1].clone().add(V3(.05, .16, .05)), .36, n++); mass(p[2].clone().lerp(p[1], .45).add(V3(0, .2, -.12)), .4, n++); }
+    // a few boughs hang down over the pond
+    for (const [a, b, c] of [[-1.75, 1.42, .85], [-1.2, 1.28, .8], [1.65, 1.3, .7]]) cherry.mass(V3(x + a, gy + b, z + c), .2, .26, .2, { n: 30, size: .13, col: PINK[0], seed: a * 90 | 0, lump: .3, sway: 1.6 });
+  }
+  // a stand of bamboo rising behind the fence
+  const canes = []; for (let i = 0; i < 26; i++) { const r = rng(i + 400), x = i < 15 ? -5.4 + i * .2 + r() * .2 : 2.9 + (i - 15) * .24 + r() * .2, z = -11.6 - r() * 1.1, h = 2.5 + r() * 1.0, lean = (r() - .5) * .5; canes.push(limb([V3(x, gy, z), V3(x + lean * .3, gy + h * .55, z), V3(x + lean, gy + h, z)], .032, .012, 6, 6)); for (let k = 0; k < 4; k++) { const t = .5 + k * .16; cane.mass(V3(x + lean * t * t + (r() - .5) * .3, gy + h * t, z + (r() - .5) * .2), .3, .24, .2, { n: 9, size: .19, col: ['#46633a', '#527042', '#3d5834'][k % 3], seed: i * 5 + k, lump: .2, sway: 1.5 }); } }
+  grp.add(new THREE.Mesh(mergeAll(canes), new THREE.MeshStandardMaterial({ color: 0x6f8450, roughness: .5 })));
+  // two potted bonsai on a low bench beside the water
+  const potG = [], bx = 2.0, bz = -5.95;
+  const table = [placed(new THREE.BoxGeometry(.72, .035, .26), bx, gy + .3, bz, -.25)]; for (const s of [-.3, .3]) table.push(placed(new THREE.BoxGeometry(.04, .29, .2), bx + s * Math.cos(.25), gy + .145, bz + s * Math.sin(.25), -.25)); grp.add(new THREE.Mesh(mergeAll(table), darkWood));
+  C.push({ t: 'box', x: bx, y: gy + .16, z: bz, hx: .36, hy: .16, hz: .13, ry: -.25 });
+  for (const [o, kind, col] of [[-.18, needle, '#38593a'], [.19, fine, '#c2562c']]) {
+    const x = bx + o, z = bz + o * .25, y = gy + .32; potG.push(placed(new THREE.CylinderGeometry(.1, .075, .055, 20), x, y + .03, z, 0, new THREE.Vector3(1, 1, .7))); 
+    const p = [V3(x - .01, y + .05, z), V3(x + .035, y + .1, z), V3(x - .02, y + .15, z), V3(x + .02, y + .21, z)]; wood.push(limb(p, .015, .006, 8, 7, .6));
+    for (const [a, b, s] of [[-.075, .14, .06], [.075, .175, .058], [.015, .24, .062]]) { kind.mass(V3(x + a, y + b, z), s, s * .45, s * .8, { n: 22, size: .042, col, seed: (a * 100 | 0) + 60, flat: .5, sway: .1 }); wood.push(limb([p[2], V3(x + a * .6, y + b - .02, z), V3(x + a, y + b, z)], .006, .003, 4, 5)); }
+  }
+  grp.add(new THREE.Mesh(mergeAll(potG), wetStd({ color: 0x33506a, roughness: .28, envMapIntensity: .8 })));
   // darker trees just the other side of the fence, kept low enough to leave the sky open
   for (let i = 0; i < 13; i++) { const r = rng(i + 90), s = .75 + r() * .6, x = -9 + i * 1.5 + r() * .7, z = -12.2 - r() * 1.8, y = gy + .95 + r() * .55; broad.mass(new THREE.Vector3(x, y, z), s * 1.15, s * .85, s, { n: 60, size: .3, col: ['#3d5a44', '#466349', '#38543f'][i % 3], seed: i + 20, lump: .2, sway: .5 }); }
-  // maple leaves come down on the moss and the water
-  const fl = rng(18), NL = 90, lg = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), lm = new THREE.MeshStandardMaterial({ map: leafTex1(), alphaTest: .5, side: THREE.DoubleSide, roughness: .45 }), fallen = new THREE.InstancedMesh(lg, lm, NL), M = new THREE.Matrix4();
-  for (let i = 0; i < NL; i++) { const a = fl() * PI * 2, d = Math.pow(fl(), .7) * 3.6, x = 1.5 + Math.cos(a) * d, z = -7.0 + Math.sin(a) * d * .75, s = .06 + fl() * .035; let y = gy + .012; for (const [mx, mz, ms, mh] of MOUNDS) { const q = 1 - ((x - mx) / ms) ** 2 - ((z - mz) / (ms * .8)) ** 2; if (q > 0) y = Math.max(y, gy - .02 + mh * Math.sqrt(q)); } M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((fl() - .5) * .5, fl() * 7, (fl() - .5) * .5)), new THREE.Vector3(s, s, s)); fallen.setMatrixAt(i, M); fallen.setColorAt(i, new THREE.Color(RED[fl() * 4 | 0])); }
+  // petals: on the moss, on the gravel, and one now and then still coming down
+  const fl = rng(18), NL = 420, lg = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), petalT = petalTex(), lm = new THREE.MeshStandardMaterial({ map: petalT, alphaTest: .5, side: THREE.DoubleSide, roughness: .5 }), fallen = new THREE.InstancedMesh(lg, lm, NL), M = new THREE.Matrix4();
+  for (let i = 0; i < NL; i++) { let x, z; do { const a = fl() * PI * 2, d = Math.pow(fl(), .75) * 3.2; x = 1.0 + Math.cos(a) * d; z = -7.4 + Math.sin(a) * d * .8; } while (inPuddle(x, z, .25) === GD.puddles[0] && fl() < .8); const s = .02 + fl() * .014; let y = inPuddle(x, z, .25) === GD.puddles[0] ? gy - .02 : gy + .012; for (const [mx, mz, ms, mh] of MOUNDS) { const q = 1 - ((x - mx) / ms) ** 2 - ((z - mz) / (ms * .8)) ** 2; if (q > 0) y = Math.max(y, gy - .015 + mh * Math.sqrt(q)); } M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((fl() - .5) * .5, fl() * 7, (fl() - .5) * .5)), new THREE.Vector3(s, s, s)); fallen.setMatrixAt(i, M); fallen.setColorAt(i, new THREE.Color(PINK[fl() * 4 | 0])); }
   fallen.renderOrder = 2; fallen.frustumCulled = false; grp.add(fallen);
-  grp.add(new THREE.Mesh(mergeAll(wood), bark), needle.build(U, { wet: .7, wind: .6 }), fine.build(U, { wet: .6, wind: .5 }), maple.build(U, { wet: .5 }), broad.build(U, { wind: .5 }));
+  grp.add(petalFall(U, petalT));
+  grp.add(new THREE.Mesh(mergeAll(wood), bark), needle.build(U, { wet: .7, wind: .6 }), fine.build(U, { wet: .6, wind: .5 }), cherry.build(U, { wet: .2 }), cane.build(U, { wet: .5 }), broad.build(U, { wind: .5 }));
 
   // stone lantern (tōrō), lit
   const lat = (pts, n) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(), tg = [];
@@ -454,7 +502,7 @@ export function buildGarden(parent, renderer, assetBase) {
   const rp = [[1.38, 0], [1.36, .07], [1.05, .19], [.72, .4], [.42, .68], [.2, .86], [0, .88]], roofG = lat(rp, 4); roofG.rotateY(PI / 4); roofG.computeVertexNormals(); const roof = new THREE.Mesh(roofG, wetStd({ map: noiseTex('#8a8378', (k) => `rgba(${40 + k * 120},${38 + k * 112},${34 + k * 100},.35)`, 3), color: 0x8a847c, roughness: .75, envMapIntensity: .35, side: THREE.DoubleSide })); roof.position.y = 1.12; roof.scale.set(1.12, 1, .98); th.add(roof);
   const ridgeP = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .62, 8).rotateZ(PI / 2), darkWood); ridgeP.position.y = 1.99; th.add(ridgeP);
   C.push({ t: 'box', x: 3.4, y: gy + .575, z: -9.6, hx: .75, hy: .575, hz: .6, ry: -.5 }, { t: 'ell', x: 3.4, y: gy + 1.2, z: -9.6, rx: 1.15, ry: .55, rz: 1.15 });
-  const thLight = new THREE.PointLight(0xffb060, 1.2, 3, 1.5); thLight.position.set(3.2, gy + .7, -9.0); grp.add(thLight); halo(3.05, gy + .66, -8.75, 1.5).material.opacity = .4;
+  const thLight = new THREE.PointLight(0xffb060, 1.2, 3, 1.5); thLight.position.set(3.2, gy + .7, -9.0); grp.add(thLight); const teaHalo = halo(3.05, gy + .66, -8.75, 1.5);
 
   // rain: streaks everywhere beyond the eave, heavier drips off the eave's edge, and splashes on the ground
   const rain = rainLines(2600, { x0: -7, x1: 7, z0: GD.eaveZ - .05, z1: -15, y0: GD.groundY, y1: 7 }, { T, sp: 7.5, len: .17, alpha: .34, bias: 1.6, seed: 5 }); grp.add(rain);
@@ -468,6 +516,7 @@ export function buildGarden(parent, renderer, assetBase) {
   const spray = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xcfd8dc, size: .018, transparent: true, opacity: .8, depthWrite: false })); spray.frustumCulled = false; grp.add(spray);
   let si = 0, ii = 0;
   function splash(p, k = 1) {
+    if (inPuddle(p.x, p.z, .1) === GD.puddles[0]) pond.scare(p);
     const n = Math.round(14 + 40 * k);
     for (let i = 0; i < n; i++) { const d = sv[si = (si + 1) % NS], a = Math.random() * PI * 2, s = (.4 + Math.random() * 1.2) * (.5 + k * .6); Object.assign(d, { life: 0, x: p.x, y: GD.groundY + .02, z: p.z, vx: Math.cos(a) * s * .6, vz: Math.sin(a) * s * .6, vy: 1 + Math.random() * 2.2 * k }); }
     ripple(p.x, p.z, k);
@@ -475,20 +524,29 @@ export function buildGarden(parent, renderer, assetBase) {
   function ripple(x, z, k = .5) { IMP.value[ii = (ii + 1) % 6].set(x, z, T.value, k); }
 
   // lights: soft overcast daylight from above, a little warmth from the house behind you
-  const hemi = new THREE.HemisphereLight(0xc4d0d6, 0x4c5048, 1.7); grp.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xc4d0d6, 0x3c4038, 1.7); grp.add(hemi);
   const sun = new THREE.DirectionalLight(0xdce4e8, .9); sun.position.set(1.5, 6, -2); grp.add(sun);
   const house = new THREE.PointLight(0xffc488, 1.3, 0, 1.4); house.position.set(.4, 1.3, 1.2); grp.add(house);
 
   const dbs = new THREE.Vector2();
-  function update(t, dt, cam) {
-    T.value = t; sky.material.uniforms.T.value = t;
+  function update(t, dt, cam, book) {
+    T.value = t; pond.update(t, dt, book);
     if (cam) { renderer.getDrawingBufferSize(dbs); shared_PX.value = dbs.y / (2 * Math.tan(cam.fov * PI / 360)); }
-    const fk = .92 + .08 * Math.sin(t * 9.1) * Math.sin(t * 3.7); lantern.intensity = 1.6 * fk; glow.material.opacity = .55 * fk;
+    const fk = .92 + .08 * Math.sin(t * 9.1) * Math.sin(t * 3.7); lantern.intensity = 1.6 * fk * mood.lamp; glow.material.opacity = Math.min(1, .5 * fk * mood.lamp); U.lampC.set(1.5, .82, .34).multiplyScalar(fk * mood.lamp * .8);
     const p = spray.geometry.attributes.position;
     for (let i = 0; i < NS; i++) { const d = sv[i]; if (d.life < 1.2) { d.life += dt; d.vy -= 9.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.y < GD.groundY) { d.life = 9; d.y = -99; } } p.setXYZ(i, d.x, d.life < 1.2 ? d.y : -99, d.z); }
     p.needsUpdate = true;
   }
-  return { grp, update, splash, ripple, envMap };
+  let mood = GARDEN_MOODS.storm;
+  function setMood(name) {
+    const m = mood = GARDEN_MOODS[name] || GARDEN_MOODS.storm; paintSky(sk, m); shine.value = m.shine;
+    U.amb.set(...m.amb); U.sunC.set(...m.sun); U.skyC.set(...m.sky); U.gndC.set(...m.gnd);
+    hemi.intensity = m.hemi; hemi.color.set(m.hemiC); sun.intensity = m.dir; mist.material.color.setRGB(...m.mist);
+    rain.material.uniforms.AL.value = .34 * m.rain; drips.material.uniforms.AL.value = .7 * m.rain; thLight.intensity = 1.2 * m.lamp; teaHalo.material.opacity = Math.min(.9, .4 * m.lamp);
+    return { fog: m.haze, expo: m.expo };
+  }
+  setMood('storm');
+  return { grp, update, splash, ripple, envMap, setMood, pond };
 }
 
 // an indigo sashiko blanket for the porch
