@@ -42,6 +42,15 @@ export function noiseMap() {
   return _noise = t;
 }
 
+// A soft round glow. Worked out number by number, not drawn on a canvas: iPhones slip a little noise into canvas
+// pictures, and in something this faint, blown up this big, it shows as red and green dots.
+// stops: [distance from the middle 0..1, r, g, b, opacity 0..1]
+export function glowMap(stops, N = 128) {
+  const d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const q = Math.min(1, Math.hypot(x + .5 - N / 2, y + .5 - N / 2) / (N / 2)); let i = 1; while (i < stops.length - 1 && stops[i][0] < q) i++; const a = stops[i - 1], b = stops[i], k = Math.max(0, Math.min(1, (q - a[0]) / (b[0] - a[0]))), o = (y * N + x) * 4; for (let c = 0; c < 3; c++) d[o + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * k; d[o + 3] = 255 * (a[4] + (b[4] - a[4]) * k); }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+
 /* ---------------- leaves ---------------- */
 // Four sprays per picture. Red is how light the leaf is, green is where there is a leaf at all.
 const _atlas = {};

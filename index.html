@@ -296,6 +296,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 /* ===== Ancient library theme (Home, Library, Search) ===== */
 :root{--gold:#f0c46a;--gold2:#c98f34;--goldt:rgba(240,196,106,.28);--parch:#f3e6cf;--ink2:#b9a083;--oak1:#8a5a2e;--oak2:#5c3719;--oakd:#2a180c}
 html,body{background:#120b07}
+@media (display-mode:standalone){html{min-height:calc(100% + env(safe-area-inset-top))}}
 #view{background:
   radial-gradient(ellipse 130% 42% at 50% -6%,rgba(255,168,64,.30),rgba(255,140,40,.08) 55%,transparent 75%),
   radial-gradient(ellipse 110% 40% at 50% 112%,rgba(130,70,220,.20),transparent 70%),
@@ -569,11 +570,11 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=46"></script>
-<script src="books.js?v=46"></script>
-<script src="stats.js?v=46"></script>
-<script src="repair.js?v=46"></script>
-<script src="lib3d.js?v=46" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=47"></script>
+<script src="books.js?v=47"></script>
+<script src="stats.js?v=47"></script>
+<script src="repair.js?v=47"></script>
+<script src="lib3d.js?v=47" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -637,7 +638,7 @@ const INK_COLORS=['#1c1c1e','#ff3b30','#0a84ff','#34c759','#ffcc00'];
 const THEMES=[{id:'light',name:'Original'},{id:'sepia',name:'Sepia'},{id:'gray',name:'Gray'},{id:'night',name:'Night'}];
 const SA={top:0,bottom:0};
 function measureSA(){const p=el('<div style="position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)"></div>');document.body.append(p);const cs=getComputedStyle(p);SA.top=parseFloat(cs.paddingTop)||0;SA.bottom=parseFloat(cs.paddingBottom)||0;p.remove();
-  const full=innerWidth>innerHeight?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height),lost=navigator.standalone?full-innerHeight:0;document.documentElement.style.setProperty('--lost',(lost>0&&lost<=SA.top+2?lost:0)+'px');}
+  const full=innerWidth>innerHeight?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height),r=$('#reader'),lost=navigator.standalone?full-Math.min(innerHeight,document.documentElement.clientHeight,r&&r.clientHeight||9999):0;document.documentElement.style.setProperty('--lost',(lost>0&&lost<=Math.max(62,SA.top+2)?lost:0)+'px');}
 
 let pdfjsLib=null;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{s.remove();rej(new Error('load '+src));};document.head.appendChild(s);});}
@@ -1246,8 +1247,11 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=46)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=47)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+  // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
+  const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
+    if(!fresh&&e.detail)return;
     const a=e.target.closest('[data-pk]')?.dataset.pk,sc=e.target.closest('[data-sc]');
     if(a==='x')closePicker();
     else if(a==='theme')toast('Themes are coming soon');
@@ -2107,6 +2111,7 @@ function startFireside(){
     fsInit();
     const s0=R.sizes[0]||{w:1,h:1.45};
     // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
+    measureSA();
     Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:s0.h/s0.w,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan&&Math.abs(SET.fsPan.y)<.9?SET.fsPan:null,skipFirst:R.book.coverPage==null||R.book.coverPage===1,env:SET.scene});
     rd.classList.add('scene');Hearth.start(SET.sceneSound,SET.scene);
     for(const t of R.tasks.values())try{t.cancel();}catch(e){}for(const i of [...R.rendered])unrender(i);

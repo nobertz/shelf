@@ -4,7 +4,7 @@
 // Same coordinates as the fireplace room: the viewer sits at the origin looking toward -z, the floor is y = 0.
 import * as THREE from 'three';
 import { buildPond, POND_EDGE } from './pond.js';
-import { Foliage, noiseMap, barkMaps, limb, mergeAll, placed, rng, cv } from './foliage.js';
+import { glowMap, Foliage, noiseMap, barkMaps, limb, mergeAll, placed, rng, cv } from './foliage.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -275,29 +275,30 @@ void main(){
 }
 // hills and cedars beyond the wall, each layer paler than the one in front of it, like an ink painting
 // The mountain behind the garden: not peaks on the horizon but one great wooded flank that comes up from the side,
-// climbing out of the fog in the valley, trees thinning to snow and bare rock, till it's lost in the cloud. A fainter
+// climbing out of the fog in the valley, trees unbroken, till it's lost in the cloud. A fainter
 // shoulder rises the other way, farther off. Drawn once, on its own piece of backdrop: A degrees either side, E0..E1 high.
 function mountainside() {
   const A = 52, E0 = -2, E1 = 24, W = 2048, S = W / (2 * A), H = Math.round((E1 - E0) * S), c = cv(W, H), g = c.getContext('2d'), r = rng(12), X = a => (a + A) * S, Y = e => (E1 - e) * S;
   const nz = noiseMap().image, NN = nz.width, no = (x, y, k = 0) => { x = (x % 1 + 1) % 1 * NN; y = (y % 1 + 1) % 1 * NN; const i = x | 0, j = y | 0, u = x - i, v = y - j, i1 = (i + 1) % NN, j1 = (j + 1) % NN, D = nz.data; return ((D[(j * NN + i) * 4 + k] * (1 - u) + D[(j * NN + i1) * 4 + k] * u) * (1 - v) + (D[(j1 * NN + i) * 4 + k] * (1 - u) + D[(j1 * NN + i1) * 4 + k] * u) * v) / 255; };
   const st = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], css = k => `rgb(${k[0] | 0},${k[1] | 0},${k[2] | 0})`, FOG = [176, 187, 193];
   // the skylines, in degrees
-  const near = a => .6 + 25 * st(-32, 36, a) * (1 - .12 * st(20, 50, a)) - 1.6 * st(-24, -6, a) * st(14, -4, a) + (no(a * .013, .31) - .5) * 3.4 + (no(a * .05, .77) - .5) * 1.1, off = a => 2.6 + 15 * st(6, -50, a) + (no(a * .016, .12) - .5) * 3 + (no(a * .06, .52) - .5) * .9;
+  LINE = [[-52, 3.2], [-20, 3.9], [-11.7, 4.1], [-7.7, 4.3], [-5, 5], [-2.6, 6], [.4, 7.4], [3.1, 8.4], [4.9, 8.8], [7.2, 9.6], [10.7, 10.8], [14, 11.2], [18, 11.4], [30, 13], [52, 13.5]],   // a long, gradual climb that levels off
+    near = a => { let i = 1; while (i < LINE.length - 1 && LINE[i][0] < a) i++; const p = LINE[i - 1], q = LINE[i], k = Math.max(0, Math.min(1, (a - p[0]) / (q[0] - p[0]))); return p[1] + (q[1] - p[1]) * k + (no(a * .05, .77) - .5) * .7 + (no(a * .16, .4) - .5) * .3; }, off = a => 2.6 + 15 * st(6, -50, a) + (no(a * .016, .12) - .5) * 3 + (no(a * .06, .52) - .5) * .9;
   // spurs and gullies running down the flank, slantwise
   const lie = (a, e) => { const u = a * .021 + e * .012, v = e * .011 - a * .003; return (no(u, v) - .5) * 1.5 + (no(u * 2.7 + .3, v * 2.1) - .5) * .8; };
   const flank = (top, far, seed) => {
-    const Q = 3, w3 = Math.ceil(W / Q), h3 = Math.ceil(H / Q), lo = cv(w3, h3), im = lo.getContext('2d').createImageData(w3, h3), D = im.data;   // the ground itself: dark under the trees, rock and snow higher up
-    for (let x = 0; x < w3; x++) { const a = x * Q / S - A, t = top(a), yt = Y(t) / Q; for (let y = Math.max(0, Math.floor(yt)); y < h3; y++) { const e = E1 - y * Q / S; if (e < 6) { D.set(im.low || (im.low = [40, 52, 54, 255]), (y * w3 + x) * 4); continue; } const o = (y * w3 + x) * 4, l = lie(a + seed, e), high = st(8.5, 13, e + l * 7), streak = no(a * .085 + e * .03, e * .035 + seed) * .6 + no(a * .21, e * .09, 1) * .4, snow = high * st(.42, .62, streak + l * .12) * .6;
+    const Q = 3, w3 = Math.ceil(W / Q), h3 = Math.ceil(H / Q), lo = cv(w3, h3), im = lo.getContext('2d').createImageData(w3, h3), D = im.data;   // the ground itself: dark under the trees, a little greyer higher up
+    for (let x = 0; x < w3; x++) { const a = x * Q / S - A, t = top(a), yt = Y(t) / Q; for (let y = Math.max(0, Math.floor(yt)); y < h3; y++) { const e = E1 - y * Q / S; if (e < 6) { D.set(im.low || (im.low = [40, 52, 54, 255]), (y * w3 + x) * 4); continue; } const o = (y * w3 + x) * 4, l = lie(a + seed, e), high = st(8.5, 13, e + l * 7), streak = no(a * .085 + e * .03, e * .035 + seed) * .6 + no(a * .21, e * .09, 1) * .4, snow = high * 0;
       let k = mixc([40, 52, 54], [56, 64, 68], high); k = mixc(k, [176, 184, 190], snow * .85); const s = 1 + l * .5; const cov = Math.min(1, y + 1 - yt); D[o] = k[0] * s; D[o + 1] = k[1] * s; D[o + 2] = k[2] * s; D[o + 3] = 255 * Math.max(cov, 0); } }
     lo.getContext('2d').putImageData(im, 0, 0); const c2 = cv(W, H), q = c2.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(lo, 0, 0, w3 * Q, h3 * Q);
     // the forest, from the top down so the nearer trees stand in front
-    for (let e = E1 - 1; e > -1.5;) { const size = (far ? .4 : .46) + (far ? .2 : .6) * st(13, 0, e); for (let a = -A; a < A; a += size * (.3 + r() * .3)) { const h = size * (.7 + r() * .6), b = e + (r() - .5) * size * .7; if (b > top(a) - .05) continue; const l = lie(a + seed, b), bare = st(11, 16.5, b + l * 11) * st(.15, 1.1, top(a) - b); if (r() < bare * .82) continue;
-        const dust = st(8, 14, b + l * 3) * (.45 + r() * .5), tone = .74 + r() * .4 + l * .75, k = mixc([33 * tone, 47 * tone, 47 * tone], [142, 152, 157], dust * .36), x = X(a), y = Y(b), hh = h * S, w = hh * (.23 + r() * .09); q.fillStyle = css(k); q.beginPath(); q.moveTo(x, y - hh); q.lineTo(x + w * .55, y - hh * .45); q.lineTo(x + w * .4, y - hh * .42); q.lineTo(x + w, y + 1); q.lineTo(x - w, y + 1); q.lineTo(x - w * .4, y - hh * .42); q.lineTo(x - w * .55, y - hh * .45); q.fill(); }
+    for (let e = E1 - 1; e > -1.5;) { const size = (far ? .4 : .46) + (far ? .2 : .6) * st(13, 0, e); for (let a = -A; a < A; a += size * (.3 + r() * .3)) { const h = size * (.7 + r() * .6), b = e + (r() - .5) * size * .7; if (b > top(a) - .05) continue; const l = lie(a + seed, b), bare = st(11, 16.5, b + l * 11) * st(.15, 1.1, top(a) - b); if (r() < bare * .18) continue;
+        const dust = st(8, 14, b + l * 3) * (.45 + r() * .5), tone = .74 + r() * .4 + l * .75, k = mixc([33 * tone, 47 * tone, 47 * tone], [70, 84, 88], dust * .4), x = X(a), y = Y(b), hh = h * S, w = hh * (.23 + r() * .09); q.fillStyle = css(k); q.beginPath(); q.moveTo(x, y - hh); q.lineTo(x + w * .55, y - hh * .45); q.lineTo(x + w * .4, y - hh * .42); q.lineTo(x + w, y + 1); q.lineTo(x - w, y + 1); q.lineTo(x - w * .4, y - hh * .42); q.lineTo(x - w * .55, y - hh * .45); q.fill(); }
       e -= size * .42; }
     // air and fog: thicker with distance, in the valley, and in rags across the slope; the top goes up into the cloud
     const fw = 256, fh = Math.round(H / 8), f = cv(fw, fh), fg = f.getContext('2d'), fi = fg.createImageData(fw, fh), hole = cv(fw, fh), hg = hole.getContext('2d'), hi = hg.createImageData(fw, fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { const a = x / fw * 2 * A - A, e = E1 - (y + .5) / fh * (E1 - E0), o = (y * fw + x) * 4, n1 = no(a * .011 + seed, e * .036 + .2) * .65 + no(a * .03, e * .085 + seed) * .35, rag = st(.52, .74, n1) * st(2, 5, e) * (far ? .5 : .42), low = st(6.4 + (n1 - .5) * 6, 1.6, e) * .86;
-      fi.data[o] = FOG[0]; fi.data[o + 1] = FOG[1]; fi.data[o + 2] = FOG[2]; fi.data[o + 3] = 255 * Math.min(.97, 1 - (1 - (far ? .58 : .13)) * (1 - rag) * (1 - low)); hi.data[o + 3] = 255 * st(far ? 7 : 12, far ? 14 : 20.5, e + (n1 - .5) * 12); }
+      fi.data[o] = FOG[0]; fi.data[o + 1] = FOG[1]; fi.data[o + 2] = FOG[2]; fi.data[o + 3] = 255 * Math.min(.97, 1 - (1 - (far ? .58 : .13)) * (1 - rag) * (1 - low)); hi.data[o + 3] = 255 * st(far ? 7 : 11.5, far ? 14 : 19, e + (n1 - .5) * 12); }
     fg.putImageData(fi, 0, 0); hg.putImageData(hi, 0, 0); q.globalCompositeOperation = 'source-atop'; q.drawImage(f, 0, 0, W, H); q.globalCompositeOperation = 'destination-out'; q.drawImage(hole, 0, 0, W, H); return c2;
   };
   const back = flank(off, true, .37), front = flank(near, false, .0); g.drawImage(back, 0, 0); g.drawImage(front, 0, 0);
@@ -395,8 +396,8 @@ export function buildGarden(parent, renderer, assetBase) {
     rock(g, x, gy - .01, z, i, new THREE.Vector3(s * 1.08, s, s * .92));
     C.push({ t: 'ell', x, y: gy - .01, z, rx: s * 1.1, ry: s * .3, rz: s * 1.05 });
   });
-  const ROCKS = [[1.2, -4.6, .32], [-1.9, -6.0, .45], [2.1, -5.4, .25], [.35, -8.5, .46], [-3.2, -7.4, .38]];
-  ROCKS.forEach(([x, z, s], i) => { rock(rockGeom(i + 11, .95, [.55, .8, .45, .75, .9][i]), x, gy - .03, z, i * 1.7, s * 1.08); C.push({ t: 'ell', x, y: gy - .05, z, rx: s * 1.12, ry: s * .9, rz: s * 1.12 }); });
+  const ROCKS = [[1.2, -4.6, .32], [-1.9, -6.0, .45], [2.1, -5.4, .25], [.35, -8.5, .4], [-3.2, -7.4, .38]];
+  ROCKS.forEach(([x, z, s], i) => { rock(rockGeom(i + 11, .95, [.55, .8, .45, 1, .9][i]), x, gy - (i === 3 ? .13 : .03), z, i * 1.7, s * 1.08); C.push({ t: 'ell', x, y: gy - .05, z, rx: s * 1.12, ry: s * .9, rz: s * 1.12 }); });
   // a smaller stone leaning in beside two of them, the way they're always set
   rock(rockGeom(31, .75, .5, 14), 1.55, gy - .02, -4.42, 1, .17); rock(rockGeom(32, .7, .7, 14), -1.42, gy - .02, -5.72, 2, .2);
   grp.add(new THREE.Mesh(mergeAll(rocks), stone));
@@ -416,12 +417,12 @@ export function buildGarden(parent, renderer, assetBase) {
   /* --- planting --- */
   const fine = new Foliage('fine'), needle = new Foliage('needle'), cane = new Foliage('bamboo'), broad = new Foliage('broad'), wood = [];
   // clipped azaleas
-  [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55]].forEach(([x, z, s], i) => {
+  [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55], [-.12, -9.0, .5], [.95, -8.95, .56], [.86, -8.2, .27], [.42, -9.5, .62]].forEach(([x, z, s], i) => {
     fine.mass(new THREE.Vector3(x, gy + s * .25, z), s, s * .72, s * .88, { n: Math.round(300 * s + 60), size: .115, col: ['#33562a', '#3d6330', '#2f5230'][i % 3], seed: i + 3, flat: .8, lump: .05, sway: .15 });
     C.push({ t: 'ell', x, y: gy + s * .35, z, rx: s * .95, ry: s * .7, rz: s * .9 });
   });
   // grasses at the foot of the lantern and the rocks
-  for (const [x, z, s] of [[-1.72, -6.3, .15], [-1.2, -6.32, .13], [1.02, -4.42, .1], [-2.25, -5.72, .15], [.55, -7.9, .16], [2.9, -6.2, .15]]) needle.mass(new THREE.Vector3(x, gy + s * .5, z), s * .7, s * .4, s * .7, { n: 12, size: s * .9, col: '#3f5a2b', seed: x * 9 | 0, sway: .8 });
+  for (const [x, z, s] of [[-1.72, -6.3, .15], [-1.2, -6.32, .13], [1.02, -4.42, .1], [-2.25, -5.72, .15], [.55, -7.9, .16], [.02, -8.02, .15], [.28, -7.92, .12], [-.1, -8.35, .17], [2.9, -6.2, .15]]) needle.mass(new THREE.Vector3(x, gy + s * .5, z), s * .7, s * .4, s * .7, { n: 12, size: s * .9, col: '#3f5a2b', seed: x * 9 | 0, sway: .8 });
 
   const bark = wetStd({ ...barkMaps(true), bumpScale: 2, color: 0xcabfb4, roughness: .7, envMapIntensity: .3 });
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), cap = (a, b, r) => C.push({ t: 'cap', ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, r });
@@ -455,7 +456,7 @@ export function buildGarden(parent, renderer, assetBase) {
   for (let i = 0; i < tn.count; i++) { const w = Math.sin(tp.getX(i) * 31) * Math.cos(tp.getZ(i) * 27) * .2, m = clamp((tn.getY(i) - .55 + w) * 1.6, 0, .75) * (tp.getY(i) > gy + .9 || tp.getY(i) < gy + .2 ? 1 : .3); tc.set([.44 + (.2 - .44) * m, .44 + (.29 - .44) * m, .42 + (.08 - .42) * m], i * 3); } tgm.setAttribute('color', new THREE.BufferAttribute(tc, 3));
   grp.add(new THREE.Mesh(tgm, stone));
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffc878 }), core = new THREE.Mesh(placed(new THREE.BoxGeometry(.19, .21, .19), TX, gy + .84, TZ, .3), flameMat); grp.add(core);
-  const haloT = (() => { const c = cv(128, 128), g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,196,110,.75)'); q.addColorStop(.3, 'rgba(255,170,80,.24)'); q.addColorStop(1, 'rgba(255,150,60,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return tex(c); })();
+  const haloT = glowMap([[0, 255, 196, 110, .75], [.3, 255, 170, 80, .24], [1, 255, 150, 60, 0]]);
   const halo = (x, y, z, s) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: .55 })); m.position.set(x, y, z); m.scale.set(s, s, 1); m.renderOrder = 2; grp.add(m); return m; };
   const glow = halo(TX, gy + .84, TZ + .2, 1.1);
   C.push({ t: 'cap', ax: TX, ay: gy, az: TZ, bx: TX, by: gy + .1, bz: TZ, r: .26 }, { t: 'cap', ax: TX, ay: gy, az: TZ, bx: TX, by: gy + .62, bz: TZ, r: .09 },

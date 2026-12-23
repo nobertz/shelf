@@ -1,6 +1,7 @@
 // Fireside reading room: a stone fireplace with a real fire, and an open 3D book in your lap.
 // Pages are the PDF's own pages (rendered by the app and handed in as canvases).
 import * as THREE from 'three';
+import { glowMap } from './foliage.js';
 import { buildGarden, GD, inPuddle, sashikoTex, collide, ceilY, nearCols } from './garden.js';
 import { buildHome, flameMat } from './home.js';
 import { buildPark, PK, ginghamTex, blobShadow } from './park.js';
@@ -36,11 +37,7 @@ function wetEdgeTex() {
   if (F.wetEdge) F.wetEdge.t.dispose();
   const t = BM.wetEdgeTex(seed); F.wetEdge = { seed, t }; return t;
 }
-function glowTex() {
-  const c = cv(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c);
-}
+const glowTex = () => glowMap([[0, 255, 255, 255, 1], [.3, 255, 255, 255, .35], [1, 255, 255, 255, 0]]);
 function blankPage(label) {
   const c = cv(256, 380), g = c.getContext('2d');
   g.fillStyle = '#f4ecdc'; g.fillRect(0, 0, 256, 380);
@@ -443,7 +440,7 @@ function throwBook(vxPx, vyPx) {
   const b = slab(mid, g.quaternion, half, v, w);
   F.toss = { b, v: b.v, off, t: 0, inBox: false };
   F.flap.coverVel += .35;
-  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; wake(60); { const T = F.dogs.length < 2 && Math.random() < .2 ? invite() : null; if (T) F.pack.next = Infinity; } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 2.5 + Math.random() * 5, tugs: F.dogs.length > 1 && (Math.random() < .15 + .1 * (F.tugMiss || 0) || !(F.tugMiss = (F.tugMiss || 0) + 1)) }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
+  if (F.env === 'park' && F.dog) { dropSide(); F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; wake(60); { const T = F.dogs.length < 2 && Math.random() < .2 ? invite() : null; if (T) F.pack.next = Infinity; } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 2.5 + Math.random() * 5, tugs: F.dogs.length > 1 && (Math.random() < .15 + .1 * (F.tugMiss || 0) || !(F.tugMiss = (F.tugMiss || 0) + 1)) }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -1073,7 +1070,7 @@ function buildParkDog() {
   F.scraps = new THREE.InstancedMesh(sg, sm, 60); F.scraps.count = 0; F.scraps.frustumCulled = false; F.scene.add(F.scraps); F.scrapV = [];
 }
 function resetDog() {
-  if (!F.dog) return; F.pet = null; F.openAt = F.time; F.dj = null; F.dogQueue = []; F.fetch = null; F.scraps.count = 0; F.scrapV = [];
+  if (!F.dog) return; F.pet = null; F.openAt = F.time; F.dj = null; F.side = null; F.dogQueue = []; F.fetch = null; F.scraps.count = 0; F.scrapV = [];
   for (const D of F.dogs.slice(1)) sendHome(D); F.dog = F.scottie; F.pack.play = null; F.pack.playT = 30; F.fun = 0; F.tugMiss = 0; F.pack.second = 0;
   // how you find the park: usually just him, now and then nobody for a moment, and sometimes a friend's about to turn up
   const q = Math.random(); F.pack.next = F.time + (q < .25 ? 10 + Math.random() * 25 : 90 + Math.random() * 260); F.pack.out = F.time + 150 + Math.random() * 300;
@@ -1108,7 +1105,7 @@ function invite(breed) {
   Object.assign(D.ai, { mode: 'arrive', t: 0, act: null, pose: 'stand', face: null, ready: false, leave: F.time + 75 + Math.pow(Math.random(), 1.4) * 350 });
   F.dogs.push(D); return D;
 }
-const free = D => !(F.dj && D === F.dog) && D.ai.mode !== 'arrive' && D.ai.mode !== 'leave' && D.ai.mode !== 'away';
+const free = D => !(F.dj && D === F.dog) && !(F.side && D === F.side.dog) && D.ai.mode !== 'arrive' && D.ai.mode !== 'leave' && D.ai.mode !== 'away';
 /* --- petting --- */
 // Tap a dog and he trots over and sits at your feet. Stroke him with a finger: he leans into it, his eyes narrow, his
 // tail goes, and if you keep it up he does whatever his kind does when it can't stand it any more. The others get jealous.
@@ -1165,7 +1162,7 @@ function jealous(D, dt, ctl) {
 function endPlay() { const P = F.pack.play; F.pack.play = null; F.pack.playT = lively() ? 4 + Math.random() * 7 : 45 + Math.random() * 50; if (P) for (const D of [P.a, P.b]) if (free(D)) { D.ai.mode = 'sit'; D.ai.pose = Math.random() < .5 ? 'sit' : 'stand'; D.ai.act = 'pant'; D.ai.face = (D === P.a ? P.b : P.a).pos.clone().setY(.2); D.ai.t = 0; D.ai.dur = 2 + Math.random() * 2; } }
 function startPlay(a, b, kind) { F.pack.play = { a, b, kind, t: 0, leg: 0, swap: 4 + Math.random() * 3 }; for (const D of [a, b]) { D.ai.act = null; D.ai.ready = false; } }
 function stepPack(dt) {
-  const K = F.pack, guests = F.dogs.slice(1), busy = !!(F.dj || F.toss || F.lifting || F.pet), fun = lively();
+  const K = F.pack, guests = F.dogs.slice(1), busy = !!(F.dj || F.side || F.toss || F.lifting || F.pet), fun = lively();
   if (fun && !F.wasFun) { K.playT = Math.min(K.playT, 3); } F.wasFun = fun;
   if (!guests.length && F.time > K.next && !busy) { invite(); K.next = Infinity; K.second = Math.random() < .35 ? F.time + 5 + Math.random() * 50 : 0; if (F.scottie.ai.mode === 'away') comeBack(F.scottie); }
   else if (K.second && F.time > K.second && !busy) { K.second = 0; if (guests.length === 1 && guests[0].ai.mode !== 'leave') invite(); }
@@ -1313,12 +1310,19 @@ function stepDog(dt) {
   stepPack(dt); if (F.pet && (F.dj || F.lifting || F.toss || F.turn)) endPet();
   if (!F.petted && !F.petHint && F.time - F.openAt > 9 && !F.view.side && !F.dj && !F.closed && F.label.style.opacity !== '1') { F.petHint = true; tempLabel('Tap a dog to pet him'); }
   if (!F.dj && F.dogQueue.length) { const b = F.dogQueue.shift(); if (F.balls.includes(b) && !b.held) { startJob({ kind: 'ball', b, phase: 'chase' }); onYourMarks(); } }
+  // a second ball in the air while the first is still being fetched: whoever's nearest and has nothing to do goes for it
+  if (F.dj && F.dj.kind === 'ball' && !F.side && F.dogQueue.length && F.dogs.length > 1) {
+    F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b) && !b.held); const b = F.dogQueue[0], near = b && F.dogs.filter(D => D !== F.dog && free(D)).sort((p, q) => p.pos.distanceTo(b.m.position) - q.pos.distanceTo(b.m.position))[0];
+    if (near) { F.dogQueue.shift(); near.ai.lag = .12; near.ai.keen = 1.05; near.ai.ready = false; F.side = { dog: near, dj: { kind: 'ball', b, phase: 'chase', t: 0, off: -.72 } }; wake(); }
+  }
+  if (F.side && !F.dogs.includes(F.side.dog)) dropSide();
   for (const D of [...F.dogs]) {
     const A = D.ai, ctl = { bounds: PB, wag: .35, pose: 'stand', act: null, face: null, goal: null };
     ctl.obst = PK.obst.concat(F.dogs.filter(o => o !== D).map(o => ({ x: o.pos.x, z: o.pos.z, r: o.r * .75 + D.r * .5, soft: 1 })));
     if (A.mode === 'arrive') { const inX = Math.min(3.4, sight(-5.4) * .8); ctl.goal = new THREE.Vector3(Math.sign(D.pos.x) * inX * .9, 0, -5.4); ctl.speed = F.dj ? D.B.speed * .95 : lively() ? D.B.speed * .55 : D.B.walk * 1.5; ctl.wag = lively() ? 1 : .4; ctl.bounds = null; ctl.arrive = .4; if (Math.abs(D.pos.x) < inX + .2) { A.mode = 'sit'; A.t = 0; A.dur = .4; A.met = false; bark(D, .5); if (!F.dj && !F.pack.play && !F.lifting && free(F.scottie)) { startPlay(F.scottie, D, 'greet'); A.met = true; } } }
     else if (A.mode === 'leave') { ctl.goal = A.goal; ctl.speed = D.B.walk * 1.8; ctl.bounds = null; ctl.wag = .3; if (Math.abs(D.pos.x) > Math.min(6.9, sight(D.pos.z) + .7) || (A.t += dt) > 40) { sendHome(D); continue; } }
     else if (F.dj && D === F.dog) { if (F.dj.kind === 'book') bookJob(dt, ctl); else ballJob(dt, ctl); }
+    else if (F.side && F.side.dog === D) asSide(() => ballJob(dt, ctl));
     else if (F.dj) tagAlong(D, dt, ctl);
     else if (F.pet && F.pet.D === D) petStep(D, dt, ctl);
     else if (F.pet) jealous(D, dt, ctl);
@@ -1450,6 +1454,10 @@ function addBite(first) {
 function chomp(k) { sfx('chomp', .8); if (!k) return; F.chewL = Math.min(1, F.chewL + k); const J = F.dj; J.nc = (J.nc || 0) + 1; if (J.nc % 2 === 0) addBite(); F.fetch.jig = .08; }
 
 /* --- paper balls --- */
+// the dog with the second ball does just what the first one does, with his own job in hand
+const _drop2 = new THREE.Vector3();
+function asSide(f) { const S = F.side, dj = F.dj, dog = F.dog; F.dj = S.dj; F.dog = S.dog; try { f(); } finally { S.dj = F.dj; F.dj = dj; F.dog = dog; if (!S.dj) F.side = null; } }
+function dropSide() { const S = F.side; if (!S) return; F.side = null; const b = S.dj && S.dj.b; if (b && b.dog) { b.dog = false; b.v = new THREE.Vector3(); } S.dog.ai.mode = 'sit'; S.dog.ai.t = 0; }
 function ballJob(dt, ctl) {
   const J = F.dj, D = F.dog, b = J.b; J.t += dt; ctl.wag = .9;
   if (!F.balls.includes(b) || b.held) { F.dj = null; return; }
@@ -1460,15 +1468,17 @@ function ballJob(dt, ctl) {
     if (!b.v && near || !b.v && Math.hypot(D.pos.x - p.x, D.pos.z - p.z) < (J.t > 6 ? .9 : .26) && (p.y < .3 || J.t > 6)) { J.phase = 'grab'; J.t = 0; }
     return;
   }
-  if (J.phase === 'grab') { ctl.face = b.m.position.clone(); ctl.act = 'grab'; if (J.t > .3) { b.dog = true; b.v = null; sfx('chomp', .5); if (D !== F.scottie || F.dogs.length > 1) tempLabel(`${The(D)} got it!`); J.phase = 'return'; J.t = 0; } return; }
+  if (J.phase === 'grab') { ctl.face = b.m.position.clone(); ctl.act = 'grab'; if (J.t > .3) { b.dog = true; b.by = D; b.v = null; sfx('chomp', .5); if (D !== F.scottie || F.dogs.length > 1) tempLabel(`${The(D)} got it!`); J.phase = 'return'; J.t = 0; } return; }
   if (J.phase === 'return') {
-    ctl.goal = BALL_DROP; ctl.speed = D.B.speed * .61; ctl.act = 'carry'; ctl.arrive = .1; ctl.face = handPos();
-    if (Math.hypot(D.pos.x - BALL_DROP.x, D.pos.z - BALL_DROP.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; }
+    const at = J.off ? _drop2.copy(BALL_DROP).setX(BALL_DROP.x + J.off) : BALL_DROP; ctl.goal = at; ctl.speed = D.B.speed * .61; ctl.act = 'carry'; ctl.arrive = .1; ctl.face = handPos();
+    if (Math.hypot(D.pos.x - at.x, D.pos.z - at.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; }
     return;
   }
   if (J.phase === 'present') {
     // sits up and offers it to you, then drops it in your hand
     ctl.pose = 'beg'; ctl.face = handPos(); ctl.act = 'present'; ctl.wag = 1; ctl.faceBody = .2;
+    // (if your hand's full he holds on to it till you've thrown that one; after a while he just drops it)
+    if (J.t > 1 && b.dog && (F.ballHeld || F.balls.some(q => q.toHand))) { J.t = 1; J.wait = (J.wait || 0) + dt; if (J.wait > 12) { b.dog = false; b.v = new THREE.Vector3(); J.t = 1.9; } }
     if (J.t > 1.1 && b.dog) { b.dog = false; sfx('bark', .4); D.mouthPose(_mp, _mq); b.toHand = { t: 0, from: _mp.clone() }; sfx('tap'); }
     if (J.t > 1.8) { F.dj = null; F.dog.ai.mode = 'sit'; F.dog.ai.pose = 'sit'; F.dog.ai.act = 'pant'; F.dog.ai.face = VIEWER.clone(); F.dog.ai.dur = 3; F.dog.ai.t = 0; }
   }
@@ -1505,10 +1515,10 @@ function stepBallPhysPark(b, dt) {
 function carryItems(dt) {
   const D = F.dog; D.mouthPose(_mp, _mq);
   for (const b of F.balls) {
-    if (b.dog) { _v1.set(0, 0, .012).applyQuaternion(_mq); b.m.position.copy(_mp).add(_v1); }
+    if (b.dog) { const by = b.by || D; by.mouthPose(_mp, _mq); _v1.set(0, 0, .012).applyQuaternion(_mq); b.m.position.copy(_mp).add(_v1); }
     if (b.toHand) { const T = b.toHand; T.t = Math.min(1, T.t + dt / .55); const e = T.t; b.m.position.lerpVectors(T.from, handPos(), e); b.m.position.y += Math.sin(PI * T.t) * .3; b.m.rotateX(dt * 9); if (T.t >= 1) ballInHand(b); }
   }
-  const fp = F.fetch; if (!fp || !(fp.phase === 'dog' || fp.phase === 'present')) return;
+  D.mouthPose(_mp, _mq); const fp = F.fetch; if (!fp || !(fp.phase === 'dog' || fp.phase === 'present')) return;
   const g = F.book.grp, { pw, ph } = BOOK, T = F.lift.T + .004;
   const TJ = F.dj && F.dj.phase === 'tug' && F.dj.grip ? F.dj : null;
   if (TJ) { // stretched out flat between two of them
@@ -1854,7 +1864,7 @@ function onUp(e) {
 function tapScene(x, y) {
   setRay(x, y);
   if (F.env === 'rain') { const P = F.garden.pond, t = (P.surf - ray.ray.origin.y) / ray.ray.direction.y; if (t > 0) { const p = ray.ray.at(t, new THREE.Vector3()); if (P.inside(p.x, p.z, .95) && P.feed(p)) { sfx('plip', .5); return true; } } return false; }
-  if (F.env === 'park' && !F.dj && !F.fetch && !F.ballHeld) { let best = null, bd = 99; for (const D of F.dogs) { const d = D.pos.distanceTo(ray.ray.origin); if (free(D) && d < bd && D.hit(ray.ray, .05 + d * .022)) { best = D; bd = d; } } if (best) { startPet(best); return true; } }
+  if (F.env === 'park' && !F.dj && !F.side && !F.fetch && !F.ballHeld) { let best = null, bd = 99; for (const D of F.dogs) { const d = D.pos.distanceTo(ray.ray.origin); if (free(D) && d < bd && D.hit(ray.ray, .05 + d * .022)) { best = D; bd = d; } } if (best) { startPet(best); return true; } }
   return false;
 }
 
@@ -1954,7 +1964,7 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0;
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
+  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;

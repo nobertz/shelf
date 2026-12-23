@@ -1,6 +1,7 @@
 // Shelf 3D library: a candlelit bookcase room with real 3D books you can
 // pick up, drag between shelves, and throw around (cannon-es physics).
 import * as THREE from 'three';
+import { glowMap } from './foliage.js';
 import * as CANNON from 'cannon-es';
 import * as Hoop from './hoop.js';
 import * as Nook from './nook.js';
@@ -57,14 +58,7 @@ function paperTex() {
     for (let y = 40; y < h - 30; y += 11) g.fillRect(28, y, w - 56 - (Math.random() * 40 | 0), 2);
   });
 }
-function softDotTex() {
-  return canvasTex(64, 64, (g, w, h) => {
-    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)');
-    gr.addColorStop(.6, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  }, false);
-}
+const softDotTex = () => glowMap([[0, 255, 255, 255, 1], [.25, 255, 255, 255, .55], [.6, 255, 255, 255, .12], [1, 255, 255, 255, 0]], 64);
 function shaftTex() {
   return canvasTex(128, 512, (g, w, h) => {
     const gx = g.createLinearGradient(0, 0, w, 0);
@@ -77,13 +71,7 @@ function shaftTex() {
     g.fillStyle = gy; g.fillRect(0, 0, w, h);
   }, false);
 }
-function glowTex(col = '255,190,100') {
-  return canvasTex(128, 128, (g, w, h) => {
-    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.2, `rgba(${col},.55)`); gr.addColorStop(.55, `rgba(${col},.12)`); gr.addColorStop(1, `rgba(${col},0)`);
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  }, false);
-}
+const glowTex = () => glowMap([[0, 255, 190, 100, 1], [.2, 255, 190, 100, .55], [.55, 255, 190, 100, .12], [1, 255, 190, 100, 0]]);
 function leatherCover(title, hue) {
   return canvasTex(360, 520, (g, w, h) => {
     const base = `hsl(${hue},45%,22%)`;

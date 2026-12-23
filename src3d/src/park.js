@@ -3,7 +3,7 @@
 // with fair-weather clouds. Same coordinates as the other rooms: the viewer sits at the origin looking toward -z,
 // and here the lawn is the floor, y = 0 (it only starts to rise well past anywhere you can throw).
 import * as THREE from 'three';
-import { Foliage, noiseMap, barkMaps, limb, mergeAll, placed, rng, cv } from './foliage.js';
+import { glowMap, Foliage, noiseMap, barkMaps, limb, mergeAll, placed, rng, cv } from './foliage.js';
 
 const PI = Math.PI;
 function tex(c, srgb = true, rep) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } return t; }
@@ -287,7 +287,7 @@ export function buildPark(parent, renderer, assetBase) {
     C.push({ t: 'cap', ax: lx, ay: 0, az: lz, bx: lx, by: 3.1, bz: lz, r: .07 }); O.push({ x: lx, z: lz, r: .35 });
   }
   const glass = new THREE.Mesh(mergeAll(glassG), new THREE.MeshStandardMaterial({ color: 0xfbf6e4, roughness: .25, emissive: 0x8a8066, transparent: true, opacity: .8 })); grp.add(glass);
-  const haloT = (() => { const c = cv(128, 128), g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,214,140,.85)'); q.addColorStop(.25, 'rgba(255,184,96,.28)'); q.addColorStop(1, 'rgba(255,160,70,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return tex(c); })();
+  const haloT = glowMap([[0, 255, 214, 140, .85], [.25, 255, 184, 96, .28], [1, 255, 160, 70, 0]]);
   const lampOn = new THREE.Group(); lampOn.visible = false; grp.add(lampOn);
   for (const [lx, lz] of LAMPS) { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); h.position.set(lx, 2.78, lz); h.scale.set(2.4, 2.4, 1); h.renderOrder = 3; const l = new THREE.PointLight(0xffc070, 7, 9, 1.6); l.position.set(lx, 2.7, lz); lampOn.add(h, l); }
   // fireflies come out at dusk
