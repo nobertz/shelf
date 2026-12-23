@@ -7,15 +7,19 @@ import * as THREE from 'three';
 const eggs = (p, x, y, z) => { const a = (x - p[1]) / p[4], b = (y - p[2]) / p[5], c = (z - p[3]) / p[6], k0 = Math.sqrt(a * a + b * b + c * c); if (k0 < 1e-5) return -Math.min(p[4], p[5], p[6]); const d = a / p[4], e = b / p[5], f = c / p[6]; return k0 * (k0 - 1) / Math.sqrt(d * d + e * e + f * f); };
 const limbs = (p, x, y, z) => { const bx = p[4] - p[1], by = p[5] - p[2], bz = p[6] - p[3], ax = x - p[1], ay = y - p[2], az = z - p[3]; const t = Math.max(0, Math.min(1, (ax * bx + ay * by + az * bz) / (bx * bx + by * by + bz * bz))); return Math.hypot(ax - bx * t, ay - by * t, az - bz * t) - (p[7] + (p[8] - p[7]) * t); };
 
-export function sculpt(blobs, { k = .02, cell = .006, paint, rough = 0, shag = 0 } = {}) {
+// how far a point is from the surface (negative inside)
+export function solid(blobs, { k = .02, rough = 0, shag = 0 } = {}) {
   const L = blobs.map(b => { const o = typeof b[b.length - 1] === 'object' ? b[b.length - 1] : {}; return { b, f: b[0] === 'e' ? eggs : limbs, k: o.k || k, cut: o.cut }; });
-  const field = (x, y, z) => {
+  return (x, y, z) => {
     let d = 9;
     for (const q of L) { const e = q.f(q.b, x, y, z); if (q.cut) { const h = Math.max(q.k - Math.abs(d + e), 0) / q.k; d = Math.max(d, -e) + h * h * q.k / 4; } else { const h = Math.max(q.k - Math.abs(d - e), 0) / q.k; d = Math.min(d, e) - h * h * q.k / 4; } }
     // long hair hangs in clumps: ridges running down the coat, deeper the lower they hang
     if (shag) { const a = Math.atan2(x, z * .55), c = Math.sin(a * 17 + z * 55) * .6 + Math.sin(a * 31 - z * 90 + y * 25) * .4; d += shag * (c + .35 * Math.sin(y * 95 + a * 9)) * (.5 + Math.max(0, -y) * 9); }
     return rough ? d + rough * (Math.sin(x * 210 + y * 60) * Math.sin(z * 170 - y * 90) + .6 * Math.sin(x * 390 - z * 330)) : d;
   };
+}
+export function sculpt(blobs, { k = .02, cell = .006, paint, rough = 0, shag = 0 } = {}) {
+  const L = blobs.map(b => ({ b, cut: typeof b[b.length - 1] === 'object' && b[b.length - 1].cut })), field = solid(blobs, { k, rough, shag });
   const lo = [9, 9, 9], hi = [-9, -9, -9];
   for (const { b, cut } of L) { if (cut) continue; for (let a = 0; a < 3; a++) { if (b[0] === 'e') { lo[a] = Math.min(lo[a], b[1 + a] - b[4 + a]); hi[a] = Math.max(hi[a], b[1 + a] + b[4 + a]); } else { const r = Math.max(b[7], b[8]); lo[a] = Math.min(lo[a], b[1 + a] - r, b[4 + a] - r); hi[a] = Math.max(hi[a], b[1 + a] + r, b[4 + a] + r); } } }
   for (let a = 0; a < 3; a++) { lo[a] -= cell * 2 + k * .3; hi[a] += cell * 2 + k * .3; }

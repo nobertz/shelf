@@ -155,6 +155,15 @@ export function buildHome(scene, assetBase, FP, glowTex) {
   const ring = ringTex();
   const blob = (() => { const c = cv(64, 64), g = c.getContext('2d'), a = g.createRadialGradient(32, 32, 0, 32, 32, 32); a.addColorStop(0, 'rgba(0,0,0,.7)'); a.addColorStop(.6, 'rgba(0,0,0,.4)'); a.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = a; g.fillRect(0, 0, 64, 64); return tex(c, false); })(), shade = (x, y, zz, a, b, k = .8) => { const m = add(new THREE.PlaneGeometry(a, b).rotateX(-PI / 2).translate(x, y, zz), new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, opacity: k })); m.renderOrder = 1; };
   for (const [x, a] of [[-.76, .13], [.62, .24]]) shade(x, MT + .002, mz + .02, a, .16, .6);
+  // half a dozen split logs, stacked against the stone where they'll stay dry
+  const wood = { x: -1.06, r: .054, z0: z + .05, l: .3 }, wl = [], we = [], r5 = rng(77), wy0 = y0 + .001;
+  [[-1, 0], [0, 0], [1, 0], [-.5, 1], [.5, 1], [0, 2]].forEach(([c, row], i) => {
+    const k = .92 + r5() * .14, L = wood.l * (.9 + r5() * .16), g = new THREE.CylinderGeometry(wood.r * k, wood.r * k, L, 16, 3, true), p = g.attributes.position, X = wood.x + c * wood.r * 2.03, Y = wy0 + wood.r + row * wood.r * 1.74, Z = wood.z0 + L / 2 + r5() * .02, ph = r5() * 7;
+    const lump = a => 1 + .05 * Math.sin(a * 3 + ph) + .03 * Math.sin(a * 7 - ph); for (let j = 0; j < p.count; j++) { const s = lump(Math.atan2(p.getX(j), p.getZ(j))); p.setX(j, p.getX(j) * s); p.setZ(j, p.getZ(j) * s); }
+    const e = new THREE.CircleGeometry(wood.r * k, 16), q = e.attributes.position; for (let j = 1; j < q.count; j++) { const s = lump(Math.atan2(q.getX(j), -q.getY(j))); q.setX(j, q.getX(j) * s); q.setY(j, q.getY(j) * s); } e.rotateZ(ph); e.translate(0, 0, L / 2);
+    g.computeVertexNormals(); g.rotateX(PI / 2).rotateZ(ph); wl.push(placed(g, X, Y, Z, (r5() - .5) * .05)); we.push(placed(e, X, Y, Z));
+  });
+  add(mergeAll(wl), new THREE.MeshStandardMaterial({ ...barkMaps(), bumpScale: 1.5, color: 0xb59c84, roughness: .95 })); add(mergeAll(we), new THREE.MeshStandardMaterial({ map: ring, color: 0xe6c39a, roughness: .9 })); shade(wood.x, y0 + .002, wood.z0 + .16, .5, .46, .7);
   // an armchair and a standing lamp, for whoever has the other half of the fire
   const chair = new THREE.Group(); chair.position.set(-2.3, 0, -1.75); chair.rotation.y = 1.9; room.add(chair);
   chair.add(new THREE.Mesh(sculpt([['e', 0, .36, .02, .4, .14, .38], ['e', 0, .72, -.3, .4, .42, .13], ['c', -.38, .5, -.25, -.38, .47, .3, .1, .1], ['c', .38, .5, -.25, .38, .47, .3, .1, .1], ['e', -.38, .3, .03, .09, .22, .32], ['e', .38, .3, .03, .09, .22, .32], ['e', 0, .47, .05, .29, .09, .3, { k: .02 }]], { k: .06, cell: .022, paint: (x, y, zz) => mix(lin('#4f5f52'), lin('#3d4c43'), .5 + .5 * Math.sin(x * 30) * Math.sin(y * 30)) }), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .8, sheen: .4, sheenColor: new THREE.Color(0xffb890) })));
@@ -189,7 +198,7 @@ export function buildHome(scene, assetBase, FP, glowTex) {
     for (const c of cand) { const k = Math.sin(t * 9 + c.s) * .05 + Math.sin(t * 17 + c.s * 2) * .04; c.f.scale.set(.024 * (1 - k), .052 * (1 + k * 1.6), 1); c.f.position.y = c.y + k * .03; c.f.material.rotation = Math.sin(t * 2.3 + c.s) * .07; c.o.material.opacity = .3 + k; }
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); if (m !== mins) { mins = m; hands[0].rotation.z = -m / 720 * PI * 2; hands[1].rotation.z = -m / 60 * PI * 2; }
   }
-  return { flames, ember, embers, ev, fire, fire2, halo, logMat, fz, gy, logs, tick, mantel: { y0: MY, y1: MT, z: z + MD, x: 1.31 } };
+  return { flames, ember, embers, ev, fire, fire2, halo, logMat, fz, gy, logs, tick, mantel: { y0: MY, y1: MT, z: z + MD, x: 1.31 }, wood: { x0: wood.x - .165, x1: wood.x + .165, y1: y0 + .29, z1: wood.z0 + wood.l } };
 }
 function ringTex() { const c = cv(128, 128), g = c.getContext('2d'), r = rng(2); g.fillStyle = '#a5784c'; g.fillRect(0, 0, 128, 128); for (let k = 1; k < 15; k++) { g.strokeStyle = `rgba(70,38,16,${.2 + (k % 2) * .22})`; g.lineWidth = 1.6; g.beginPath(); g.ellipse(62, 65, k * 4.2, k * 4.1, k * .3, 0, 7); g.stroke(); } for (let i = 0; i < 9; i++) { const a = r() * 7; g.strokeStyle = 'rgba(40,20,8,.5)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(62, 65); g.lineTo(62 + Math.cos(a) * 56, 65 + Math.sin(a) * 56); g.stroke(); } g.strokeStyle = '#2a180c'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 61, 0, 7); g.stroke(); return tex(c); }
 function barkGlow() { const c = cv(256, 512), g = c.getContext('2d'), r = rng(9); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 512); for (let i = 0; i < 90; i++) { const x = r() * 256, y = r() * 512; g.strokeStyle = `rgba(255,${80 + r() * 100 | 0},20,${.4 + r() * .6})`; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 10 + r() * 50); g.stroke(); } return tex(c, true, 1); }

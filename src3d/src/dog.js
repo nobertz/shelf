@@ -5,7 +5,7 @@
 // Everything here is the body and how it moves; what a dog decides to do lives in fireside.js.
 // He faces +z in his own frame; his mouth is an anchor that things he carries hang from.
 import * as THREE from 'three';
-import { sculpt } from './sculpt.js';
+import { sculpt, solid } from './sculpt.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -61,7 +61,7 @@ export const BREEDS = {
       // moustache and beard, combed forward and down
       ...both(s => [['c', s * .016, -.02, .06, s * .026, -.052, .078, .018, .008, { k: .01 }], ['c', s * .014, -.02, .095, s * .018, -.05, .108, .014, .006, { k: .01 }], ['c', s * .019, .026, .044, s * .025, .021, .078, .0095, .004, { k: .008 }], ['c', s * .012, .027, .046, s * .013, .023, .079, .008, .0035, { k: .008 }]])], ks: .018, shag2: .0016,
     face: (x, y, z) => mix3(hex('#0f0f11'), hex('#43454d'), sm(.012, .03, y) * sm(.05, .066, z) * .8 + .28 * (.5 + .5 * Math.sin(x * 190 + z * 70 + y * 120)) + .3 * sm(-.035, -.06, y) * sm(.04, .06, z)),
-    jaw: [['c', 0, 0, .008, 0, -.002, .062, .016, .012], ['c', 0, -.012, .04, 0, -.05, .056, .021, .007], ['c', .008, -.01, .056, .009, -.046, .07, .013, .005], ['c', -.008, -.01, .056, -.009, -.046, .07, .013, .005]], jawAt: [0, -.036, .03], jawC: '#1b1b1e',
+    jaw: [['c', 0, .002, .004, 0, .002, .062, .017, .012], ['c', 0, -.012, .04, 0, -.05, .056, .021, .007], ['c', .008, -.01, .056, .009, -.046, .07, .013, .005], ['c', -.008, -.01, .056, -.009, -.046, .07, .013, .005]], jawAt: [0, -.036, .03], jawC: '#1b1b1e',
     eye: [.0215, .013, .049, .0085], nose: [0, -.002, .1235, 1.02], ear: { h: .052, w: .021, pow: 1.25, cup: .45, out: '#141416', inn: '#4a3a3c' }, earAt: [.024, .034, -.014], earR: [-.04, .3, .2],
     tail: [['c', 0, 0, 0, 0, .05, -.006, .0165, .012], ['c', 0, .05, -.006, 0, .088, .004, .012, .004]], tailAt: [0, .05, -.152], paw: [.022, .014, .028], shin: .0185, thigh: .027, mouth: [0, -.04, .095],
   },
@@ -73,7 +73,7 @@ export const BREEDS = {
     neckS: [['e', 0, .022, .03, .082, .078, .07]],
     skull: [['e', 0, .012, -.004, .078, .064, .064], ...both(s => [['e', s * .05, -.016, .022, .037, .042, .042], ['e', s * .03, -.03, .066, .031, .036, .028, { k: .012 }], ['e', s * .026, .03, .045, .026, .013, .02, { k: .01 }]]), ['e', 0, -.008, .062, .044, .03, .032], ['e', 0, .01, .072, .034, .009, .02, { k: .006 }], ['e', 0, .05, .046, .004, .02, .012, { cut: 1, k: .02 }]], ks: .026,
     face: (x, y, z) => { let c = mix3(WHITE, hex('#b67c48'), sm(.0, .012, .046 - Math.hypot(x - .046, (y - .024) * .9, (z - .022) * .7) + wob(x, y, z) * .004)); c = mix3(c, LIP, .85 * sm(.004, -.003, Math.abs(y + .058) - .004) * sm(.05, .066, z)); return mix3(c, hex('#8d6a5a'), .5 * sm(.006, 0, Math.abs(y - .0205)) * sm(.066, .076, z)); },
-    jaw: [['e', 0, .004, .046, .042, .015, .036], ['e', 0, .002, .07, .032, .014, .02]], jawAt: [0, -.052, .02], teeth: .022,
+    jaw: [['e', 0, .004, .046, .042, .015, .036], ['e', 0, .002, .07, .032, .014, .02]], jawAt: [0, -.052, .02], teeth: .027, tongue: .5,
     eye: [.037, .013, .0635, .0125], nose: [0, .002, .097, 1.55], ear: { h: .052, w: .024, fold: 2.3, at: .3, out: '#a86f40', inn: '#c98f80' }, earAt: [.055, .05, -.008], earR: [.1, .5, .75],
     tail: [['c', 0, 0, 0, 0, .012, -.022, .017, .01]], tailAt: [0, .045, -.2], paw: [.03, .02, .036], shin: .026, thigh: .036, mouth: [0, -.052, .085],
   },
@@ -90,14 +90,14 @@ export const BREEDS = {
     tail: [['c', 0, 0, 0, .012, .032, -.012, .013, .013], ['c', .012, .032, -.012, .026, .048, .012, .013, .012], ['c', .026, .048, .012, .034, .028, .03, .012, .011], ['c', .034, .028, .03, .036, .008, .014, .011, .008]], tailAt: [0, .05, -.13], paw: [.02, .015, .026], shin: .0165, thigh: .024, mouth: [0, -.042, .058],
   },
   chihuahua: {
-    the: 'the chihuahua', speed: 3.5, walk: .68, puff: 9, gait: { max: 42, bounce: .008, roll: .02, gallop: 2.1, pick: 9 }, chew: .45, bite: .6, stubborn: .2, voice: 1.75, collar: '#e0559a',
+    the: 'the chihuahua', speed: 3.5, walk: .68, puff: 9, gait: { max: 42, bounce: .008, roll: .02, gallop: 2.1, pick: 9 }, chew: .45, bite: .6, tongue: .42, stubborn: .2, voice: 1.75, collar: '#e0559a',
     leg: .108, hip: -.022, legX: .029, legF: .05, legB: -.065, rb: .042, zb: .078, neck: [0, .024, .058], head: [0, .056, .036], reach: .135, r: .14, shadow: [.18, .3],
     body: [['e', 0, 0, .034, .043, .048, .053], ['e', 0, .008, -.03, .033, .033, .062], ['e', 0, .007, -.065, .038, .038, .036], ...both(s => [['e', s * .025, -.01, -.064, .017, .034, .027]]), ['e', 0, -.008, .062, .029, .036, .025]], k: .026,
     coat: (x, y, z) => mix3(hex('#c48a4e'), CREAM, Math.max(sm(-.014, -.034, y + wob(x, y, z) * .006), sm(.05, .078, z - y * .3))),
     neckS: [['c', 0, -.005, 0, 0, .042, .018, .027, .022]],
     skull: [['e', 0, .009, -.002, .0395, .038, .038], ['e', 0, -.012, .028, .017, .014, .024], ...both(s => [['e', s * .02, -.008, .012, .017, .018, .02]])], ks: .014,
     face: (x, y, z) => { let c = mix3(hex('#c48a4e'), CREAM, Math.max(sm(.031, .021, Math.hypot(x, y + .018, (z - .042) * .8)), sm(.0085, .0045, Math.hypot(Math.abs(x) - .015, y - .021, (z - .032) * .8)))); return mix3(c, LIP, .5 * sm(.0145, .0115, Math.hypot(Math.abs(x) - .019, y - .004, z - .03))); },
-    jaw: [['c', 0, .002, .008, 0, 0, .036, .0095, .006]], jawAt: [0, -.024, .008],
+    jaw: [['c', 0, .002, .004, 0, .002, .034, .0145, .0072]], jawAt: [0, -.0225, .008],
     eye: [.0195, .004, .0315, .0092], nose: [0, -.0065, .0525, .52], ear: { h: .062, w: .025, pow: 1.35, cup: .5, out: '#b87d44', inn: '#dfa996' }, earAt: [.026, .032, -.006], earR: [-.05, .3, .5],
     tail: [['c', 0, 0, 0, 0, .04, -.018, .008, .0075], ['c', 0, .04, -.018, 0, .072, .004, .0075, .005]], tailAt: [0, .03, -.095], paw: [.011, .009, .017], shin: .0085, thigh: .014, mouth: [0, -.024, .046],
   },
@@ -109,7 +109,7 @@ export const BREEDS = {
     neckS: [['c', 0, -.008, 0, 0, .05, .02, .058, .044]], neckC: (x, y, z) => mix3(hex('#c47632'), WHITE, sm(.012, .03, z - y * .15 + wob(x, y, z) * .003)),
     skull: [['e', 0, .008, -.004, .05, .044, .048], ['c', 0, -.008, .022, 0, -.015, .074, .025, .0135], ...both(s => [['e', s * .032, -.015, .004, .025, .029, .034]])], ks: .022, 
     face: (x, y, z) => mix3(hex('#c47632'), WHITE, Math.max(sm(.013, .008, Math.abs(x) - z * .03 + (y > .03 ? .002 : 0)) * sm(.0, .02, z), sm(.004, -.01, y - (z - .05) * .25 + wob(x, y, z) * .002) * sm(.0, .03, z + .01), sm(-.02, -.034, y))),
-    jaw: [['c', 0, .003, .012, 0, 0, .062, .016, .0095]], jawAt: [0, -.034, .012], jawC: '#f3ece0',
+    jaw: [['c', 0, .003, .006, 0, .0035, .056, .021, .0092]], jawAt: [0, -.03, .012], jawC: '#f3ece0',
     eye: [.0235, .012, .038, .0078], nose: [0, -.007, .09, .82], ear: { h: .07, w: .03, pow: 2.1, cup: .35, out: '#b96c2c', inn: '#e2b3a0' }, earAt: [.031, .035, -.012], earR: [-.02, .2, .28],
     tail: [['e', 0, .004, -.01, .02, .02, .024]], tailAt: [0, .035, -.196], paw: [.021, .014, .027], shin: .019, thigh: .027, mouth: [0, -.032, .078],
   },
@@ -119,7 +119,18 @@ function body(root, B) {
   const shiny = new THREE.MeshPhysicalMaterial({ color: 0x0a0706, roughness: .12, clearcoat: 1, clearcoatRoughness: .06 }), pink = new THREE.MeshStandardMaterial({ color: 0xd8606a, roughness: .35 });
   const torso = new THREE.Group(); root.add(torso);
   const skin = (blobs, o, to) => { const m = new THREE.Mesh(sculpt(blobs, o), fur); to.add(m); return m; };
-  skin(B.body, { k: B.k, cell: Math.max(.007, B.rb / 8), paint: B.hairy ? B.coat : (x, y, z) => mix3(B.coat(x, y, z), TUMMY, .42 * sm(-.5, -.8, y / B.rb) * sm(.75, .3, Math.abs(x) / B.rb) * sm(.75, .35, Math.abs(z + B.zb * .25) / B.zb)), rough: B.rough, shag: B.shag }, torso);
+  // body and neck are one continuous skin on two bones, so there's no seam where the neck comes out of the chest, and
+  // the collar is fitted to that same skin and bends with it: it can't sink in or stick out, however he holds his head
+  const neck = new THREE.Group(); neck.position.set(...B.neck); torso.add(neck);
+  const bones = [new THREE.Bone(), new THREE.Bone()]; torso.add(bones[0]); neck.add(bones[1]);
+  const skel = new THREE.Skeleton(bones, [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(-B.neck[0], -B.neck[1], -B.neck[2])]);
+  const [nx, ny0, nz0] = B.neck, hd = new THREE.Vector3(...B.head), nl = hd.length(), ax = hd.clone().normalize();
+  const bend = (x, y, z) => sm(-.35, .85, ((x - nx) * ax.x + (y - ny0) * ax.y + (z - nz0) * ax.z) / nl);   // 0 on the body, 1 up by the head
+  const skinned = (g, m, w) => { const p = g.attributes.position, n = p.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const k = w ? w[i] : bend(p.getX(i), p.getY(i), p.getZ(i)); I[i * 4 + 1] = 1; W[i * 4] = 1 - k; W[i * 4 + 1] = k; } g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); const o = new THREE.SkinnedMesh(g, m); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), .7); torso.add(o); o.bind(skel, new THREE.Matrix4()); return o; };
+  const nb = B.neckS.map(b => { const o = b.filter(v => typeof v !== 'object'); for (const a of b[0] === 'e' ? [1] : [1, 4]) { o[a] += nx; o[a + 1] += ny0; o[a + 2] += nz0; } return [...o, { k: B.k * .9 }]; });
+  const whole = [...B.body, ...nb], coat = B.hairy ? B.coat : (x, y, z) => mix3(B.coat(x, y, z), TUMMY, .42 * sm(-.5, -.8, y / B.rb) * sm(.75, .3, Math.abs(x) / B.rb) * sm(.75, .35, Math.abs(z + B.zb * .25) / B.zb));
+  const neckP = B.neckC ? (x, y, z) => B.neckC(x, y - ny0, z - nz0) : (x, y, z) => B.coat(x, y, z - .02);
+  skinned(sculpt(whole, { k: B.k, cell: Math.max(.0062, B.rb / 9), paint: (x, y, z) => mix3(coat(x, y, z), neckP(x, y, z), sm(.25, .75, bend(x, y, z))), rough: B.rough, shag: B.shag }), fur);
   // legs: straight in front, with a proper thigh and hock behind
   const L = B.leg, [pw, ph, pl] = B.paw, legC = (x, y, z) => B.hairy ? hex('#141416') : B === BREEDS.pug ? mix3(hex('#dcbc8c'), hex('#8a6f50'), sm(-L * .8, -L, y) * .6) : B === BREEDS.chihuahua ? mix3(hex('#c48a4e'), CREAM, sm(-L * .35, -L * .7, y)) : WHITE;
   // each is two pieces that overlap at the joint (elbow or stifle), so it can bend
@@ -127,34 +138,55 @@ function body(root, B) {
   const fu = sculpt([['c', 0, .012, 0, 0, -JF, -.003, sk * 1.4, sk * 1.04]], { ...lo, paint: legC }), fl = sculpt([['c', 0, 0, 0, 0, -L + JF + ph, .004, sk * 1.03, sk * .92], ['e', 0, -L + JF + ph, .004 + pl * .32, pw, ph, pl]], down(JF));
   const bu = sculpt([['c', 0, .01, .004, 0, -JB, .012, B.thigh, sk * 1.16]], { ...lo, paint: legC }), bl = sculpt([['c', 0, 0, 0, 0, -L * .26, -.022, sk * 1.14, sk * .86], ['c', 0, -L * .26, -.022, 0, -L + JB + ph, -.016, sk * .86, sk * .84], ['e', 0, -L + JB + ph, -.012 + pl * .25, pw, ph, pl]], down(JB));
   const legs = [[B.legX, B.legF, 1], [-B.legX, B.legF, 1], [B.legX * .92, B.legB, 0], [-B.legX * .92, B.legB, 0]].map(([x, z, f], i) => { const g = new THREE.Group(), k = new THREE.Group(); g.position.set(x, B.hip, z); torso.add(g); k.position.set(0, f ? -JF : -JB, f ? -.003 : .012); g.add(new THREE.Mesh(f ? fu : bu, fur), k); k.add(new THREE.Mesh(f ? fl : bl, fur)); return { g, k, front: !!f, side: x > 0 ? 1 : -1, i }; });
-  // neck, with a collar
-  const neck = new THREE.Group(); neck.position.set(...B.neck); torso.add(neck);
-  const nk = B.neckS[0], nr = nk[0] === 'e' ? [nk[4], nk[5]] : [nk[7], nk[7]];
-  skin(B.neckS, { k: .01, cell: Math.max(.005, nr[0] / 8), paint: B.neckC || ((x, y, z) => B.coat(x, y + B.neck[1], z + B.neck[2] - .02)) }, neck);
-  const cr = nk[0] === 'e' ? nr[0] * 1.0 : (nk[7] + nk[8]) / 2 - (B.hairy ? .002 : -.003), col = new THREE.Mesh(new THREE.TorusGeometry(cr, Math.max(.004, cr * .085), 8, 32), new THREE.MeshStandardMaterial({ color: B.collar, roughness: .5 })); col.scale.set(1, 1, 1.9); col.position.set(0, nk[0] === 'e' ? nk[2] - .004 : .02, nk[0] === 'e' ? nk[3] - .004 : .007); col.rotation.x = PI / 2 - (nk[0] === 'e' ? .75 : .4); neck.add(col);
-  const tag = new THREE.Mesh(new THREE.CylinderGeometry(cr * .17, cr * .17, .002, 14).rotateX(PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8c25a, roughness: .25, metalness: .7 })); tag.position.set(0, -cr * 1.12, .0); col.add(tag); tag.position.set(0, cr * 1.13, 0); tag.rotation.x = -.6;
+  // the collar: a flat band laid on the skin all the way round, and a brass tag
+  {
+    const F = solid(whole, { k: B.k, shag: B.shag }), N = 40, up = ax.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), B.band ? B.band[1] : 0), fw = new THREE.Vector3(0, 0, 1).addScaledVector(up, -up.z).normalize(), sd = new THREE.Vector3().crossVectors(up, fw), c0 = new THREE.Vector3(...B.neck).addScaledVector(ax, nl * (B.band ? B.band[0] : .5)), wd = B.rb * .1, th = B.rb * .035, q = new THREE.Vector3();
+    const reach = h => { const R = []; for (let i = 0; i < N; i++) { const a = i / N * PI * 2, dx = sd.x * Math.sin(a) + fw.x * Math.cos(a), dy = sd.y * Math.sin(a) + fw.y * Math.cos(a), dz = sd.z * Math.sin(a) + fw.z * Math.cos(a); let r = B.rb * .2; const o = c0.clone().addScaledVector(up, h); for (let k = 0; k < 60; k++) { const d = F(o.x + dx * r, o.y + dy * r, o.z + dz * r); if (d > -.0002 || r > B.rb * 1.35) break; r += Math.max(.0004, -d * .7); } R.push(r); }
+      let S = R; for (let k = 0; k < 5; k++) S = S.map((v, i) => Math.max(R[i], (S[(i + N - 1) % N] + v * 2 + S[(i + 1) % N]) / 4)); return S; };
+    const lo2 = reach(-wd), mid = reach(0), hi2 = reach(wd), P = [], I = [], rows = [[-wd * 1.02, lo2, -th], [-wd, lo2, th * .7], [-wd * .55, mid.map((v, i) => v * .45 + lo2[i] * .55), th], [wd * .55, mid.map((v, i) => v * .45 + hi2[i] * .55), th], [wd, hi2, th * .7], [wd * 1.02, hi2, -th]];
+    for (const [h, R, o] of rows) for (let i = 0; i < N; i++) { const a = i / N * PI * 2; q.copy(c0).addScaledVector(up, h).addScaledVector(sd, Math.sin(a) * (R[i] + o)).addScaledVector(fw, Math.cos(a) * (R[i] + o)); P.push(q.x, q.y, q.z); }
+    for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; I.push(a, b, a + N, b, b + N, a + N); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); skinned(g, new THREE.MeshStandardMaterial({ color: B.collar, roughness: .5, side: THREE.DoubleSide }));
+    const tr = B.rb * .13, tg = new THREE.CylinderGeometry(tr, tr, .0022, 16).rotateX(PI / 2), at = c0.clone().addScaledVector(up, -wd).addScaledVector(fw, lo2[0] + th * 1.6); tg.translate(0, -tr * .8, 0).rotateX(-.12).translate(at.x, at.y, at.z); const k = bend(at.x, at.y, at.z); skinned(tg, new THREE.MeshStandardMaterial({ color: 0xe8c25a, roughness: .25, metalness: .7 }), new Float32Array(tg.attributes.position.count).fill(k));
+  }
   // head
   const head = new THREE.Group(); head.position.set(...B.head); neck.add(head);
-  skin(B.skull, { k: B.ks, cell: Math.max(.0034, B.skull[0][4] / 12.5), paint: B.face, rough: B.rough2, shag: B.shag2 }, head);
+  const jl = Math.max(...B.jaw.map(b => b[0] === 'e' ? b[3] + b[6] : b[6] + b[8])), jw = Math.max(...B.jaw.map(b => b[0] === 'e' ? b[4] : b[1] ? 0 : b[7])), [, jy, jz] = B.jawAt, GUM = hex('#5a2a2c');
+  // (the roof of his mouth is dark: you only see it when it's open)
+  skin(B.skull, { k: B.ks, cell: Math.max(.0034, B.skull[0][4] / 12.5), paint: (x, y, z, a, b) => mix3(B.face(x, y, z), GUM, sm(-.55, -.8, b) * sm(jw * .95, jw * .7, Math.abs(x)) * sm(jz + jl * .98, jz + jl * .86, z) * sm(jz, jz + jl * .2, z)), rough: B.rough2, shag: B.shag2 }, head);
   const [ex, ey, ez, er] = B.eye, glint = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
   const eyes = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * ex, ey, ez); head.add(g); g.add(new THREE.Mesh(new THREE.SphereGeometry(er, 14, 10), shiny)); const w = new THREE.Mesh(new THREE.SphereGeometry(er * .2, 6, 5), glint); w.position.set(er * .3, er * .42, er * .86); g.add(w); return g; });
   const [, ny, nz, ns] = B.nose, nose = new THREE.Mesh(sculpt([['e', 0, 0, 0, .0135 * ns, .0088 * ns, .008 * ns], ['e', .006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns], ['e', -.006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns]], { k: .004, cell: .0022 * ns, paint: () => [1, 1, 1] }), shiny); nose.position.set(0, ny, nz); head.add(nose);
   const eg = earGeom(B.ear), ears = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * B.earAt[0], B.earAt[1], B.earAt[2]); head.add(g); const e = new THREE.Mesh(eg, fur); e.rotation.set(B.earR[0], s * B.earR[1], -s * B.earR[2], 'YZX'); g.add(e); g.userData.s = s; return g; });
   const jaw = new THREE.Group(); jaw.position.set(...B.jawAt); head.add(jaw);
-  const jc = hex(B.jawC || '#ecdcc8'), jl = Math.max(...B.jaw.map(b => b[0] === 'e' ? b[3] + b[6] : b[6] + b[8]));
-  skin(B.jaw, { k: .01, cell: .0032, paint: (x, y) => mix3(jc, hex('#4a2a26'), sm(.006, .011, y)) }, jaw);
-  if (B.teeth) for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.ConeGeometry(.0042, .015, 6), new THREE.MeshStandardMaterial({ color: 0xfbf6ea, roughness: .3 })); t.position.set(s * B.teeth, .021, .08); jaw.add(t); }
-  const tongue = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6), pink), tw = B.jaw[0][0] === 'e' ? B.jaw[0][4] * .55 : B.jaw[0][7] * .8; tongue.scale.set(tw, .003, jl * .42); jaw.add(tongue);
+  const jc = hex(B.jawC || '#ecdcc8'), JF0 = solid(B.jaw, { k: .008 });
+  skin(B.jaw, { k: .008, cell: .003, paint: (x, y, z, a, b) => mix3(jc, GUM, sm(.55, .8, b) * sm(jl * .97, jl * .88, z) * sm(jw * .95, jw * .75, Math.abs(x))) }, jaw);
+  if (B.teeth) for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.ConeGeometry(.0042, .015, 6), new THREE.MeshStandardMaterial({ color: 0xfbf6ea, roughness: .3 })); t.position.set(s * B.teeth, .019, .074); jaw.add(t); }
+  // the tongue slides along a path that follows the jaw: along the floor of the mouth, over the lip and down the front
+  // of his chin. Whatever length it is, it lies on what's under it.
+  const tw = (B.tongue || .62) * jw, tk = Math.max(.0011, tw * .13), line = [];
+  { const X = [-.7, -.35, 0, .35, .7].map(k => k * tw), top = z => { let m = -1; for (const x of X) { let y = .05; for (let i = 0; i < 40 && y > -.03; i++) { const d = JF0(x, y, z); if (d < .0002) break; y -= Math.max(.0004, d * .8); } if (y > -.03) m = Math.max(m, y); } return m; }, front = y => { let m = -1; for (const x of X) { let z = jl + .03; for (let i = 0; i < 40 && z > 0; i++) { const d = JF0(x, y, z); if (d < .0002) break; z -= Math.max(.0004, d * .8); } m = Math.max(m, z); } return m; };
+    let zt = 0, yt = 0; for (let z = jl * .15; z < jl; z += jl * .05) { const y = top(z); if (y < -.02 || (zt && y < yt - jl * .07)) break; line.push([y + tk, z]); zt = z; yt = y; }
+    let far = zt; for (let y = yt - tk; y > yt - jl * 1.1; y -= jl * .05) { far = Math.max(far, front(y)); line.push([y, far + tk * 1.15]); }
+    for (let k = 0; k < 3; k++) for (let i = 1; i < line.length - 1; i++) { const l = line[i]; l[0] = (line[i - 1][0] + l[0] * 2 + line[i + 1][0]) / 4; l[1] = Math.max(l[1] * (i > line.length * .5 ? 1 : 0), (line[i - 1][1] + l[1] * 2 + line[i + 1][1]) / 4); }
+    line.lip = 0; line.L = [0]; for (let i = 1; i < line.length; i++) { line.L.push(line.L[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])); if (line[i][1] <= zt + 1e-6) line.lip = line.L[i]; } }
+  const TU = 8, TV = 18, tp = new Float32Array((TU + 1) * (TV + 1) * 3), tgx = new THREE.BufferGeometry(), ti = []; tgx.setAttribute('position', new THREE.BufferAttribute(tp, 3)); for (let j = 0; j < TV; j++) for (let i = 0; i < TU; i++) { const q = j * (TU + 1) + i; ti.push(q, q + TU + 1, q + 1, q + 1, q + TU + 1, q + TU + 2); } tgx.setIndex(ti);
+  pink.side = THREE.DoubleSide; const tongue = new THREE.Mesh(tgx, pink); jaw.add(tongue); tongue.frustumCulled = false;
+  const along = d => { const T = line.L; let i = 1; while (i < T.length - 1 && T[i] < d) i++; const k = clamp((d - T[i - 1]) / Math.max(1e-6, T[i] - T[i - 1]), 0, 1); return [lerp(line[i - 1][0], line[i][0], k), lerp(line[i - 1][1], line[i][1], k), Math.atan2(line[i][1] - line[i - 1][1], line[i][0] - line[i - 1][0])]; };
+  // out: 0 tucked in behind the lip, 1 lolling right out
+  let was = -9; const loll = out => { if (Math.abs(out - was) < .004) return; was = out; const end = lerp(line.lip * .82, Math.min(line.L[line.L.length - 1], line.lip + jl * (B.loll || .5)), out);
+    for (let j = 0; j <= TV; j++) { const v = 1 - Math.pow(1 - j / TV, 1.6), d = end * v, [y, z, a] = along(d), e = clamp((end - d) / (tw * 1.7), 0, 1), w = tw * Math.sqrt(e * (2 - e)) * (.84 + .16 * sm(tw * 3, tw * 1.2, end - d)); for (let i = 0; i <= TU; i++) { const u = i / TU * 2 - 1, up = tk * (.55 + .5 * Math.sqrt(1 - Math.min(1, u * u)) - .35 * Math.exp(-u * u * 30)), o = (j * (TU + 1) + i) * 3; tp[o] = u * w; tp[o + 1] = y + Math.sin(a) * up; tp[o + 2] = z - Math.cos(a) * up; } }
+    tgx.attributes.position.needsUpdate = true; tgx.computeVertexNormals(); };
   const mouth = new THREE.Object3D(); mouth.position.set(...B.mouth); head.add(mouth);
   const tail = new THREE.Group(); tail.position.set(...B.tailAt); torso.add(tail);
   skin(B.tail, { k: .008, cell: .0036, paint: B === BREEDS.corgi ? () => WHITE : (x, y, z) => B.coat(0, .05, -.05) }, tail);
-  const dim = { stand: L - B.hip, sit: .9 * B.rb + .435 * B.zb + .004, sitZ: -.03, lie: B.rb + .012, beg: .436 * B.rb + .9 * B.zb + .006, begZ: -.05, neckZ: B.neck[2], neckY: B.neck[1] + B.head[1], hipF: [B.hip, B.legF], leg: L, rb: B.rb, reach: B.reach, r: B.r, ear: 0, wiggle: B.wiggle || 0, tongueZ: jl * .62, shadow: B.shadow };
-  return { torso, neck, head, jaw, tongue, tail, ears, eyes, legs, mouth, dim };
+  const dim = { stand: L - B.hip, sit: .9 * B.rb + .435 * B.zb + .004, sitZ: -.03, lie: B.rb + .012, beg: .436 * B.rb + .9 * B.zb + .006 + (B === BREEDS.chihuahua ? .021 : 0), begZ: -.05, neckZ: B.neck[2], neckY: B.neck[1] + B.head[1], hipF: [B.hip, B.legF], leg: L, rb: B.rb, reach: B.reach, r: B.r, ear: 0, wiggle: B.wiggle || 0, shadow: B.shadow };
+  return { torso, neck, head, jaw, tongue, loll, tail, ears, eyes, legs, mouth, dim };
 }
 
 export function buildDog(scene, breed = 'scottie') {
   const root = new THREE.Group(); scene.add(root);
-  const { torso, neck, head, jaw, tongue, tail, ears, eyes, legs, mouth, dim: K } = body(root, BREEDS[breed]);
+  const { torso, neck, head, jaw, tongue, loll, tail, ears, eyes, legs, mouth, dim: K } = body(root, BREEDS[breed]);
   const D = {
     breed, B: BREEDS[breed], K, root, torso, neck, head, jaw, tongue, tail, ears, legs, mouth,
     pos: new THREE.Vector3(1.4, 0, -5), yaw: PI, speed: 0, gait: 0,
@@ -227,7 +259,7 @@ export function buildDog(scene, breed = 'scottie') {
     // body twists against the head when he shakes something
     torso.rotation.y = -Math.sin(t * 38) * .12 * D.shakeK + (K.wiggle ? Math.sin(t * (7 + D.wagK * 11)) * .07 * D.wagK * K.wiggle * (1 - lk) : 0);
     // when sitting, the front legs are as long as it takes to reach the ground
-    const sitLeg = clamp((ty + K.hipF[0] * Math.cos(pitch) - K.hipF[1] * Math.sin(pitch)) / K.leg, .8, 1.4);
+    const sitLeg = clamp((ty + K.hipF[0] * Math.cos(pitch) - K.hipF[1] * Math.sin(pitch)) / K.leg, .6, 1.4);
     for (const L of legs) {
       const p = ph + lerp((L.front ? 0 : PI) + (L.side > 0 ? 0 : PI), (L.front ? PI + .4 : 0) + (L.side > 0 ? .55 : 0), gk);
       // back along the ground, then picked up, bent and swung through
@@ -288,7 +320,7 @@ export function buildDog(scene, breed = 'scottie') {
     const wasOpen = D.jawK > .2; D.jawK = damp(D.jawK, jawT, 22, dt); jaw.rotation.x = D.jawK;
     if (wasOpen && D.jawK <= .2 && (act === 'gnaw') && D.onChomp) D.onChomp();
     D.tongueK = damp(D.tongueK, tongueT, 10, dt); D.tongue.visible = D.tongueK > .05;
-    D.tongue.position.set(0, .004 - D.tongueK * .006, .05 + D.tongueK * .03); if (K.tongueZ) D.tongue.position.z = K.tongueZ * (.7 + D.tongueK * .45); D.tongue.rotation.x = D.tongueK * .5;
+if (D.tongue.visible) loll(clamp(D.tongueK + (act === 'pant' ? Math.sin(t * 13 + .8) * .1 - .1 : 0), 0, 1));
     D.earK = damp(D.earK, earT - D.shakeK * .8, 8, dt);
     D.twitch -= dt; if (D.twitch < -3 - Math.random() * 4) D.twitch = .25;
     for (const e of ears) e.rotation.set(-.12 - D.earK * .12 + (D.twitch > 0 && e.userData.s > 0 ? Math.sin(t * 50) * .25 : 0), 0, e.userData.s * (K.ear - D.earK * .12));

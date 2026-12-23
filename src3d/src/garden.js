@@ -274,14 +274,33 @@ void main(){
   });
 }
 // hills and cedars beyond the wall, each layer paler than the one in front of it, like an ink painting
+// The mountains behind the garden are a real piece of ground: steep ridges and gullies, seen from the valley floor. For
+// each column of the picture we walk out from the porch and paint whatever rises into view, paler the farther off it
+// is, with the fog lying thick in the valleys so only the tops stand clear.
+function mountains(g, W, H0) {
+  const H = H0 / 2;
+  const r = rng(40), N = 64, L = new Float32Array(N * N).map(() => r()), no = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = i & 63, b = i + 1 & 63, c = (j & 63) * N, d = (j + 1 & 63) * N; return (L[c + a] * (1 - u) + L[c + b] * u) * (1 - v) + (L[d + a] * (1 - u) + L[d + b] * u) * v; };
+  const high = (x, y) => { // ridged: each octave folds into crests, and the finer ones only bite where the ground's already high
+    let h = 0, a = .56, w = 1, px = x + .5 * no(x * .7 + 9, y * .7), py = y + .5 * no(x * .7, y * .7 + 21); for (let o = 0; o < 5; o++) { let n = 1 - Math.abs(no(px, py) * 2 - 1); n *= n * w; w = Math.min(1, n * 1.9); h += n * a; a *= .47; const q = px * 1.62 + py * 1.24; py = py * 1.62 - px * 1.24 + 5.3; px = q; } return h; };
+  const CW = 2048, im = g.createImageData(CW, H), D = im.data, up = 14, row = el => H * (1 - (el * 180 / PI + 2) / up), ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < CW; i++) {
+    const a = (i / CW - .5) * 162 * PI / 180, dx = Math.sin(a), dz = Math.cos(a); let edge = H, last = 0;
+    for (let d = 3.2; d < 13; d *= 1.009) {
+      const x = dx * d * .23 + 60, y = dz * d * .23 + 3, h = high(x, y), far = ease(3, 12, d), Y = Math.pow(h, 1.25) * lerpN(.25, 2.35, ease(3.2, 10.5, d)) - .12, top = row(Math.atan2(Y, d)); if (top > edge - .2) { last = h; continue; }
+      const s = (high(x - .012, y - .006) - h) / .012, light = Math.max(0, Math.min(1, .5 - s * .3)), fog = 1 - Math.exp(-d * .1), low = Math.exp(-Math.max(0, Y) * 3.1);
+      const m = Math.min(1, fog * .3 + low * .85), t = 34 + 66 * light, c = [t * .93 + (188 - t * .93) * m, t + (198 - t) * m, t * 1.04 + (203 - t * 1.04) * m];
+      const y0 = Math.max(0, Math.floor(top)), y1 = Math.min(H, Math.ceil(edge)); for (let q = y0; q < y1; q++) { const o = (q * CW + i) * 4; if (D[o + 3] > 200) continue; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255 * (q === y0 ? 1 - (top - y0) : 1); } edge = top; last = h;
+    }
+  }
+  const c = cv(CW, H); c.getContext('2d').putImageData(im, 0, 0); g.drawImage(c, 0, 0, W, H0);
+}
+const lerpN = (a, b, t) => a + (b - a) * t;
 function mistLayers() {
   const W = 2048, H = 384, c = cv(W, H), g = c.getContext('2d'), Y = d => H * (1 - (d + 2) / 14);   // d: degrees above the horizon
-  const ridge = (col, f) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 6) g.lineTo(x, Y(f(x / W * 162))); g.lineTo(W, H); g.fill(); };
   const mist = (d0, d1, al) => { const q = g.createLinearGradient(0, Y(d1), 0, Y(d0)); q.addColorStop(0, 'rgba(186,196,201,0)'); q.addColorStop(1, `rgba(186,196,201,${al})`); g.fillStyle = q; g.fillRect(0, Y(d1), W, H); };
-  ridge('rgba(164,176,184,.85)', a => 5.2 + 2.4 * Math.sin(a * .075 + 1.2) + 1.1 * Math.sin(a * .19) + .22 * Math.sin(a * 1.1)); mist(-1, 6.5, .85);
-  ridge('rgba(138,152,158,.9)', a => 3.1 + 1.7 * Math.sin(a * .1 + 3.6) + .8 * Math.sin(a * .27 + 1) + .2 * Math.sin(a * 1.4)); mist(-1, 4.2, .8);
+  mountains(g, W, H);
   const cedar = (x, h, col, r) => { const top = Y(h), bot = Y(-2), w = (bot - top) * .15; g.fillStyle = col; g.beginPath(); g.moveTo(x, top); const n = 15; for (let i = 1; i <= n; i++) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x + ww, y); g.lineTo(x + ww * .62, y - 2); } for (let i = n; i >= 1; i--) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x - ww * .62, y - 2); g.lineTo(x - ww, y); } g.closePath(); g.fill(); };
-  for (const [col, base, n, sd] of [['rgba(120,136,138,.92)', 3.6, 74, 5], ['rgba(88,106,104,.95)', 2.7, 58, 6]]) { const r = rng(sd); for (let i = 0; i < n; i++) { const x = (i + r() * .9) / n * W; cedar(x, base + 1.5 * Math.sin(x * .009 + sd) + r() * 1.9, col, r); } mist(-1.5, 2.6, .75); }
+  for (const [col, base, n, sd] of [['rgba(80,95,98,.92)', 3.6, 74, 5], ['rgba(60,75,75,.95)', 2.7, 58, 6]]) { const r = rng(sd); for (let i = 0; i < n; i++) { const x = (i + r() * .9) / n * W; cedar(x, base + 1.5 * Math.sin(x * .009 + sd) + r() * 1.9, col, r); } mist(-1.5, 2.6, .75); }
   // and, half lost in it, the roofs of an old pagoda
   { const px = W * .435, b = 1.2, k = W / 162; for (let i = 0; i < 5; i++) { const w = (2.5 - i * .3) * k, y = Y(b + i * .82), h = H / 14; g.fillStyle = 'rgba(104,118,122,.9)'; g.fillRect(px - w * .3, y - h * .62, w * .6, h * .66); g.beginPath(); g.moveTo(px - w * .68, y - h * .5); g.quadraticCurveTo(px - w * .3, y - h * .62, px - w * .2, y - h * .95); g.lineTo(px + w * .2, y - h * .95); g.quadraticCurveTo(px + w * .3, y - h * .62, px + w * .68, y - h * .5); g.fill(); } g.fillRect(px - 1.5, Y(b + 6.1), 3, H / 14 * 1.6); mist(-1.5, 3.4, .7); }
   const R = 24, y0 = R * Math.tan(-2 * PI / 180), y1 = R * Math.tan(12 * PI / 180);
