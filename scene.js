@@ -373,21 +373,23 @@ const Snd = {
     }
   },
   bell(dest, t) { for (const s of [0, .22]) for (const [f, g] of [[2380, .05], [3560, .025], [5210, .012]]) { const c = this.ctx, o = c.createOscillator(), gg = c.createGain(); o.frequency.value = f; gg.gain.setValueAtTime(g, t + s); gg.gain.exponentialRampToValueAtTime(.0001, t + s + .9); o.connect(gg); gg.connect(dest); o.start(t + s); o.stop(t + s + .95); } },
-  // the dog
-  bark(k = 1) {
+  // the dogs. v is the voice: 1 is the Scottie, lower is a bigger chest, higher is a yap
+  bark(k = 1, v = 1) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
-    for (const [s, f] of [[0, 640], [.17, 600]]) {
-      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + s); o.frequency.exponentialRampToValueAtTime(f * .62, t + s + .1);
-      fl.type = 'bandpass'; fl.frequency.value = 1350; fl.Q.value = 1.4; g.gain.setValueAtTime(0, t + s); g.gain.linearRampToValueAtTime(.32 * k, t + s + .012); g.gain.exponentialRampToValueAtTime(.0001, t + s + .13);
-      o.connect(fl); fl.connect(g); g.connect(this.out); o.start(t + s); o.stop(t + s + .15);
+    const n = v > 1.4 ? [[0, 640], [.13, 660], [.26, 620]] : v < .8 ? [[0, 640]] : [[0, 640], [.17, 600]], q = Math.pow(v, -.4); k *= v > 1.4 ? .7 : 1;
+    for (const [s, f0] of n) {
+      const f = f0 * v * (.96 + Math.random() * .08);
+      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + s); o.frequency.exponentialRampToValueAtTime(f * .62, t + s + .1 * q);
+      fl.type = 'bandpass'; fl.frequency.value = 1350 * Math.pow(v, .7); fl.Q.value = 1.4; g.gain.setValueAtTime(0, t + s); g.gain.linearRampToValueAtTime(.32 * k, t + s + .012); g.gain.exponentialRampToValueAtTime(.0001, t + s + .13 * q);
+      o.connect(fl); fl.connect(g); g.connect(this.out); o.start(t + s); o.stop(t + s + .15 * q);
       this.noise(this.white, t + s, .07, 'bandpass', 1900, 1, .12 * k, .003);
     }
   },
-  growl(dur = 1.2) {
+  growl(dur = 1.2, v = 1) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime, g = c.createGain(), fl = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
     fl.type = 'lowpass'; fl.frequency.value = 650; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + .12); g.gain.setValueAtTime(.13, t + Math.max(.15, dur - .2)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
     lfo.frequency.value = 24; lg.gain.value = .06; lfo.connect(lg); lg.connect(g.gain);
-    for (const f of [128, 131.5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.12, t + dur * .5); o.frequency.linearRampToValueAtTime(f * .95, t + dur); o.connect(fl); o.start(t); o.stop(t + dur + .05); }
+    for (const f of [128 * v, 131.5 * v]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.12, t + dur * .5); o.frequency.linearRampToValueAtTime(f * .95, t + dur); o.connect(fl); o.start(t); o.stop(t + dur + .05); }
     fl.connect(g); g.connect(this.out); lfo.start(t); lfo.stop(t + dur + .05);
     this.noise(this.brown, t, dur, 'bandpass', 380, .9, .25, .1);
   },
@@ -396,7 +398,7 @@ const Snd = {
     for (let i = 0; i < 7; i++) this.noise(this.white, t + i * .011 + Math.random() * .008, .012 + Math.random() * .02, 'highpass', 1800 + Math.random() * 3000, .8, (.08 + Math.random() * .12) * k, .001);
     this.tone(t, .07, 150, 60, .22 * k);
   },
-  pant(k = .4) { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .12, 'bandpass', 1150, .8, .06 * k, .02); this.noise(this.white, t + .16, .11, 'bandpass', 950, .8, .045 * k, .02); },
+  pant(k = .4, v = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .12, 'bandpass', 1150 * v, .8, .06 * k, .02); this.noise(this.white, t + .16, .11, 'bandpass', 950 * v, .8, .045 * k, .02); },
   whistle() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     const a = this.tone(t, .22, 1650, 2550, .2); a.frequency.setValueAtTime(1650, t); a.frequency.exponentialRampToValueAtTime(2550, t + .18);

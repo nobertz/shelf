@@ -59,8 +59,12 @@ Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**
 
 ## Garden
 
-**Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a zen garden on an overcast, rainy afternoon: raked wet gravel, moss, a lit stone lantern, clipped pines, rain dripping off the eave, and puddles rippling in the rain. Everything from the fireplace works here too: reading, zooming, tearing pages out.
+**Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a zen garden on an overcast, rainy afternoon: gravel raked in rings around the stones, moss, a lit stone lantern, clipped pines, a red maple, misty hills, rain clouds drifting slowly overhead, rain dripping off the eave, and puddles that reflect the sky. Everything from the fireplace works here too: reading, zooming, tearing pages out.
 
 - **Into the puddle:** close the book, pick it up and flick it at the big puddle. It soaks up water while it sits there (tap it to pull it out). Misses come back to you.
 - **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until the librarian repairs it.
 - **Paper balls** thrown into a puddle go soggy and sink. That page "turned to mush"; you can tape in a photocopy.
+
+## Park
+
+**Aa → Scene → Park** is a bench under a big tree, looking out over the lawn. A Scottish terrier lives there, and after a while other dogs (a bulldog, a pug, a chihuahua or a corgi) come by to play with him. Throw your book or a crumpled page and they race for it. Whoever wins chews it, sometimes two of them play tug of war with it, and a whistle (tap anywhere) usually gets it back.

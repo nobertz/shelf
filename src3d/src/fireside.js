@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildGarden, GD, inPuddle, sashikoTex, collide, ceilY, nearCols } from './garden.js';
 import { buildPark, PK, ginghamTex, blobShadow } from './park.js';
-import { buildDog } from './dog.js';
+import { buildDog, BREEDS } from './dog.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
 import { governor } from './perf.js';
@@ -270,7 +270,7 @@ const LOOK = {
   fire: { paper: new THREE.Color(0xffffff), emi: PAGE_EMI, ei: .3, cover: new THREE.Color(0xffd8b0), coverEi: .22, lamp: [0xffb878, .8], glow: [0xff8a40, 1.4] },
   rain: { paper: new THREE.Color(0xb0b7bf), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
   // bright summer daylight: clean white paper, no glow needed
-  park: { paper: new THREE.Color(0xf4f2ec), emi: new THREE.Color(0xfff6e6), ei: .1, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .5], glow: [0xffe8c8, .3] },
+  park: { paper: new THREE.Color(0xd2cfc8), emi: new THREE.Color(0xfff6e6), ei: .1, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .5], glow: [0xffe8c8, .3] },
 };
 const LEATHER = new THREE.Color(0x4a2414);
 function buildBook(scene) {
@@ -609,7 +609,7 @@ function throwBook(vxPx, vyPx) {
   const b = slab(mid, g.quaternion, half, v, w);
   F.toss = { b, v: b.v, off, t: 0, inBox: false };
   F.flap.coverVel += .35;
-  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length }); F.watch = 'dog'; sfx('bark', 1); label(''); }
+  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 5 + Math.random() * 7 }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -1150,10 +1150,10 @@ function setEnv(env) {
   if (env === 'fire' && F.makeFire) F.makeFire();
   // only the room you're in is part of the scene at all: the others cost nothing
   const put = (o, on) => { if (!o) return; if (on) { if (o.parent !== F.scene) F.scene.add(o); } else o.removeFromParent(); };
-  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); if (F.dog) for (const o of [F.dog.root, F.dogShadow, F.scraps]) put(o, park);
-  F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; F.dog.root.visible = F.dogShadow.visible = park; }
-  const bg = rain ? 0x7c868b : park ? 0xcfe2ec : 0x070403;
-  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 3 : park ? 9 : 5; F.scene.fog.far = rain ? 24 : park ? 34 : 11;
+  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
+  F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; }
+  const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : 0x070403;
+  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : 11;
   F.renderer.toneMappingExposure = rain ? 1.05 : park ? 1.12 : 1.25;
   const b = F.book, L = F.look = LOOK[env]; b.lamp.color.set(L.lamp[0]); b.glow.color.set(L.glow[0]);
   for (const m of F.mats) { m.color.copy(L.paper); m.emissive.copy(L.emi); m.emissiveIntensity = L.ei; }
@@ -1191,21 +1191,136 @@ const CHEW = { shake: .012, chomp: .013, eat: 1 };
 const BALL_DROP = new THREE.Vector3(.42, 0, -1.8);
 const VIEWER = new THREE.Vector3(0, .95, .05);
 const _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _q1 = new THREE.Quaternion();
+// Every dog carries his own state in D.ai. F.scottie is always here; F.dogs is whoever is in the park right now.
+// F.dog is the one with a job to do (whoever has the book, or is after it), and F.dj is that job.
+function addDog(breed) {
+  const D = buildDog(F.scene, breed), [w, l] = D.K.shadow; D.r = D.K.r;
+  D.shadow = blobShadow(w, l, .8); F.scene.add(D.shadow);
+  D.ai = { mode: 'sit', t: 0, dur: 2, goal: new THREE.Vector3(), speed: .6, pose: 'sit', act: null, face: VIEWER.clone(), ready: false, pantT: 0 };
+  D.onChomp = () => { if (D === F.dog && F.dj && F.dj.kind === 'book' && (F.dj.phase === 'chew' || F.dj.phase === 'eat')) chomp(F.dj.phase === 'eat' ? 0 : CHEW.chomp * D.B.chew); };
+  return D;
+}
 function buildParkDog() {
-  const D = F.dog = buildDog(F.scene);
-  F.dogShadow = blobShadow(.3, .5, .8); F.scene.add(F.dogShadow);
-  F.dogAI = { mode: 'sit', t: 0, dur: 2, goal: new THREE.Vector3(), speed: .6, pose: 'sit', act: null, face: VIEWER.clone(), ready: false, pantT: 0 };
-  D.onChomp = () => { if (F.dj && F.dj.kind === 'book' && (F.dj.phase === 'chew' || F.dj.phase === 'eat')) chomp(F.dj.phase === 'eat' ? 0 : CHEW.chomp); };
+  F.scottie = F.dog = addDog('scottie'); F.dogs = [F.scottie]; F.kennel = {}; F.pack = { next: 30, turn: [], play: null, playT: 6 };
   // bits of paper left on the grass once he's eaten it
   const sg = new THREE.PlaneGeometry(.022, .016), sm = new THREE.MeshStandardMaterial({ color: 0xf2eee4, roughness: .9, side: THREE.DoubleSide });
   F.scraps = new THREE.InstancedMesh(sg, sm, 60); F.scraps.count = 0; F.scraps.frustumCulled = false; F.scene.add(F.scraps); F.scrapV = [];
 }
 function resetDog() {
   if (!F.dog) return; F.dj = null; F.dogQueue = []; F.fetch = null; F.scraps.count = 0; F.scrapV = [];
-  const A = F.dogAI; A.mode = 'walk'; A.t = 0; A.dur = 6; A.goal.set(.8 + Math.random(), 0, -2.6 - Math.random() * 2); A.speed = .7;
+  for (const D of F.dogs.slice(1)) sendHome(D); F.dog = F.scottie; F.pack.play = null; F.pack.playT = 6; F.pack.next = F.time + 25 + Math.random() * 20;
+  const A = F.dog.ai; A.mode = 'walk'; A.t = 0; A.dur = 6; A.goal.set(.8 + Math.random(), 0, -2.6 - Math.random() * 2); A.speed = .7;
   F.dog.pos.set(-1.2 + Math.random() * 2.4, 0, -5.5 - Math.random() * 2); F.dog.yaw = PI * (Math.random() < .5 ? .85 : 1.15);
 }
-function sfx(n, a) { F.hooks.sfx && F.hooks.sfx(n, a); }
+
+/* --- visitors --- */
+// After you've been here a little while another dog turns up to play, and a bit later maybe a second. They stay a
+// couple of minutes and go home again. Every breed gets its turn before any comes back.
+const GUESTS = ['bulldog', 'pug', 'chihuahua', 'corgi'];
+function sendHome(D) { D.root.removeFromParent(); D.shadow.removeFromParent(); F.dogs = F.dogs.filter(x => x !== D); }
+function invite(breed) {
+  if (!breed) { const T = F.pack.turn; if (!T.length) T.push(...GUESTS.slice().sort(() => Math.random() - .5)); breed = T.shift(); if (F.dogs.some(d => d.breed === breed)) breed = T.shift() || GUESTS.find(b => !F.dogs.some(d => d.breed === b)); }
+  if (!breed || F.dogs.some(d => d.breed === breed)) return null;
+  const D = F.kennel[breed] || (F.kennel[breed] = addDog(breed)); if (!D.root.parent) F.scene.add(D.root); if (!D.shadow.parent) F.scene.add(D.shadow);
+  const side = Math.random() < .5 ? -1 : 1; D.pos.set(side * 6.6, 0, -6.2 - Math.random() * 2.5); D.yaw = -side * PI / 2; D.speed = 0;
+  Object.assign(D.ai, { mode: 'arrive', t: 0, act: null, pose: 'stand', face: null, ready: false, leave: F.time + 90 + Math.random() * 70 });
+  F.dogs.push(D); return D;
+}
+const free = D => !(F.dj && D === F.dog) && D.ai.mode !== 'arrive' && D.ai.mode !== 'leave';
+function endPlay() { const P = F.pack.play; F.pack.play = null; F.pack.playT = 4 + Math.random() * 7; if (P) for (const D of [P.a, P.b]) if (free(D)) { D.ai.mode = 'sit'; D.ai.pose = Math.random() < .5 ? 'sit' : 'stand'; D.ai.act = 'pant'; D.ai.face = (D === P.a ? P.b : P.a).pos.clone().setY(.2); D.ai.t = 0; D.ai.dur = 2 + Math.random() * 2; } }
+function startPlay(a, b, kind) { F.pack.play = { a, b, kind, t: 0, leg: 0, swap: 4 + Math.random() * 3 }; for (const D of [a, b]) { D.ai.act = null; D.ai.ready = false; } }
+function stepPack(dt) {
+  const K = F.pack, guests = F.dogs.slice(1), busy = !!(F.dj || F.toss || F.lifting);
+  if (F.time > K.next && guests.length < 2 && !busy) { invite(); K.next = F.time + 45 + Math.random() * 45; }
+  for (const D of guests) if (D.ai.mode !== 'leave' && F.time > D.ai.leave && free(D) && !busy && !(K.play && (K.play.a === D || K.play.b === D))) {
+    D.ai.mode = 'leave'; D.ai.t = 0; D.ai.goal.set(D.pos.x < 0 ? -7.4 : 7.4, 0, -7 - Math.random() * 2); K.next = Math.max(K.next, F.time + 25 + Math.random() * 30);
+  }
+  if (K.play && (busy || !free(K.play.a) || !free(K.play.b) || !F.dogs.includes(K.play.a) || !F.dogs.includes(K.play.b))) K.play = null;
+  if (!K.play && !busy && (K.playT -= dt) < 0) {
+    const ok = F.dogs.filter(free); if (ok.length < 2) { K.playT = 2; return; }
+    const a = ok.includes(F.scottie) && Math.random() < .8 ? F.scottie : ok[Math.random() * ok.length | 0], rest = ok.filter(d => d !== a), b = rest[Math.random() * rest.length | 0], q = Math.random();
+    startPlay(a, b, !b.ai.met ? 'greet' : q < .5 ? 'chase' : q < .75 ? 'greet' : 'rest'); b.ai.met = true;
+  }
+}
+// two dogs together: sniffing hello, chasing each other round the lawn, or flopping down side by side
+function playDog(D, dt, ctl) {
+  const P = F.pack.play, first = D === P.a, O = first ? P.b : P.a, op = O.pos.clone().setY(O.K.stand + .04), d = Math.hypot(D.pos.x - O.pos.x, D.pos.z - O.pos.z); if (first) P.t += dt;
+  ctl.face = op; ctl.wag = 1; ctl.obst = PK.obst;
+  if (P.kind === 'greet') {
+    const gap = D.K.reach + O.K.reach + .1;
+    if (P.leg === 0) { // walk up to each other, nose to nose
+      if (d > gap + .06) { ctl.goal = O.pos.clone(); ctl.speed = first ? .9 : 1.3; ctl.arrive = gap; } else if (first && P.t > 1) { P.leg = 1; P.t = 0; }
+      if (first && P.t > 12) endPlay();
+    } else if (P.leg === 1) { ctl.act = 'sniff'; ctl.faceBody = .2; if (first && P.t > 2.4) { P.leg = 2; P.t = 0; } }
+    else { // and then the other end
+      if (first) { ctl.pose = 'stand'; ctl.face = null; ctl.act = 'pant'; if (P.t > 5.5) { if (Math.random() < .7) { P.kind = 'chase'; P.t = 0; P.leg = 0; } else endPlay(); } }
+      else { const bx = Math.sin(O.yaw), bz = Math.cos(O.yaw), at = O.pos.clone().add(new THREE.Vector3(-bx, 0, -bz).multiplyScalar(O.K.reach + D.K.reach + .06)), near = Math.hypot(D.pos.x - at.x, D.pos.z - at.z) < .16; ctl.face = op; if (!near) { ctl.goal = at; ctl.speed = .8; ctl.arrive = .1; ctl.obst = PK.obst.concat({ x: O.pos.x, z: O.pos.z, r: O.r, soft: 1 }); } else { ctl.act = 'sniff'; ctl.faceBody = .2; } }
+    }
+  } else if (P.kind === 'chase') {
+    const runs = first === (P.leg % 2 === 0);
+    if (P.t < 1.5 && P.leg === 0) { ctl.pose = runs ? 'bow' : 'stand'; ctl.act = 'pant'; if (runs && !P.barked) { P.barked = true; bark(D, .5); } return; }
+    if (runs) {
+      if (!P.at || Math.hypot(D.pos.x - P.at.x, D.pos.z - P.at.z) < .5) P.at = lawnSpot(); // off somewhere else
+      ctl.goal = P.at; ctl.speed = Math.min(2.5, D.B.speed * (d < .7 ? .85 : .68)); ctl.face = null;
+    } else { ctl.goal = O.pos.clone(); ctl.speed = Math.min(2.5, D.B.speed * .8); ctl.arrive = .5; if (d < .6 && first === (P.leg % 2 === 1) && P.t > P.swap) { P.leg++; P.t = 1.5; P.at = null; bark(D, .45); } } // caught! now it's the other one's turn
+    if (first && (P.leg > 2 || P.t > 13)) endPlay();
+  } else {
+    if (d > .75 && P.leg === 0) { if (!first) { ctl.goal = O.pos.clone(); ctl.speed = .8; ctl.arrive = .7; } else ctl.pose = 'lie'; if (first && P.t > 12) endPlay(); }
+    else { P.leg = 1; ctl.pose = 'lie'; ctl.act = 'pant'; ctl.face = first ? VIEWER : op; ctl.wag = .4; if (first && P.t > 14) endPlay(); }
+  }
+}
+function bark(D, k) { F.hooks.sfx && F.hooks.sfx('bark', k, D.B.voice); }
+const The = D => D.B.the[0].toUpperCase() + D.B.the.slice(1);
+// what the others do while one of them is after the book or a ball, has hold of it, or is bringing it back
+function tagAlong(D, dt, ctl) {
+  const J = F.dj, L = F.dog, A = D.ai; A.t += dt; ctl.wag = 1; ctl.act = 'pant';
+  const lp = L.pos.clone().setY(L.K.stand), d = Math.hypot(D.pos.x - L.pos.x, D.pos.z - L.pos.z);
+  if (J.phase === 'chase') { // it's a race
+    const it = J.kind === 'book' ? bookMid() : J.b.m.position.clone(); ctl.face = it.clone();
+    if (J.t < (A.lag || 0)) { ctl.pose = 'stand'; return; }
+    ctl.goal = new THREE.Vector3(it.x, 0, it.z); ctl.speed = D.B.speed * (A.keen || 1); ctl.arrive = .18; ctl.act = null;
+    const down = J.kind === 'book' ? F.fetch && F.fetch.phase === 'ground' : !J.b.v;
+    if (down && it.y < .3 && Math.hypot(D.pos.x - it.x, D.pos.z - it.z) < D.K.reach + .1) { F.dog = D; J.phase = 'grab'; J.t = 0; L.ai.t = 0; } // got there first
+    return;
+  }
+  if (J.phase === 'tug' && J.rival === D) { ctl.face = lp; ctl.act = 'tug'; ctl.faceBody = .05; return; }
+  // hang about just out of reach, each on his own side, hoping for a turn
+  const waits = F.dogs.filter(o => o !== L), k = waits.indexOf(D), v = new THREE.Vector3(L.pos.x, 0, L.pos.z).normalize(), gap = L.K.reach + D.K.reach + .14;
+  // one to each side of him as you see it, and a little behind, so nobody stands between you and the book
+  if (A.sideOf !== L) { A.sideOf = L; const s = waits.length < 2 ? null : (waits[0].pos.x - waits[1].pos.x) * -v.z + (waits[0].pos.z - waits[1].pos.z) * v.x > 0 ? 1 : -1; for (const [i, o] of waits.entries()) { o.ai.sideOf = L; o.ai.side = s == null ? ((D.pos.x - L.pos.x) * -v.z + (D.pos.z - L.pos.z) * v.x > 0 ? 1 : -1) : i ? -s : s; } }
+  const want = L.pos.clone().add(new THREE.Vector3(-v.z, 0, v.x).multiplyScalar((A.side || (k ? 1 : -1)) * gap)).addScaledVector(v, .1); if (want.z > -1.35) want.z = -1.35;
+  const off = Math.hypot(D.pos.x - want.x, D.pos.z - want.z); ctl.face = lp;
+  if (off > (A.set ? .5 : .15)) { A.set = false; ctl.goal = want; ctl.speed = J.phase === 'return' ? L.B.speed * .62 : 1.5; ctl.arrive = .12; ctl.act = null; }
+  else { A.set = true; if (A.t > A.dur) { A.t = 0; A.dur = 1.6 + Math.random() * 2.4; A.pose = ['bow', 'stand', 'sit', 'bow'][Math.random() * 4 | 0]; if (Math.random() < .35) bark(D, .4); } ctl.pose = J.phase === 'present' ? 'sit' : A.pose; }
+}
+// two of them get hold of the book at once
+function startTug(R) {
+  const J = F.dj; J.phase = 'tug'; J.t = 0; J.rival = R; J.dur = 2.6 + Math.random() * 1.4; J.bt = .3; J.grip = 0; F.fetch.hold = 1; label(`Tug of war! ${The(F.dog)} and ${R.B.the}`, () => whistle());
+}
+function stepTug(dt, ctl) {
+  const J = F.dj, L = F.dog, R = J.rival; ctl.pose = 'stand'; ctl.wag = 1; ctl.face = R.pos.clone().setY(R.K.stand); ctl.faceBody = .05; ctl.obst = PK.obst;
+  if (!F.dogs.includes(R)) { J.phase = 'chew'; J.t = 0; return; }
+  if (J.grip < 1) { // R trots round in front and takes hold of the other end
+    ctl.act = 'carry'; if (J.t < .5) { ctl.face = null; const h = Math.hypot(L.pos.x, L.pos.z) || 1, px = -L.pos.z / h, pz = L.pos.x / h, s = (R.pos.x - L.pos.x) * px + (R.pos.z - L.pos.z) * pz > 0 ? 1 : -1; L.yaw += angTo(L.yaw, Math.atan2(px * s, pz * s)) * (1 - Math.exp(-dt * 9)); }   // side-on to you
+    const want = L.pos.clone().add(new THREE.Vector3(Math.sin(L.yaw), 0, Math.cos(L.yaw)).multiplyScalar(tugGap(L, R))), k = 1 - Math.exp(-dt * 5);
+    R.pos.x += (want.x - R.pos.x) * k; R.pos.z += (want.z - R.pos.z) * k; R.yaw += angTo(R.yaw, L.yaw + PI) * k;
+    if (Math.hypot(want.x - R.pos.x, want.z - R.pos.z) < .05) { J.grip = 1; J.t = 0; sfx('chomp', .9); sfx('growl', 1.4); }
+    return;
+  }
+  ctl.act = 'tug'; const ax = Math.sin(L.yaw), az = Math.cos(L.yaw), pull = (Math.sin(J.t * 6.3) * .55 + Math.sin(J.t * 3.7 + 1) * .3) * dt * .5;
+  for (const D of [L, R]) { D.pos.x += ax * pull; D.pos.z += az * pull; }
+  const g = tugGap(L, R); R.pos.set(L.pos.x + ax * g, 0, L.pos.z + az * g); R.yaw = L.yaw + PI;
+  F.chewL = Math.min(1, F.chewL + CHEW.shake * dt); J.bt += dt; if (J.bt > .8) { J.bt = 0; addBite(); sfx('tear', .45); D_mouth(L); spawnScraps(_mp, 1); }
+  if (J.t > J.dur) {
+    const s = R.K.reach / (R.K.reach + L.K.reach), won = Math.random() < s, W = won ? R : L, X = won ? L : R;
+    X.pos.x += Math.sin(W.yaw) * .1; X.pos.z += Math.cos(W.yaw) * .1; Object.assign(X.ai, { t: 0, dur: 2, pose: 'stand', set: false }); bark(X, .7);
+    F.dog = W; J.phase = 'chew'; J.t = 0; J.rival = null; J.tugAt = 9 + Math.random() * 8; J.ignored = false; J.perk = 0; J.s = { mode: 'shake', t: 0, dur: 1.2, bt: .3 }; J.said = `${The(W)} ${won ? 'stole it' : 'won'}!`; J.saidT = 3; chewLabel(true);
+  }
+}
+const D_mouth = D => D.mouthPose(_mp, _mq);
+const angTo = (a, b) => { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return d; };
+const tugGap = (a, b) => a.K.neckZ + a.B.head[2] + a.B.mouth[2] + b.K.neckZ + b.B.head[2] + b.B.mouth[2] + BOOK.ph - .05;
+function sfx(n, a) { F.hooks.sfx && F.hooks.sfx(n, a, F.dog && (n === 'growl' || n === 'pant' || n === 'gulp' || n === 'bark') ? F.dog.B.voice : 1); }
 // somewhere open on the lawn
 function lawnSpot(near, rad) {
   for (let k = 0; k < 20; k++) {
@@ -1217,55 +1332,67 @@ function lawnSpot(near, rad) {
   return new THREE.Vector3(.8, 0, -3);
 }
 // what he gets up to when there's nothing to fetch
-function idleDog(dt, ctl) {
-  const A = F.dogAI, D = F.dog; A.t += dt;
+function idleDog(D, dt, ctl) {
+  const A = D.ai; A.t += dt;
   // you're holding the book up, or a paper ball: he knows what that means
   const ready = !!(F.lifting || (F.ballHeld && F.ballHeld.held && !F.dj));
   if (ready) {
-    if (!A.ready) { A.ready = true; sfx('bark', .7); }
-    ctl.goal = new THREE.Vector3(.3, 0, -2.3); ctl.speed = 2; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
+    if (!A.ready) { A.ready = true; bark(D, .7); }
+    const k = F.dogs.indexOf(D); ctl.goal = new THREE.Vector3([.3, -.38, 1.0][k] || 0, 0, -2.3 - k * .12); ctl.speed = 2; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
   }
   A.ready = false;
   const there = Math.hypot(D.pos.x - A.goal.x, D.pos.z - A.goal.z) < .2;
   if (A.mode === 'walk' || A.mode === 'come') {
     ctl.goal = A.goal; ctl.speed = A.speed; ctl.wag = .45; ctl.face = null;
-    if (there || A.t > 14) { if (A.mode === 'come') { A.mode = 'sit'; A.face = VIEWER.clone(); A.dur = 4 + Math.random() * 4; } else nextIdle(); A.t = 0; }
+    if (there || A.t > 14) { if (A.mode === 'come') { A.mode = 'sit'; A.face = VIEWER.clone(); A.dur = 4 + Math.random() * 4; } else nextIdle(D); A.t = 0; }
     return;
   }
   ctl.face = A.face; ctl.pose = A.pose; ctl.act = A.act; ctl.wag = A.mode === 'sit' ? .7 : .3;
-  if (A.t > A.dur) nextIdle();
+  if (A.t > A.dur) nextIdle(D);
 }
-function nextIdle() {
-  const A = F.dogAI, D = F.dog, r = Math.random(); A.t = 0; A.act = null; A.pose = 'stand'; A.face = null;
+function nextIdle(D) {
+  const A = D.ai, r = Math.random(); A.t = 0; A.act = null; A.pose = 'stand'; A.face = null;
   if (r < .42) { A.mode = 'walk'; A.goal = lawnSpot(Math.random() < .6 ? D.pos : null, 3); A.speed = .5 + Math.random() * .4; }
   else if (r < .62) { A.mode = 'sniff'; A.act = 'sniff'; A.dur = 2 + Math.random() * 3; }
   else if (r < .76) { A.mode = 'sit'; A.pose = 'sit'; A.act = Math.random() < .5 ? 'pant' : null; A.face = Math.random() < .6 ? VIEWER.clone() : lawnSpot(); A.dur = 3 + Math.random() * 4; }
   else if (r < .86) { A.mode = 'lie'; A.pose = 'lie'; A.face = lawnSpot(); A.dur = 4 + Math.random() * 5; }
-  else { A.mode = 'come'; A.goal = new THREE.Vector3(.5 + Math.random() * .4, 0, -1.7 - Math.random() * .5); A.speed = .8; }
+  else { A.mode = 'come'; const k = F.dogs.indexOf(D); A.goal = new THREE.Vector3((k === 1 ? -.75 : k === 2 ? 1.2 : .5) + Math.random() * .4, 0, -1.7 - Math.random() * .5); A.speed = .8; }
 }
-function startJob(j) { F.dj = Object.assign({ t: 0 }, j); F.dogAI.ready = false; }
+function startJob(j) { F.dj = Object.assign({ t: 0 }, j); F.dog.ai.ready = false; }
 function stepDog(dt) {
-  const D = F.dog, ctl = { obst: PK.obst, bounds: PB, wag: .35, pose: 'stand', act: null, face: null, goal: null };
-  if (!F.dj && F.dogQueue.length) { const b = F.dogQueue.shift(); if (F.balls.includes(b) && !b.held) startJob({ kind: 'ball', b, phase: 'chase' }); }
-  if (F.dj) (F.dj.kind === 'book' ? bookJob : ballJob)(dt, ctl); else idleDog(dt, ctl);
-  D.update(dt, F.time, ctl);
-  F.dogShadow.position.set(D.pos.x + Math.sin(D.yaw) * .01, .011, D.pos.z + Math.cos(D.yaw) * .01); F.dogShadow.rotation.z = D.yaw; F.dogShadow.scale.set(1 + D.lieK * .3, 1 + D.lieK * .1, 1);
-  if (ctl.act === 'pant' || D.speed > 1.8) { F.dogAI.pantT -= dt; if (F.dogAI.pantT < 0) { F.dogAI.pantT = .34; sfx('pant', D.speed > 1.8 ? .5 : .3); } }
+  stepPack(dt);
+  if (!F.dj && F.dogQueue.length) { const b = F.dogQueue.shift(); if (F.balls.includes(b) && !b.held) { startJob({ kind: 'ball', b, phase: 'chase' }); onYourMarks(); } }
+  for (const D of [...F.dogs]) {
+    const A = D.ai, ctl = { bounds: PB, wag: .35, pose: 'stand', act: null, face: null, goal: null };
+    ctl.obst = PK.obst.concat(F.dogs.filter(o => o !== D).map(o => ({ x: o.pos.x, z: o.pos.z, r: o.r * .75 + D.r * .5, soft: 1 })));
+    if (A.mode === 'arrive') { ctl.goal = new THREE.Vector3(Math.sign(D.pos.x) * 3.4, 0, -5.2); ctl.speed = 1.9; ctl.wag = 1; ctl.bounds = null; ctl.arrive = .4; if (Math.abs(D.pos.x) < 4.2) { A.mode = 'sit'; A.t = 0; A.dur = .4; A.met = false; bark(D, .5); if (!F.dj && !F.pack.play && !F.lifting && free(F.scottie)) { startPlay(F.scottie, D, 'greet'); A.met = true; } } }
+    else if (A.mode === 'leave') { ctl.goal = A.goal; ctl.speed = 1.3; ctl.bounds = null; ctl.wag = .6; if (Math.abs(D.pos.x) > 6.9 || (A.t += dt) > 20) { sendHome(D); continue; } }
+    else if (F.dj && D === F.dog) { if (F.dj.kind === 'book') bookJob(dt, ctl); else ballJob(dt, ctl); }
+    else if (F.dj) tagAlong(D, dt, ctl);
+    else if (F.pack.play && (F.pack.play.a === D || F.pack.play.b === D) && !F.lifting && !(F.ballHeld && F.ballHeld.held)) playDog(D, dt, ctl);
+    else idleDog(D, dt, ctl);
+    D.update(dt, F.time, ctl);
+    D.shadow.position.set(D.pos.x + Math.sin(D.yaw) * .01, .011, D.pos.z + Math.cos(D.yaw) * .01); D.shadow.rotation.z = D.yaw; D.shadow.scale.set(1 + D.lieK * .3, 1 + D.lieK * .1, 1);
+    if (ctl.act === 'pant' || D.speed > 1.8) { A.pantT -= dt; if (A.pantT < 0) { A.pantT = .34 / Math.sqrt(D.B.voice); const near = 1 / (1 + Math.hypot(D.pos.x, D.pos.z) * .25); F.hooks.sfx && F.hooks.sfx('pant', (D.speed > 1.8 ? .5 : .3) * (D === F.dog ? 1 : near), D.B.voice); } }
+  }
   carryItems(dt);
   stepScraps(dt);
 }
+// who gets away first is luck, so everybody wins sometimes
+function onYourMarks() { const lucky = F.dogs[Math.random() * F.dogs.length | 0]; for (const D of F.dogs) { D.ai.keen = D === lucky ? 1.12 : .94; D.ai.lag = D === lucky ? 0 : F.dogs.length > 1 ? .2 + Math.random() * .7 : 0; D.ai.set = false; D.ai.sideOf = null; } }
 
 /* --- the book --- */
 function bookJob(dt, ctl) {
   const J = F.dj, D = F.dog, g = F.book.grp, fp = F.fetch; J.t += dt; ctl.wag = .8;
   if (!fp) { F.dj = null; return; }
   if (J.phase === 'chase') {
-    const bp = bookMid(); ctl.goal = new THREE.Vector3(bp.x, 0, bp.z); ctl.speed = 3.1; ctl.face = bp.clone(); ctl.arrive = .2; ctl.wag = 1;
+    const bp = bookMid(); ctl.face = bp.clone(); ctl.wag = 1; if (J.t < (D.ai.lag || 0)) return;
+    ctl.goal = new THREE.Vector3(bp.x, 0, bp.z); ctl.speed = D.B.speed * (D.ai.keen || 1); ctl.arrive = .2;
     const near = getAtIt(J, bp, fp.phase === 'ground', dt, ctl);
     if (fp.phase === 'air' && F.toss) {
       // he can snatch it out of the air if it comes down right by him
       D.mouthPose(_mp, _mq);
-      if (bp.y < .42 && F.toss.v.y < 0 && Math.hypot(bp.x - _mp.x, bp.z - _mp.z) < .2) { F.toss = null; sfx('chomp', 1); sfx('bark', .5); gotBook(); return; }
+      if (bp.y < .42 && F.toss.v.y < 0 && Math.hypot(bp.x - _mp.x, bp.z - _mp.z) < .2) { F.toss = null; sfx('chomp', 1); gotBook(); return; }
       ctl.goal.addScaledVector(new THREE.Vector3(F.toss.v.x, 0, F.toss.v.z), .25);
     }
     // (if it landed somewhere awkward, on a hedge or under your knees, he stretches for it after a bit)
@@ -1273,8 +1400,13 @@ function bookJob(dt, ctl) {
     return;
   }
   if (J.phase === 'grab') { ctl.face = g.position.clone(); ctl.act = 'grab'; if (J.t > .35) { sfx('chomp', 1); gotBook(); } return; }
+  if (J.phase === 'tug') { stepTug(dt, ctl); return; }
   if (J.phase === 'chew') {
-    const S = J.s; S.t += dt;
+    const S = J.s; S.t += dt; if (J.saidT > 0) J.saidT -= dt;
+    // every so often one of the others has had enough of waiting, and grabs the other end
+    if (F.dogs.length > 1 && (J.tugAt -= dt) < 0 && !(J.perk > 0) && D.lieK < .15 && S.mode === 'shake') {
+      const R = F.dogs.filter(o => o !== D && free(o) && Math.hypot(o.pos.x - D.pos.x, o.pos.z - D.pos.z) < 1.5)[0]; if (R) { startTug(R); return; } J.tugAt = 2;
+    }
     if (J.perk > 0) {
       // he heard you. He looks at you. He goes back to chewing.
       J.perk -= dt; ctl.face = VIEWER; ctl.act = 'perk'; ctl.wag = 1; ctl.pose = S.mode === 'gnaw' ? 'lie' : 'stand';
@@ -1283,7 +1415,7 @@ function bookJob(dt, ctl) {
     }
     if (S.mode === 'shake') {
       ctl.act = D.lieK < .3 ? 'shake' : null; ctl.pose = 'stand'; fp.hold = Math.min(1, (fp.hold || 0) + dt * 5);
-      if (ctl.act === 'shake') { F.chewL = Math.min(1, F.chewL + CHEW.shake * dt); S.bt += dt; if (S.bt > .55) { S.bt = 0; addBite(); sfx('chomp', .7); } if (!S.growl) { S.growl = true; sfx('growl', S.dur); } }
+      if (ctl.act === 'shake') { F.chewL = Math.min(1, F.chewL + CHEW.shake * D.B.chew * dt); S.bt += dt; if (S.bt > .55) { S.bt = 0; addBite(); sfx('chomp', .7); } if (!S.growl) { S.growl = true; sfx('growl', S.dur); } }
       if (S.t > S.dur) { S.mode = 'gnaw'; S.t = 0; S.dur = 2.6 + Math.random() * 2.4; S.growl = false; sfx('thud', .15); }
     } else {
       ctl.pose = 'lie'; ctl.act = D.lieK > .7 ? 'gnaw' : null; fp.hold = Math.max(0, (fp.hold || 0) - dt * 4);
@@ -1295,7 +1427,7 @@ function bookJob(dt, ctl) {
   }
   if (J.phase === 'pickup') { ctl.pose = 'stand'; ctl.act = D.lieK < .3 ? 'grab' : null; if (D.lieK < .3) fp.hold = Math.min(1, (fp.hold || 0) + dt * 4); if (fp.hold >= 1) { J.phase = 'return'; J.t = 0; } return; }
   if (J.phase === 'return') {
-    ctl.goal = PK.drop; ctl.speed = 1.6; ctl.act = 'carry'; ctl.wag = 1; ctl.arrive = .1; ctl.face = VIEWER;
+    ctl.goal = PK.drop; ctl.speed = D.B.speed * .52; ctl.act = 'carry'; ctl.wag = 1; ctl.arrive = .1; ctl.face = VIEWER;
     if (Math.hypot(D.pos.x - PK.drop.x, D.pos.z - PK.drop.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; fp.phase = 'present'; label('Good boy! Tap the book to take it back', () => takeBook()); }
     return;
   }
@@ -1304,8 +1436,8 @@ function bookJob(dt, ctl) {
     // the last of it goes down: torn up, shredded, swallowed
     ctl.pose = 'lie'; ctl.act = J.t < 3 ? 'gnaw' : 'lick'; ctl.wag = .9; fp.hold = 0;
     if (J.t < 3) { const k = clamp(J.t / 3, 0, 1); g.scale.setScalar(Math.max(.05, 1 - k * .95)); if (Math.random() < dt * 14) { D.mouthPose(_mp, _mq); spawnScraps(_mp, 2); } if (Math.random() < dt * 3) sfx('tear', .8); }
-    else if (!J.done) { J.done = true; g.visible = false; g.scale.setScalar(1); F.eaten = true; fp.phase = 'eaten'; sfx('gulp', 1); F.chewL = 1; saveChew(); label('He ate the whole book. Tap here to see the librarian', true); }
-    if (J.t > 5.5) { F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.face = VIEWER.clone(); F.dogAI.act = 'pant'; F.dogAI.dur = 4; F.dogAI.t = 0; }
+    else if (!J.done) { J.done = true; g.visible = false; g.scale.setScalar(1); F.eaten = true; fp.phase = 'eaten'; sfx('gulp', 1); F.chewL = 1; saveChew(); label(`${D === F.scottie ? 'He' : The(D)} ate the whole book. Tap here to see the librarian`, true); }
+    if (J.t > 5.5) { F.dj = null; F.dog.ai.mode = 'sit'; F.dog.ai.pose = 'sit'; F.dog.ai.face = VIEWER.clone(); F.dog.ai.act = 'pant'; F.dog.ai.dur = 4; F.dog.ai.t = 0; }
   }
 }
 // he never gives up on it. If a tree, a hedge or the edge of the lawn is in his way and he's stopped getting any
@@ -1323,27 +1455,29 @@ function gotBook() {
   J.spot = null; J.ignored = false; J.perk = 0; F.slobL = Math.min(1, F.slobL + .15);
   addBite(true); chewLabel();
 }
+const J_said = () => F.dj && F.dj.saidT > 0 && F.dj.said;
 function chewLabel(after) {
-  const pct = Math.round(F.chewL * 100), s = pct < 25 ? 'Chomp!' : pct < 55 ? 'He\'s really chewing it up!' : pct < 85 ? 'There\'s not much left!' : 'He\'s nearly eaten it!';
+  const pct = Math.round(F.chewL * 100), s = J_said() || (pct < 25 ? F.dogs.length > 1 || F.dog !== F.scottie ? `${The(F.dog)} got it!` : 'Chomp!' : pct < 55 ? 'He\'s really chewing it up!' : pct < 85 ? 'There\'s not much left!' : 'He\'s nearly eaten it!');
   const t = `${s} ${pct}% chewed. Tap anywhere to whistle him back`; if (after || F.label.textContent !== t) label(t, () => whistle());
 }
 function whistle() {
   const J = F.dj; sfx('whistle', 1);
+  if (J && J.phase === 'tug') { J.phase = 'return'; J.t = 0; J.rival = null; F.fetch.hold = 1; label(`They both let go! ${The(F.dog)} is bringing it`); return; }
   if (!J || J.kind !== 'book' || J.phase !== 'chew') return;
   // a terrier will hear you perfectly well and decide he's busy, now and then (never twice running)
-  if (!J.ignored && Math.random() < .35) { J.ignored = true; J.perk = 1.3; label('He heard you... and he\'s ignoring you. Whistle again!', () => whistle()); return; }
+  if (!J.ignored && Math.random() < F.dog.B.stubborn) { J.ignored = true; J.perk = 1.3; label('He heard you... and he\'s ignoring you. Whistle again!', () => whistle()); return; }
   J.ignored = false; J.perk = 0; J.phase = J.s.mode === 'gnaw' ? 'pickup' : 'return'; J.t = 0; F.fetch.hold = J.phase === 'return' ? 1 : F.fetch.hold;
   label('Here he comes!');
 }
 function takeBook() {
   if (!F.fetch || F.fetch.phase !== 'present') return;
   const n = F.bites.length - (F.dj ? F.dj.bites0 || 0 : 0);
-  F.fetch = null; F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.act = 'pant'; F.dogAI.face = VIEWER.clone(); F.dogAI.dur = 3; F.dogAI.t = 0;
+  F.fetch = null; F.dj = null; F.dog.ai.mode = 'sit'; F.dog.ai.pose = 'sit'; F.dog.ai.act = 'pant'; F.dog.ai.face = VIEWER.clone(); F.dog.ai.dur = 3; F.dog.ai.t = 0;
   F.watch = null; label(''); sfx('tap'); flyHome(.75, .3); saveChew();
   setTimeout(() => { if (F && F.active && !F.fetch) tempLabel(n > 0 ? 'Big chomp marks, and it\'s covered in slobber. Gross!' : 'A bit slobbery, but no bite marks'); }, 900);
 }
 // you pick it up off the grass yourself before he gets there
-function pickUpBook() { F.fetch = null; F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.face = VIEWER.clone(); F.dogAI.act = null; F.dogAI.dur = 3; F.dogAI.t = 0; F.watch = null; label(''); flyHome(.8, .35); }
+function pickUpBook() { F.fetch = null; F.dj = null; F.dog.ai.mode = 'sit'; F.dog.ai.pose = 'sit'; F.dog.ai.face = VIEWER.clone(); F.dog.ai.act = null; F.dog.ai.dur = 3; F.dog.ai.t = 0; F.watch = null; label(''); flyHome(.8, .35); }
 function saveChew() { F.hooks.onBookChew && F.hooks.onBookChew({ chew: F.chewL, bites: F.bites.map(b => ({ ...b })), slob: F.slobL }); }
 // where his teeth go: corners mostly, then the edges; he likes to keep working at the same spot
 function pickSpot() {
@@ -1356,7 +1490,7 @@ function addBite(first) {
   const [u, v] = J.spot, C = F.chewL, B = F.bites;
   const near = B.find(b => Math.hypot(b.u - u, (b.v - v) * 1.4) < b.r * .9);
   if (near && !first) { near.r = +Math.min(.5, near.r + .012 + C * .03).toFixed(3); near.d = Math.min(.95, near.d + .04); near.t = Math.min(1, near.t + .05); }
-  else B.push({ u: +(u + (u === 1 || u === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), v: +(v + (v === 1 || v === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), r: +(first ? .21 + C * .1 : .11 + C * .16 + Math.random() * .04).toFixed(3), d: +(.5 + Math.random() * .2).toFixed(2), t: +(.1 + C * .35).toFixed(2), s: Math.random() * 1e4 | 0 });
+  else B.push({ u: +(u + (u === 1 || u === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), v: +(v + (v === 1 || v === 0 ? 0 : (Math.random() - .5) * .08)).toFixed(3), r: +((first ? .21 + C * .1 : .11 + C * .16 + Math.random() * .04) * F.dog.B.bite).toFixed(3), d: +(.5 + Math.random() * .2).toFixed(2), t: +(.1 + C * .35).toFixed(2), s: Math.random() * 1e4 | 0 });
   if (B.length > 36) { B.sort((a, b) => b.r - a.r); B.length = 36; }
   F.slobL = Math.min(1, F.slobL + .06); setChewLook();
 }
@@ -1367,14 +1501,15 @@ function ballJob(dt, ctl) {
   const J = F.dj, D = F.dog, b = J.b; J.t += dt; ctl.wag = .9;
   if (!F.balls.includes(b) || b.held) { F.dj = null; return; }
   if (J.phase === 'chase') {
-    const p = b.m.position; ctl.goal = new THREE.Vector3(p.x, 0, p.z); ctl.speed = 3; ctl.face = p.clone(); ctl.arrive = .14; ctl.wag = 1;
+    const p = b.m.position; ctl.face = p.clone(); ctl.wag = 1; if (J.t < (D.ai.lag || 0)) return;
+    ctl.goal = new THREE.Vector3(p.x, 0, p.z); ctl.speed = D.B.speed * (D.ai.keen || 1) * .97; ctl.arrive = .14;
     const near = getAtIt(J, p, !b.v, dt, ctl);
     if (!b.v && near || !b.v && Math.hypot(D.pos.x - p.x, D.pos.z - p.z) < (J.t > 6 ? .9 : .26) && (p.y < .3 || J.t > 6)) { J.phase = 'grab'; J.t = 0; }
     return;
   }
-  if (J.phase === 'grab') { ctl.face = b.m.position.clone(); ctl.act = 'grab'; if (J.t > .3) { b.dog = true; b.v = null; sfx('chomp', .5); J.phase = 'return'; J.t = 0; } return; }
+  if (J.phase === 'grab') { ctl.face = b.m.position.clone(); ctl.act = 'grab'; if (J.t > .3) { b.dog = true; b.v = null; sfx('chomp', .5); if (D !== F.scottie || F.dogs.length > 1) tempLabel(`${The(D)} got it!`); J.phase = 'return'; J.t = 0; } return; }
   if (J.phase === 'return') {
-    ctl.goal = BALL_DROP; ctl.speed = 1.9; ctl.act = 'carry'; ctl.arrive = .1; ctl.face = handPos();
+    ctl.goal = BALL_DROP; ctl.speed = D.B.speed * .61; ctl.act = 'carry'; ctl.arrive = .1; ctl.face = handPos();
     if (Math.hypot(D.pos.x - BALL_DROP.x, D.pos.z - BALL_DROP.z) < .14 && D.speed < .3) { J.phase = 'present'; J.t = 0; }
     return;
   }
@@ -1382,7 +1517,7 @@ function ballJob(dt, ctl) {
     // sits up and offers it to you, then drops it in your hand
     ctl.pose = 'beg'; ctl.face = handPos(); ctl.act = 'present'; ctl.wag = 1; ctl.faceBody = .2;
     if (J.t > 1.1 && b.dog) { b.dog = false; sfx('bark', .4); D.mouthPose(_mp, _mq); b.toHand = { t: 0, from: _mp.clone() }; sfx('tap'); }
-    if (J.t > 1.8) { F.dj = null; F.dogAI.mode = 'sit'; F.dogAI.pose = 'sit'; F.dogAI.act = 'pant'; F.dogAI.face = VIEWER.clone(); F.dogAI.dur = 3; F.dogAI.t = 0; }
+    if (J.t > 1.8) { F.dj = null; F.dog.ai.mode = 'sit'; F.dog.ai.pose = 'sit'; F.dog.ai.act = 'pant'; F.dog.ai.face = VIEWER.clone(); F.dog.ai.dur = 3; F.dog.ai.t = 0; }
   }
 }
 function ballInHand(b) {
@@ -1422,15 +1557,22 @@ function carryItems(dt) {
   }
   const fp = F.fetch; if (!fp || !(fp.phase === 'dog' || fp.phase === 'present')) return;
   const g = F.book.grp, { pw, ph } = BOOK, T = F.lift.T + .004;
+  const TJ = F.dj && F.dj.phase === 'tug' && F.dj.grip ? F.dj : null;
+  if (TJ) { // stretched out flat between two of them
+    const a = _mp.clone(), b = new THREE.Vector3(); TJ.rival.mouthPose(b, _q1); const y = b.clone().sub(a), n = new THREE.Vector3(0, 1, 0); y.normalize(); const x = y.clone().cross(n).normalize(); n.crossVectors(x, y);
+    const tw = Math.sin(TJ.t * 9) * .3 + (x.dot(_v1.copy(F.camera.position).sub(a)) > 0 ? .75 : -.75),   // tipped so you can see the cover
+      q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n)).multiply(_q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tw));
+    g.quaternion.slerp(q, Math.min(1, dt * 12)); g.position.copy(a.add(b).multiplyScalar(.5)).sub(new THREE.Vector3(pw / 2, 0, T / 2).applyQuaternion(g.quaternion)); return;
+  }
   // in his mouth: hanging by the top edge, swinging as he moves (and flailing when he shakes it)
   const G = _v1.set(pw * .62, ph / 2 - .014, T / 2);
   const sw = Math.sin(F.time * 40 + .6) * .5 * D.shakeK, swing = Math.sin(D.gait) * .06 * clamp(D.speed, 0, 1);
-  _q1.setFromEuler(new THREE.Euler(swing + sw * .25, .75 + sw * .4, .28 + sw, 'XYZ'));
+  _q1.setFromEuler(new THREE.Euler(swing + sw * .25, .75 + sw * .4, (D.breed === 'chihuahua' ? .85 : .28) + sw, 'XYZ'));
   const hq = _mq.clone().multiply(_q1), hp = _mp.clone().sub(G.clone().applyQuaternion(hq));
   // on the grass between his paws while he gnaws at a corner
   const fw = new THREE.Vector3(Math.sin(D.yaw), 0, Math.cos(D.yaw)), side = new THREE.Vector3(fw.z, 0, -fw.x);
   const gq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, D.yaw + PI * .78, 0, 'YXZ'));
-  const gc = D.pos.clone().addScaledVector(fw, .2).addScaledVector(side, -.03); gc.y = .006 + (fp.jig || 0) * .2;
+  const gc = D.pos.clone().addScaledVector(fw, D.K.reach).addScaledVector(side, -.03); gc.y = .006 + (fp.jig || 0) * .2;
   const gp = gc.sub(new THREE.Vector3(pw / 2, 0, T / 2).applyQuaternion(gq));
   fp.jig = Math.max(0, (fp.jig || 0) - dt * .8);
   const k = ease(clamp(fp.hold == null ? 1 : fp.hold, 0, 1));
@@ -1512,9 +1654,9 @@ function poseFor(side, pan) {
       return { pos: new THREE.Vector3(.12, FP.y0 + .55, FP.z + 1.2), tgt: new THREE.Vector3(.09, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
     }
     if (F.watch === 'dog' && F.dog) { // follow the dog out across the lawn; when he's back at your feet, look down at him
-      const d = F.dog.pos, dist = Math.hypot(d.x, d.z);
+      const J = F.dj, d = J && J.phase === 'tug' && J.rival ? F.dog.pos.clone().lerp(J.rival.pos, .5) : F.dog.pos, dist = Math.hypot(d.x, d.z);
       if (dist < 2.4) return { pos: new THREE.Vector3(d.x * .3, 1.15, -.05), tgt: new THREE.Vector3(d.x * .9, .22, d.z), up: new THREE.Vector3(0, 1, 0) };
-      const dir = new THREE.Vector3(-d.x, 0, -d.z).normalize(), pos = d.clone().addScaledVector(dir, 1.7); pos.y = 1.0; pos.z = Math.min(pos.z, .1);
+      const dir = new THREE.Vector3(-d.x, 0, -d.z).normalize(), pos = d.clone().addScaledVector(dir, F.dogs.length > 1 ? 2.1 : 1.7); pos.y = 1.0; pos.z = Math.min(pos.z, .1);
       return { pos, tgt: new THREE.Vector3(d.x, .18, d.z), up: new THREE.Vector3(0, 1, 0) };
     }
     if (F.watch === 'spot' && F.spot) return { pos: F.spot.clone().add(new THREE.Vector3(0, .65, .85)), tgt: F.spot.clone(), up: new THREE.Vector3(0, 1, 0) };
@@ -1765,7 +1907,7 @@ function frame(now) {
     F.garden.update(t, dt, F.camera); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
   } else if (F.env === 'park') {
     b.lamp.intensity = LOOK.park.lamp[1]; b.glow.intensity = LOOK.park.glow[1];
-    stepDog(dt); F.park.update(t, dt, F.camera, F.dog.pos);
+    stepDog(dt); F.park.update(t, dt, F.camera, F.dogs);
   } else {
   for (const m of R.flames) m.material.uniforms.T.value = t;
   for (const m of R.bookFlames) m.material.uniforms.T.value = t * 1.2;
@@ -1812,7 +1954,7 @@ export function init(container, hooks, opts = {}) {
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
   F = { canvas, label: lab, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002, T: .01 }, first: 0, turn: null, ptr: null, touches: new Map(), pinch: null,
     cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0, chewL: 0, bites: [], slobL: 0, fetch: null, dj: null, dogQueue: [], eaten: false, flap: BM.newFlaps() };
-  F.pq = []; F.gov = governor(() => renderer.getPixelRatio(), v => { renderer.setPixelRatio(v); resize(true); }, Math.min(devicePixelRatio || 1, 1.5));
+  F.pq = []; F.gov = governor(() => renderer.getPixelRatio(), v => { renderer.setPixelRatio(v); resize(true); if (F.park) F.park.thin(v / Math.min(devicePixelRatio || 1, 2)); }, Math.min(devicePixelRatio || 1, 1.5));
   F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
   F.assetBase = opts.assetBase || 'assets/'; F.env = 'fire'; F.fireGrp = new THREE.Group(); scene.add(F.fireGrp);
   // the fireplace itself is only built if you go there; the other rooms just need to know where it would be
@@ -1892,7 +2034,7 @@ export function refreshPages(pages) {
 }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dogAI.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
+export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
@@ -1907,6 +2049,8 @@ export function _close() { if (F) closeCover(); }
 export function _whistle() { if (F) whistle(); }
 export function _take() { if (F) takeBook(); }
 export function _chew(L) { if (F) { F.chewL = L; } }
+export function _invite(b) { if (F && F.dogs) { const D = invite(b); return !!D; } }
+export function _pack() { return F && F.dogs && { dogs: F.dogs.map(d => ({ breed: d.breed, mode: d.ai.mode, x: +d.pos.x.toFixed(2), z: +d.pos.z.toFixed(2), speed: +d.speed.toFixed(2) })), play: F.pack.play && F.pack.play.kind + F.pack.play.leg, lead: F.dog.breed, job: F.dj && F.dj.kind + ':' + F.dj.phase, label: F.label.textContent, chew: +F.chewL.toFixed(3) }; }
 export function _dogTo(x, z) { if (F && F.dog) { F.dog.pos.set(x, 0, z); } }
 export function _cam() { return F && { pos: F.camera.position.toArray().map(v => +v.toFixed(2)) }; }
 export function _open() { if (F && F.closed) openCover(); }

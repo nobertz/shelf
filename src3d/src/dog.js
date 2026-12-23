@@ -1,9 +1,11 @@
-// The park dog: a scruffy black Scottish terrier. Long low body with a fur skirt that nearly sweeps the grass,
-// a long head with bushy eyebrows and a beard, prick ears, and a carrot tail that never stops.
-// Everything here is the body and how it moves; what he decides to do lives in fireside.js.
+// The park dogs. The regular is a scruffy black Scottish terrier: long low body with a skirt that nearly sweeps the
+// grass, a long head with bushy eyebrows and a beard, prick ears, and a carrot tail that never stops.
+// A bulldog, a pug, a chihuahua and a corgi come by to play. They're all sculpted from the same clay and share one
+// skeleton; everything that makes a breed itself is in BREEDS.
+// Everything here is the body and how it moves; what a dog decides to do lives in fireside.js.
 // He faces +z in his own frame; his mouth is an anchor that things he carries hang from.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { sculpt } from './sculpt.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,100 +14,145 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function angDiff(a, b) { let d = b - a; while (d > PI) d -= 2 * PI; while (d < -PI) d += 2 * PI; return d; }
 
-// wiry black coat: near-black with grizzled grey hairs running along the body
-function furTex() {
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rng(12);
-  g.fillStyle = '#111113'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 5200; i++) {
-    const x = r() * N, y = r() * N, l = 6 + r() * 16, a = PI / 2 + (r() - .5) * .9, k = r();
-    g.strokeStyle = k < .7 ? `rgba(0,0,0,${.4 + r() * .5})` : `rgba(${70 + r() * 50 | 0},${72 + r() * 50 | 0},${80 + r() * 55 | 0},${.25 + r() * .35})`;
-    g.lineWidth = .7 + r() * 1.1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * .5 + (r() - .5) * 4, y + Math.sin(a) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+/* ---------------- the dogs ---------------- */
+const hex = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wob = (x, y, z) => Math.sin(x * 61 + z * 23) * .5 + Math.sin(z * 47 - y * 53) * .5;   // keeps the edge of a marking ragged
+const both = f => [...f(1), ...f(-1)];
+// short, sleek hair: faint streaks along the body
+let _hair = null;
+function hairTex() {
+  if (_hair) return _hair; const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rng(4); g.fillStyle = '#ececec'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 1500; i++) { const x = r() * N, y = r() * N, l = 5 + r() * 10; g.strokeStyle = r() < .5 ? `rgba(0,0,0,${.03 + r() * .06})` : `rgba(255,255,255,${.08 + r() * .2})`; g.lineWidth = .8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 3, y + l); g.stroke(); }
+  _hair = new THREE.CanvasTexture(c); _hair.colorSpace = THREE.SRGBColorSpace; _hair.wrapS = _hair.wrapT = THREE.RepeatWrapping; _hair.repeat.set(2, 1); return _hair;
 }
-// a rounded, boxy, shaggy lump: a sphere pushed out toward a box shape, with tufts in its surface
-function lump(sx, sy, sz, e = .65, shag = .07, seed = 1, det = 3) {
-  let g = new THREE.IcosahedronGeometry(1, det); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
-  const p = g.attributes.position, s = seed * 1.71;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const bx = Math.sign(x) * Math.pow(Math.abs(x), e), by = Math.sign(y) * Math.pow(Math.abs(y), e), bz = Math.sign(z) * Math.pow(Math.abs(z), e), L = Math.hypot(bx, by, bz) || 1;
-    const n = 1 + shag * (Math.sin(x * 17 + s) * Math.sin(y * 13 - s) * Math.sin(z * 19 + s * 2) + .5 * Math.sin(x * 41 + z * 37 + s));
-    p.setXYZ(i, bx / L * sx * n, by / L * sy * n, bz / L * sz * n);
+// an ear: a cupped leaf shape standing up from its base. fold: how far the tip flops over forward
+function earGeom({ h, w, pow = 1.6, cup = .35, fold = 0, at = .35, out, inn }) {
+  const nu = 8, nv = 10, P = [], C = [], I = [], a = hex(out), b = hex(inn);
+  for (const side of [0, 1]) {
+    let y = 0, z = 0; const base = P.length / 3;
+    for (let j = 0; j <= nv; j++) {
+      const v = j / nv, th = fold * sm(at - .2, at + .3, v); if (j) { y += Math.cos(th) * h / nv; z += Math.sin(th) * h / nv; }
+      const ww = w * Math.pow(Math.max(0, 1 - Math.pow(v, pow)), .6) * (.78 + .22 * sm(0, .3, v));
+      for (let i = 0; i <= nu; i++) { const u = i / nu * 2 - 1, d = cup * w * (1 - u * u) * (1 - v * .6) + side * .0025, inner = side ? 0 : sm(1, .55, Math.abs(u)) * sm(1, .7, v); P.push(u * ww, y + Math.sin(th) * d, z - Math.cos(th) * d); C.push(...mix3(a, b, inner)); }
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = base + j * (nu + 1) + i; if (side) I.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2); else I.push(q, q + 1, q + nu + 1, q + 1, q + nu + 2, q + nu + 1); }
   }
-  const uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = Math.atan2(p.getX(i), p.getZ(i)) / (2 * PI) + .5; uv[i * 2 + 1] = p.getY(i) / sy * .5 + .5; }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
-// a hanging fringe of long hair: an open tube, ragged along its bottom edge
-function fringe(rTop, rBot, h, seg, jag, seed) {
-  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 3, true), p = g.attributes.position, r = rng(seed), cut = new Map();
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), k = (h / 2 - y) / h; if (k < .02) continue;
-    const key = Math.round(Math.atan2(p.getX(i), p.getZ(i)) * 100); if (!cut.has(key)) cut.set(key, r() * r());
-    p.setY(i, y - k * k * jag * (cut.get(key) - .25) * h);
-    // hair hangs in clumps, pinched in a little at the tips
-    if (k > .9) { p.setX(i, p.getX(i) * (.96 + .04 * Math.sin(key))); p.setZ(i, p.getZ(i) * (.96 + .04 * Math.cos(key * 1.3))); }
-  }
-  g.computeVertexNormals(); return g;
-}
+const WHITE = hex('#f3ece0'), CREAM = hex('#ecd9b8'), BLACK = hex('#17130f'), LIP = hex('#2a1f1b');
 
-export function buildDog(scene) {
-  const fur = furTex(); fur.repeat.set(2, 2);
-  const coat = new THREE.MeshPhysicalMaterial({ map: fur, color: 0x4a4a50, roughness: .74, sheen: .45, sheenColor: new THREE.Color(0x6a7280), sheenRoughness: .55 });
-  const coat2 = coat.clone(); coat2.side = THREE.DoubleSide;
-  const shiny = new THREE.MeshPhysicalMaterial({ color: 0x050505, roughness: .18, clearcoat: 1, clearcoatRoughness: .1 });
-  const pink = new THREE.MeshStandardMaterial({ color: 0xd8606a, roughness: .35 });
-  const pad = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: .7 });
-
-  const root = new THREE.Group(); scene.add(root);
+// Everything that makes one breed look and act different from another. Sizes are real: metres.
+// speed: how fast it runs; chew: how quickly it gets through a book; bite: how big its bites are; stubborn: how often it ignores a whistle
+export const BREEDS = {
+  scottie: {
+    the: 'the Scottie', speed: 3.1, chew: 1, bite: 1, stubborn: .35, voice: 1, collar: '#a8322e', hairy: 1,
+    leg: .125, hip: -.032, legX: .043, legF: .112, legB: -.122, rb: .085, zb: .15, neck: [0, .032, .15], head: [0, .064, .058], reach: .2, r: .2, shadow: [.3, .52],
+    body: [['e', 0, .004, .095, .07, .074, .078], ['e', 0, .006, -.03, .066, .07, .13], ['e', 0, .012, -.13, .067, .07, .062],
+      ['c', 0, -.058, .115, 0, -.058, -.125, .056, .058], ['e', 0, -.082, .0, .058, .03, .155], ['e', 0, -.05, .15, .05, .062, .036]], k: .04, shag: .0032,
+    coat: (x, y, z) => { const g = .5 + .5 * Math.sin(Math.atan2(x, y) * 26 + z * 60 + y * 40); return mix3(hex('#0f0f11'), hex('#3a3c43'), .12 + .5 * g * g * sm(-.1, .06, y)); },
+    neckS: [['c', 0, -.012, -.002, 0, .045, .024, .06, .05]], neckC: (x, y, z) => mix3(hex('#101012'), hex('#3a3c43'), .3 + .3 * Math.sin(x * 160 + y * 90)),
+    skull: [['e', 0, .004, -.004, .044, .042, .05], ['c', 0, -.008, .03, 0, -.012, .104, .03, .0215], ['e', 0, -.012, .012, .042, .036, .036],
+      // moustache and beard, combed forward and down
+      ...both(s => [['c', s * .016, -.02, .06, s * .026, -.052, .078, .018, .008, { k: .01 }], ['c', s * .014, -.02, .095, s * .018, -.05, .108, .014, .006, { k: .01 }], ['c', s * .019, .026, .044, s * .025, .021, .078, .0095, .004, { k: .008 }], ['c', s * .012, .027, .046, s * .013, .023, .079, .008, .0035, { k: .008 }]])], ks: .018, shag2: .0016,
+    face: (x, y, z) => mix3(hex('#0f0f11'), hex('#43454d'), sm(.012, .03, y) * sm(.05, .066, z) * .8 + .28 * (.5 + .5 * Math.sin(x * 190 + z * 70 + y * 120)) + .3 * sm(-.035, -.06, y) * sm(.04, .06, z)),
+    jaw: [['c', 0, 0, .008, 0, -.002, .062, .016, .012], ['c', 0, -.012, .04, 0, -.05, .056, .021, .007], ['c', .008, -.01, .056, .009, -.046, .07, .013, .005], ['c', -.008, -.01, .056, -.009, -.046, .07, .013, .005]], jawAt: [0, -.036, .03], jawC: '#1b1b1e',
+    eye: [.0215, .013, .049, .0085], nose: [0, -.002, .1235, 1.02], ear: { h: .052, w: .021, pow: 1.25, cup: .45, out: '#141416', inn: '#4a3a3c' }, earAt: [.024, .034, -.014], earR: [-.04, .3, .2],
+    tail: [['c', 0, 0, 0, 0, .05, -.006, .0165, .012], ['c', 0, .05, -.006, 0, .088, .004, .012, .004]], tailAt: [0, .052, -.172], paw: [.024, .015, .031], shin: .02, thigh: .026, mouth: [0, -.04, .095],
+  },
+  bulldog: {
+    the: 'the bulldog', speed: 2.55, chew: 1.5, bite: 1.3, stubborn: .5, voice: .62, wiggle: 1, collar: '#b3262b',
+    leg: .148, hip: -.05, legX: .083, legF: .085, legB: -.13, rb: .085, zb: .15, neck: [0, .035, .125], head: [0, .052, .088], reach: .24, r: .24, shadow: [.42, .6],
+    body: [['e', 0, -.004, .065, .118, .108, .115], ['e', 0, .004, -.05, .09, .085, .13], ['e', 0, .01, -.14, .087, .085, .075], ...both(s => [['e', s * .078, -.018, .085, .048, .08, .062], ['e', s * .058, -.028, -.135, .044, .07, .062]]), ['e', 0, -.03, .15, .07, .07, .05]], k: .05,
+    coat: (x, y, z) => mix3(WHITE, hex('#b67c48'), sm(.0, .022, y - .02 + wob(x, y, z) * .012 - Math.abs(z + .06) * .12) * sm(-.02, .03, .07 - Math.abs(z + .075)) + sm(.0, .02, .05 - Math.hypot(x - .07, y - .03, z - .09) + wob(x, y, z) * .008)),
+    neckS: [['e', 0, .022, .03, .082, .078, .07]],
+    skull: [['e', 0, .012, -.004, .078, .064, .064], ...both(s => [['e', s * .05, -.016, .022, .037, .042, .042], ['e', s * .03, -.03, .066, .031, .036, .028, { k: .012 }], ['e', s * .026, .03, .045, .026, .013, .02, { k: .01 }]]), ['e', 0, -.008, .062, .044, .03, .032], ['e', 0, .01, .072, .034, .009, .02, { k: .006 }], ['e', 0, .05, .046, .004, .02, .012, { cut: 1, k: .02 }]], ks: .026,
+    face: (x, y, z) => { let c = mix3(WHITE, hex('#b67c48'), sm(.0, .012, .046 - Math.hypot(x - .046, (y - .024) * .9, (z - .022) * .7) + wob(x, y, z) * .004)); c = mix3(c, LIP, .85 * sm(.004, -.003, Math.abs(y + .058) - .004) * sm(.05, .066, z)); return mix3(c, hex('#8d6a5a'), .5 * sm(.006, 0, Math.abs(y - .0205)) * sm(.066, .076, z)); },
+    jaw: [['e', 0, .004, .046, .042, .015, .036], ['e', 0, .002, .07, .032, .014, .02]], jawAt: [0, -.052, .02], teeth: .022,
+    eye: [.037, .013, .0635, .0125], nose: [0, .002, .097, 1.55], ear: { h: .052, w: .024, fold: 2.3, at: .3, out: '#a86f40', inn: '#c98f80' }, earAt: [.055, .05, -.008], earR: [.1, .5, .75],
+    tail: [['c', 0, 0, 0, 0, .012, -.022, .017, .01]], tailAt: [0, .045, -.2], paw: [.03, .02, .036], shin: .026, thigh: .036, mouth: [0, -.052, .085],
+  },
+  pug: {
+    the: 'the pug', speed: 2.7, chew: .9, bite: .85, stubborn: .4, voice: .85, collar: '#2f6fb5',
+    leg: .122, hip: -.038, legX: .055, legF: .072, legB: -.095, rb: .072, zb: .115, neck: [0, .035, .092], head: [0, .055, .06], reach: .19, r: .19, shadow: [.31, .43],
+    body: [['e', 0, 0, .045, .08, .08, .09], ['e', 0, .003, -.05, .069, .069, .095], ['e', 0, .008, -.1, .067, .068, .056], ...both(s => [['e', s * .048, -.018, -.095, .032, .055, .046]]), ['e', 0, -.012, .1, .05, .055, .04]], k: .04,
+    coat: (x, y, z) => mix3(mix3(hex('#dcbc8c'), CREAM, sm(.0, -.05, y)), hex('#6b553d'), .55 * sm(.02, .004, Math.abs(x)) * sm(.04, .06, y)),
+    neckS: [['e', 0, .025, .018, .055, .06, .05]],
+    skull: [['e', 0, .012, -.002, .062, .057, .054], ...both(s => [['e', s * .036, -.016, .018, .028, .032, .034], ['e', s * .016, -.026, .046, .019, .022, .018, { k: .008 }], ['e', s * .021, .024, .043, .02, .007, .012, { k: .006 }]]), ['e', 0, -.014, .044, .029, .023, .022], ['e', 0, .036, .042, .026, .0055, .01, { k: .005 }], ['e', 0, .004, .052, .021, .006, .01, { k: .005 }]], ks: .02,
+    face: (x, y, z) => { const m = Math.max(sm(.044, .034, Math.hypot(x * 1.0, (y + .018) * 1.15, (z - .05) * .85)), sm(.0225, .0165, Math.hypot(Math.abs(x) - .029, y - .004, z - .042)), .6 * sm(.003, .0, Math.abs(y - .031)) * sm(.036, .044, z)); return mix3(hex('#dcbc8c'), BLACK, m); },
+    jaw: [['e', 0, .004, .03, .024, .011, .026]], jawAt: [0, -.041, .016], jawC: '#1d1814',
+    eye: [.03, .005, .0445, .0118], nose: [0, .0, .0665, .95], ear: { h: .046, w: .021, fold: 2.5, at: .22, out: '#1c1714', inn: '#3a2c28' }, earAt: [.045, .046, .004], earR: [.15, .35, .55],
+    tail: [['c', 0, 0, 0, .012, .032, -.012, .013, .013], ['c', .012, .032, -.012, .026, .048, .012, .013, .012], ['c', .026, .048, .012, .034, .028, .03, .012, .011], ['c', .034, .028, .03, .036, .008, .014, .011, .008]], tailAt: [0, .05, -.13], paw: [.02, .015, .026], shin: .0165, thigh: .024, mouth: [0, -.042, .058],
+  },
+  chihuahua: {
+    the: 'the chihuahua', speed: 3.2, chew: .45, bite: .6, stubborn: .2, voice: 1.75, collar: '#e0559a',
+    leg: .108, hip: -.022, legX: .029, legF: .05, legB: -.065, rb: .042, zb: .078, neck: [0, .024, .058], head: [0, .056, .036], reach: .135, r: .14, shadow: [.18, .3],
+    body: [['e', 0, 0, .034, .043, .048, .053], ['e', 0, .008, -.03, .033, .033, .062], ['e', 0, .007, -.065, .038, .038, .036], ...both(s => [['e', s * .025, -.01, -.064, .017, .034, .027]]), ['e', 0, -.008, .062, .029, .036, .025]], k: .026,
+    coat: (x, y, z) => mix3(hex('#c48a4e'), CREAM, Math.max(sm(-.014, -.034, y + wob(x, y, z) * .006), sm(.05, .078, z - y * .3))),
+    neckS: [['c', 0, -.005, 0, 0, .042, .018, .027, .022]],
+    skull: [['e', 0, .009, -.002, .0395, .038, .038], ['e', 0, -.012, .028, .017, .014, .024], ...both(s => [['e', s * .02, -.008, .012, .017, .018, .02]])], ks: .014,
+    face: (x, y, z) => { let c = mix3(hex('#c48a4e'), CREAM, Math.max(sm(.031, .021, Math.hypot(x, y + .018, (z - .042) * .8)), sm(.0085, .0045, Math.hypot(Math.abs(x) - .015, y - .021, (z - .032) * .8)))); return mix3(c, LIP, .5 * sm(.0145, .0115, Math.hypot(Math.abs(x) - .019, y - .004, z - .03))); },
+    jaw: [['c', 0, .002, .008, 0, 0, .036, .0095, .006]], jawAt: [0, -.024, .008],
+    eye: [.0195, .004, .0315, .0092], nose: [0, -.0065, .0525, .52], ear: { h: .062, w: .025, pow: 1.35, cup: .5, out: '#b87d44', inn: '#dfa996' }, earAt: [.026, .032, -.006], earR: [-.05, .3, .5],
+    tail: [['c', 0, 0, 0, 0, .04, -.018, .008, .0075], ['c', 0, .04, -.018, 0, .072, .004, .0075, .005]], tailAt: [0, .03, -.095], paw: [.011, .009, .017], shin: .0085, thigh: .014, mouth: [0, -.024, .046],
+  },
+  corgi: {
+    the: 'the corgi', speed: 3.2, chew: 1, bite: 1, stubborn: .25, voice: 1.15, wiggle: 1.3, collar: '#2f8f5b',
+    leg: .092, hip: -.045, legX: .05, legF: .115, legB: -.135, rb: .08, zb: .155, neck: [0, .038, .142], head: [0, .066, .05], reach: .24, r: .22, shadow: [.31, .56],
+    body: [['e', 0, 0, .09, .077, .081, .088], ['e', 0, .004, -.03, .069, .069, .14], ['e', 0, .008, -.135, .077, .076, .066], ...both(s => [['e', s * .046, -.02, -.135, .037, .056, .052]]), ['e', 0, -.012, .155, .054, .064, .045]], k: .045,
+    coat: (x, y, z) => mix3(hex('#c47632'), WHITE, Math.max(sm(-.022, -.04, y + wob(x, y, z) * .008), sm(.1, .135, z - Math.abs(x) * .3 - y * .35 + wob(x, y, z) * .006), sm(-.165, -.188, z + Math.abs(x) * .3) * sm(.035, .0, y))),
+    neckS: [['c', 0, -.008, 0, 0, .05, .02, .058, .044]], neckC: (x, y, z) => mix3(hex('#c47632'), WHITE, sm(.012, .03, z - y * .15 + wob(x, y, z) * .003)),
+    skull: [['e', 0, .008, -.004, .05, .044, .048], ['c', 0, -.008, .022, 0, -.015, .074, .025, .0135], ...both(s => [['e', s * .032, -.015, .004, .025, .029, .034]])], ks: .022, 
+    face: (x, y, z) => mix3(hex('#c47632'), WHITE, Math.max(sm(.013, .008, Math.abs(x) - z * .03 + (y > .03 ? .002 : 0)) * sm(.0, .02, z), sm(.004, -.01, y - (z - .05) * .25 + wob(x, y, z) * .002) * sm(.0, .03, z + .01), sm(-.02, -.034, y))),
+    jaw: [['c', 0, .003, .012, 0, 0, .062, .016, .0095]], jawAt: [0, -.034, .012], jawC: '#f3ece0',
+    eye: [.0235, .012, .038, .0078], nose: [0, -.007, .09, .82], ear: { h: .07, w: .03, pow: 2.1, cup: .35, out: '#b96c2c', inn: '#e2b3a0' }, earAt: [.031, .035, -.012], earR: [-.02, .2, .28],
+    tail: [['e', 0, .004, -.01, .02, .02, .024]], tailAt: [0, .035, -.196], paw: [.021, .014, .027], shin: .019, thigh: .027, mouth: [0, -.032, .078],
+  },
+};
+function body(root, B) {
+  const fur = new THREE.MeshPhysicalMaterial({ vertexColors: true, map: hairTex(), roughness: .72, sheen: B.hairy ? .5 : .35, sheenColor: new THREE.Color(B.hairy ? 0x7c8494 : 0xfff0dc), sheenRoughness: .5, side: THREE.DoubleSide });
+  const shiny = new THREE.MeshPhysicalMaterial({ color: 0x0a0706, roughness: .12, clearcoat: 1, clearcoatRoughness: .06 }), pink = new THREE.MeshStandardMaterial({ color: 0xd8606a, roughness: .35 });
   const torso = new THREE.Group(); root.add(torso);
-  // the barrel of the body, the skirt hanging off it, a shaggy bib on the chest
-  const barrel = new THREE.Mesh(lump(.072, .075, .19, .6, .06, 3), coat); torso.add(barrel);
-  const skirt = new THREE.Mesh(fringe(1, 1.1, 1, 56, .5, 5), coat2); skirt.scale.set(.07, .085, .175); skirt.position.y = -.055; torso.add(skirt);
-  const bib = new THREE.Mesh(fringe(.045, .052, .07, 16, .7, 9), coat2); bib.position.set(0, -.04, .135); bib.rotation.x = .25; torso.add(bib);
-  const rump = new THREE.Mesh(lump(.066, .07, .06, .7, .08, 7), coat); rump.position.set(0, .012, -.16); torso.add(rump);
+  const skin = (blobs, o, to) => { const m = new THREE.Mesh(sculpt(blobs, o), fur); to.add(m); return m; };
+  skin(B.body, { k: B.k, cell: Math.max(.007, B.rb / 8), paint: B.coat, rough: B.rough, shag: B.shag }, torso);
+  // legs: straight in front, with a proper thigh and hock behind
+  const L = B.leg, [pw, ph, pl] = B.paw, legC = (x, y, z) => B.hairy ? hex('#141416') : B === BREEDS.pug ? mix3(hex('#dcbc8c'), hex('#8a6f50'), sm(-L * .8, -L, y) * .6) : B === BREEDS.chihuahua ? mix3(hex('#c48a4e'), CREAM, sm(-L * .35, -L * .7, y)) : WHITE;
+  const front = sculpt([['c', 0, .012, 0, 0, -L * .52, -.003, B.shin * 1.35, B.shin * 1.02], ['c', 0, -L * .52, -.003, 0, -L + ph, .002, B.shin, B.shin * .95], ['e', 0, -L + ph, pl * .32, pw, ph, pl]], { k: B.shin * .7, cell: Math.max(.0036, B.shin / 3.4), paint: legC });
+  const back = sculpt([['c', 0, .01, .004, 0, -L * .42, .012, B.thigh, B.shin * 1.15], ['c', 0, -L * .42, .012, 0, -L * .68, -.012, B.shin * 1.05, B.shin * .85], ['c', 0, -L * .68, -.012, 0, -L + ph, -.004, B.shin * .85, B.shin * .85], ['e', 0, -L + ph, pl * .25, pw, ph, pl]], { k: B.shin * .7, cell: Math.max(.0036, B.shin / 3.4), paint: legC });
+  const legs = [[B.legX, B.legF, 1], [-B.legX, B.legF, 1], [B.legX * .92, B.legB, 0], [-B.legX * .92, B.legB, 0]].map(([x, z, f], i) => { const g = new THREE.Group(); g.position.set(x, B.hip, z); torso.add(g); g.add(new THREE.Mesh(f ? front : back, fur)); return { g, front: !!f, side: x > 0 ? 1 : -1, i }; });
+  // neck, with a collar
+  const neck = new THREE.Group(); neck.position.set(...B.neck); torso.add(neck);
+  const nk = B.neckS[0], nr = nk[0] === 'e' ? [nk[4], nk[5]] : [nk[7], nk[7]];
+  skin(B.neckS, { k: .01, cell: Math.max(.005, nr[0] / 8), paint: B.neckC || ((x, y, z) => B.coat(x, y + B.neck[1], z + B.neck[2] - .02)) }, neck);
+  const cr = nk[0] === 'e' ? nr[0] * 1.0 : (nk[7] + nk[8]) / 2 + .003, col = new THREE.Mesh(new THREE.TorusGeometry(cr, Math.max(.004, cr * .085), 8, 32), new THREE.MeshStandardMaterial({ color: B.collar, roughness: .5 })); col.scale.set(1, 1, 1.9); col.position.set(0, nk[0] === 'e' ? nk[2] - .004 : .02, nk[0] === 'e' ? nk[3] - .004 : .007); col.rotation.x = PI / 2 - (nk[0] === 'e' ? .75 : .4); neck.add(col);
+  const tag = new THREE.Mesh(new THREE.CylinderGeometry(cr * .17, cr * .17, .002, 14).rotateX(PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8c25a, roughness: .25, metalness: .7 })); tag.position.set(0, -cr * 1.12, .0); col.add(tag); tag.position.set(0, cr * 1.13, 0); tag.rotation.x = -.6;
+  // head
+  const head = new THREE.Group(); head.position.set(...B.head); neck.add(head);
+  skin(B.skull, { k: B.ks, cell: Math.max(.0034, B.skull[0][4] / 12.5), paint: B.face, rough: B.rough2, shag: B.shag2 }, head);
+  const [ex, ey, ez, er] = B.eye, glint = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(er, 14, 10), shiny); e.position.set(s * ex, ey, ez); head.add(e); const w = new THREE.Mesh(new THREE.SphereGeometry(er * .2, 6, 5), glint); w.position.set(s * ex + er * .3, ey + er * .42, ez + er * .86); head.add(w); }
+  const [, ny, nz, ns] = B.nose, nose = new THREE.Mesh(sculpt([['e', 0, 0, 0, .0135 * ns, .0088 * ns, .008 * ns], ['e', .006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns], ['e', -.006 * ns, -.003 * ns, .002 * ns, .006 * ns, .005 * ns, .006 * ns]], { k: .004, cell: .0022 * ns, paint: () => [1, 1, 1] }), shiny); nose.position.set(0, ny, nz); head.add(nose);
+  const eg = earGeom(B.ear), ears = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * B.earAt[0], B.earAt[1], B.earAt[2]); head.add(g); const e = new THREE.Mesh(eg, fur); e.rotation.set(B.earR[0], s * B.earR[1], -s * B.earR[2], 'YZX'); g.add(e); g.userData.s = s; return g; });
+  const jaw = new THREE.Group(); jaw.position.set(...B.jawAt); head.add(jaw);
+  const jc = hex(B.jawC || '#ecdcc8'), jl = Math.max(...B.jaw.map(b => b[0] === 'e' ? b[3] + b[6] : b[6] + b[8]));
+  skin(B.jaw, { k: .01, cell: .0032, paint: (x, y) => mix3(jc, hex('#4a2a26'), sm(.006, .011, y)) }, jaw);
+  if (B.teeth) for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.ConeGeometry(.0042, .015, 6), new THREE.MeshStandardMaterial({ color: 0xfbf6ea, roughness: .3 })); t.position.set(s * B.teeth, .021, .08); jaw.add(t); }
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6), pink), tw = B.jaw[0][0] === 'e' ? B.jaw[0][4] * .55 : B.jaw[0][7] * .8; tongue.scale.set(tw, .003, jl * .42); jaw.add(tongue);
+  const mouth = new THREE.Object3D(); mouth.position.set(...B.mouth); head.add(mouth);
+  const tail = new THREE.Group(); tail.position.set(...B.tailAt); torso.add(tail);
+  skin(B.tail, { k: .008, cell: .0036, paint: B === BREEDS.corgi ? () => WHITE : (x, y, z) => B.coat(0, .05, -.05) }, tail);
+  const dim = { stand: L - B.hip, sit: .9 * B.rb + .435 * B.zb + .004, sitZ: -.03, lie: B.rb + .012, beg: .436 * B.rb + .9 * B.zb + .006, begZ: -.05, neckZ: B.neck[2], neckY: B.neck[1] + B.head[1], hipF: [B.hip, B.legF], leg: L, step: 15 * .138 / L, reach: B.reach, r: B.r, ear: 0, wiggle: B.wiggle || 0, tongueZ: jl * .62, shadow: B.shadow };
+  return { torso, neck, head, jaw, tongue, tail, ears, legs, mouth, dim };
+}
 
-  // legs: short and sturdy, mostly hidden under the skirt
-  const legG = new THREE.CylinderGeometry(.021, .018, .12, 8); legG.translate(0, -.06, 0);
-  const pawG = new THREE.SphereGeometry(1, 10, 6);
-  const legs = [[.042, .11, 1], [-.042, .11, 1], [.042, -.125, 0], [-.042, -.125, 0]].map(([x, z, front], i) => {
-    const g = new THREE.Group(); g.position.set(x, -.03, z); torso.add(g);
-    const leg = new THREE.Mesh(legG, coat); g.add(leg);
-    const fuzz = new THREE.Mesh(fringe(.026, .03, .07, 10, .5, 20 + i), coat2); fuzz.position.y = -.05; g.add(fuzz);
-    const paw = new THREE.Mesh(pawG, pad); paw.scale.set(.024, .014, .031); paw.position.set(0, -.124, .008); g.add(paw);
-    return { g, front: !!front, side: x > 0 ? 1 : -1, i, base: new THREE.Vector3(x, -.03, z) };
-  });
-
-  // neck and head
-  const neck = new THREE.Group(); neck.position.set(0, .03, .16); torso.add(neck);
-  const neckM = new THREE.Mesh(lump(.05, .06, .055, .7, .08, 11), coat); neckM.position.set(0, .03, .015); neckM.rotation.x = -.5; neck.add(neckM);
-  const head = new THREE.Group(); head.position.set(0, .062, .06); neck.add(head);
-  const skull = new THREE.Mesh(lump(.044, .044, .056, .55, .05, 13), coat); head.add(skull);
-  const muzzle = new THREE.Mesh(lump(.03, .029, .055, .55, .05, 15), coat); muzzle.position.set(0, -.012, .068); head.add(muzzle);
-  const beard = new THREE.Mesh(fringe(.032, .022, .07, 14, .8, 17), coat2); beard.position.set(0, -.058, .075); beard.scale.set(1, 1, .85); head.add(beard);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(.0135, 12, 8), shiny); nose.scale.set(1.15, .85, .9); nose.position.set(0, -.002, .122); head.add(nose);
-  const eyes = [-1, 1].map(s => { const e = new THREE.Mesh(new THREE.SphereGeometry(.0072, 10, 8), shiny); e.position.set(s * .02, .016, .047); head.add(e); return e; });
-  // the famous eyebrows: shaggy tufts jutting out over the eyes
-  const brows = [-1, 1].map(s => { const b = new THREE.Mesh(lump(.016, .006, .026, .6, .3, 19 + s), coat); b.position.set(s * .018, .026, .06); b.rotation.set(-.5, s * .25, s * .15); head.add(b); return b; });
-  // prick ears, pointing up
-  const earG = new THREE.ConeGeometry(.021, .046, 4); earG.translate(0, .023, 0);
-  const ears = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * .026, .036, -.014); head.add(g); const e = new THREE.Mesh(earG, coat); e.scale.set(1, 1, .45); e.rotation.y = PI / 4; g.add(e); g.userData.s = s; return g; });
-  // lower jaw (opens to grab and chew) with a tongue for panting
-  const jaw = new THREE.Group(); jaw.position.set(0, -.034, .03); head.add(jaw);
-  const jawM = new THREE.Mesh(lump(.024, .011, .045, .6, .04, 23), coat); jawM.position.set(0, -.004, .04); jaw.add(jawM);
-  const tongue = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6), pink); tongue.scale.set(.012, .003, .026); tongue.position.set(0, .004, .06); jaw.add(tongue);
-  // where things he carries are held: between the jaws, just behind the nose
-  const mouth = new THREE.Object3D(); mouth.position.set(0, -.04, .095); head.add(mouth);
-  // tail: a stiff carrot, carried up
-  const tail = new THREE.Group(); tail.position.set(0, .05, -.19); torso.add(tail);
-  const tailG = new THREE.ConeGeometry(.02, .1, 8); tailG.translate(0, .05, 0);
-  const tailM = new THREE.Mesh(tailG, coat); tail.add(tailM);
-  const tailFuzz = new THREE.Mesh(fringe(.02, .024, .06, 8, .5, 29), coat2); tailFuzz.position.y = .03; tailFuzz.rotation.x = PI; tail.add(tailFuzz);
-
+export function buildDog(scene, breed = 'scottie') {
+  const root = new THREE.Group(); scene.add(root);
+  const { torso, neck, head, jaw, tongue, tail, ears, legs, mouth, dim: K } = body(root, BREEDS[breed]);
   const D = {
-    root, torso, neck, head, jaw, tongue, tail, ears, legs, mouth, brows,
+    breed, B: BREEDS[breed], K, root, torso, neck, head, jaw, tongue, tail, ears, legs, mouth,
     pos: new THREE.Vector3(1.4, 0, -5), yaw: PI, speed: 0, gait: 0,
-    sitK: 0, lieK: 0, begK: 0, hy: 0, hp: 0, hr: 0, jawK: 0, tongueK: 0, earK: 0, wagK: .3, twitch: 0, shakeK: 0, gnawK: 0, chompAt: 0,
+    sitK: 0, lieK: 0, begK: 0, bowK: 0, hy: 0, hp: 0, hr: 0, jawK: 0, tongueK: 0, earK: 0, wagK: .3, twitch: 0, shakeK: 0, gnawK: 0, chompAt: 0,
     onStep: null, onChomp: null,
   };
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -120,8 +167,8 @@ export function buildDog(scene) {
         tmp.divideScalar(dist);
         // steer around trees, posts and benches
         for (const o of ctl.obst || []) {
-          tmp2.set(D.pos.x - o.x, 0, D.pos.z - o.z); const d = tmp2.length() - o.r;
-          if (d < .7) { tmp2.normalize(); const side = new THREE.Vector3(-tmp.z, 0, tmp.x); const s = Math.sign(side.dot(tmp2)) || 1; tmp.addScaledVector(side, s * (.7 - d) * 2.2).addScaledVector(tmp2, Math.max(0, .25 - d) * 4); }
+          tmp2.set(D.pos.x - o.x, 0, D.pos.z - o.z); const d = tmp2.length() - o.r, near = o.soft ? .25 : .7;
+          if (d < near) { tmp2.normalize(); const side = new THREE.Vector3(-tmp.z, 0, tmp.x); const s = Math.sign(side.dot(tmp2)) || 1; tmp.addScaledVector(side, s * (near - d) * 2.2).addScaledVector(tmp2, Math.max(0, .25 - d) * 4); }
         }
         tmp.normalize(); turnTo = Math.atan2(tmp.x, tmp.z);
         want = (ctl.speed || .6) * clamp(dist / .45, .3, 1);
@@ -146,25 +193,29 @@ export function buildDog(scene) {
 
     // --- posture ---
     const pose = D.speed > .08 || want > .02 ? 'stand' : (ctl.pose || 'stand');
-    D.sitK = damp(D.sitK, pose === 'sit' ? 1 : 0, 6, dt); D.lieK = damp(D.lieK, pose === 'lie' ? 1 : 0, pose === 'lie' ? 3.5 : 7, dt); D.begK = damp(D.begK, pose === 'beg' ? 1 : 0, 5, dt);
+    D.sitK = damp(D.sitK, pose === 'sit' ? 1 : 0, 6, dt); D.lieK = damp(D.lieK, pose === 'lie' ? 1 : 0, pose === 'lie' ? 3.5 : 7, dt); D.begK = damp(D.begK, pose === 'beg' ? 1 : 0, 5, dt); D.bowK = damp(D.bowK, pose === 'bow' ? 1 : 0, 9, dt);
     const sk = D.sitK, lk = D.lieK, bk = D.begK, run = clamp(D.speed / 3, 0, 1);
     // trot: diagonal pairs together; a run turns into a bounding gallop
-    D.gait += dt * (D.speed * 15 + (D.turning ? 7 : 0)); const ph = D.gait;
+    D.gait += dt * (D.speed * K.step + (D.turning ? 7 : 0)); const ph = D.gait;
     const stride = clamp(D.speed * .55, 0, .8) + (D.turning ? .25 : 0);
     const bob = Math.abs(Math.sin(ph)) * clamp(D.speed * .012, 0, .02);
     const breathe = Math.sin(t * (ctl.act === 'pant' ? 13 : 3.2)) * (ctl.act === 'pant' ? .0035 : .0015);
-    let ty = .165 + bob + breathe, tz = 0, pitch = -run * .06 * Math.sin(ph * 2);
-    ty = lerp(ty, .135, sk); tz = lerp(tz, -.03, sk); pitch = lerp(pitch, -.45, sk);
-    ty = lerp(ty, .09, lk); pitch = lerp(pitch, 0, lk);
-    ty = lerp(ty, .17, bk); tz = lerp(tz, -.06, bk); pitch = lerp(pitch, -1.12, bk);
+    let ty = K.stand + bob + breathe, tz = 0, pitch = -run * .06 * Math.sin(ph * 2);
+    ty = lerp(ty, K.sit, sk); tz = lerp(tz, K.sitZ, sk); pitch = lerp(pitch, -.45, sk);
+    ty = lerp(ty, K.lie, lk); pitch = lerp(pitch, 0, lk);
+    ty = lerp(ty, K.beg, bk); tz = lerp(tz, K.begZ, bk); pitch = lerp(pitch, -1.12, bk);
+    // "play with me": elbows on the grass, bottom in the air
+    const wk = D.bowK; ty -= K.stand * .2 * wk; pitch += .42 * wk;
     torso.position.set(0, ty, tz); torso.rotation.x = pitch;
     // body twists against the head when he shakes something
-    torso.rotation.y = -Math.sin(t * 38) * .12 * D.shakeK;
+    torso.rotation.y = -Math.sin(t * 38) * .12 * D.shakeK + (K.wiggle ? Math.sin(t * (7 + D.wagK * 11)) * .07 * D.wagK * K.wiggle * (1 - lk) : 0);
+    // when sitting, the front legs are as long as it takes to reach the ground
+    const sitLeg = clamp((ty + K.hipF[0] * Math.cos(pitch) - K.hipF[1] * Math.sin(pitch)) / K.leg, .8, 1.4);
     for (const L of legs) {
       const off = L.front ? 0 : PI, opp = L.side > 0 ? 0 : PI, gallop = L.front ? 0 : .6;
       const swing = Math.sin(ph + (run > .6 ? gallop : off + opp)) * stride;
       let rx = swing - pitch, rz = 0, sy = 1;
-      if (L.front) { rx = lerp(rx, -pitch, sk); sy = lerp(1, 1.22, sk); rx = lerp(rx, -1.45, lk); rx = lerp(rx, -.55, bk); }
+      if (L.front) { rx = lerp(rx, -pitch, sk); sy = lerp(1, sitLeg, sk); rx = lerp(rx, -1.45, lk); rx = lerp(rx, -.55, bk); rx = lerp(rx, -1.25 - pitch, wk); }
       else { rx = lerp(rx, -1.25, sk); rx = lerp(rx, -.9, lk); rz = lerp(0, L.side * .9, lk); rx = lerp(rx, -.3 - pitch * .2, bk); }
       L.g.rotation.set(rx, 0, rz); L.g.scale.y = sy;
     }
@@ -173,12 +224,13 @@ export function buildDog(scene) {
     let hy = 0, hp = 0, hr = 0, jawT = .02, tongueT = 0, earT = 0;
     if (ctl.face) {
       root.updateMatrixWorld(); tmp.copy(ctl.face); neck.parent.worldToLocal(tmp); tmp.sub(neck.position);
-      hy = clamp(Math.atan2(tmp.x, tmp.z), -1.1, 1.1); hp = clamp(-Math.atan2(tmp.y - .08, Math.hypot(tmp.x, tmp.z)), -.5, .9);
+      hy = clamp(Math.atan2(tmp.x, tmp.z), -1.1, 1.1); hp = clamp(-Math.atan2(tmp.y - K.neckY, Math.hypot(tmp.x, tmp.z)), -.5, .9);
     }
     const act = ctl.act;
     if (act === 'sniff') { hp = .95 + Math.sin(t * 17) * .05; hy += Math.sin(t * 1.3) * .3; }
     if (act === 'grab') { hp = 1.05; jawT = .45; }
     if (act === 'carry') { hp = -.12 + Math.sin(ph) * .04; jawT = .16; }
+    if (act === 'tug') { hp = -.08 + Math.sin(t * 6.3) * .1; hr = Math.sin(t * 9) * .22; jawT = .13; hy *= .4; earT = -.8; }
     if (act === 'pant') { jawT = .26 + Math.sin(t * 13) * .05; tongueT = 1; }
     if (act === 'perk') { earT = 1; hr = .28 * Math.sin(t * 1.5 + .4); }
     if (act === 'lick') { jawT = .14; tongueT = Math.sin(t * 9) > 0 ? 1.2 : .2; }
@@ -191,14 +243,14 @@ export function buildDog(scene) {
     neck.rotation.set(D.hp * .45, D.hy * .4, 0);
     head.rotation.set(D.hp * .6, D.hy * .6 + Math.sin(t * 40) * .72 * D.shakeK, D.hr + Math.sin(t * 40 + 1.1) * .3 * D.shakeK);
     // chewing tugs the head back each time the jaws close
-    if (D.gnawK > .1) neck.position.z = .15 - (Math.sin(t * 8.5) > -.1 ? 0 : .012) * D.gnawK; else neck.position.z = .15;
+    if (D.gnawK > .1) neck.position.z = K.neckZ - (Math.sin(t * 8.5) > -.1 ? 0 : .012) * D.gnawK; else neck.position.z = K.neckZ;
     const wasOpen = D.jawK > .2; D.jawK = damp(D.jawK, jawT, 22, dt); jaw.rotation.x = D.jawK;
     if (wasOpen && D.jawK <= .2 && (act === 'gnaw') && D.onChomp) D.onChomp();
     D.tongueK = damp(D.tongueK, tongueT, 10, dt); D.tongue.visible = D.tongueK > .05;
-    D.tongue.position.set(0, .004 - D.tongueK * .006, .05 + D.tongueK * .03); D.tongue.rotation.x = D.tongueK * .5;
+    D.tongue.position.set(0, .004 - D.tongueK * .006, .05 + D.tongueK * .03); if (K.tongueZ) D.tongue.position.z = K.tongueZ * (.7 + D.tongueK * .45); D.tongue.rotation.x = D.tongueK * .5;
     D.earK = damp(D.earK, earT - D.shakeK * .8, 8, dt);
     D.twitch -= dt; if (D.twitch < -3 - Math.random() * 4) D.twitch = .25;
-    for (const e of ears) e.rotation.set(-.12 - D.earK * .12 + (D.twitch > 0 && e.userData.s > 0 ? Math.sin(t * 50) * .25 : 0), 0, e.userData.s * (.18 - D.earK * .12));
+    for (const e of ears) e.rotation.set(-.12 - D.earK * .12 + (D.twitch > 0 && e.userData.s > 0 ? Math.sin(t * 50) * .25 : 0), 0, e.userData.s * (K.ear - D.earK * .12));
     D.wagK = damp(D.wagK, ctl.wag == null ? .3 : ctl.wag, 3, dt);
     const wf = 7 + D.wagK * 11, wa = .12 + D.wagK * .5;
     tail.rotation.set(-.3 + lk * .9 + sk * .5, 0, Math.sin(t * wf) * wa);
