@@ -1,22 +1,23 @@
-// The repair desk: a nerdy, very expressive librarian behind his counter (Repair tab). Units are metres.
+// The repair desk: a big, round, terribly nervous librarian behind his counter (Repair tab). Units are metres.
 // Every bit of his face and pose is a number on a spring (`K`); a mood just sets where the springs are pulling.
-// What he says and when lives in index.html's repair section: this file only knows how to act it out.
+// What he says and when lives in repair.js: this file only knows how to act it out.
 import * as THREE from 'three';
 import { spinesTex } from './decor.js';
 
 export const DX = 80;
 const TOP = 1.06;                                  // counter top
-const HEAD = new THREE.Vector3(0, 1.645, .02);     // middle of his head when he stands up straight
-const NECK = -.15;                                 // where the head turns, below that
-const MOUTH = -.088, DROP = .15;                   // mouth line, and how far the jaw can fall (metres at jaw = 1)
+const HEAD = new THREE.Vector3(0, 1.61, .015);     // middle of his head when he stands up straight
+const NECK = -.16;                                 // where the head turns, below that
+const MOUTH = -.082, DROP = .135;                  // mouth line, and how far the jaw can fall (metres at jaw = 1)
+const EYE = .038;                                  // height of his eyes on his face
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/* ---------------- the shape of his head ---------------- */
+/* ---------------- the shape of his head: wide at the jowls, narrower on top ---------------- */
 //            y     half width  front   back
-const PROF = [[-.178, 0, .035, .0], [-.17, .034, .072, .02], [-.15, .055, .092, .045], [-.115, .073, .097, .068], [-.075, .086, .096, .09], [-.03, .096, .098, .108],
-  [.02, .104, .102, .12], [.07, .108, .106, .124], [.115, .101, .099, .114], [.15, .08, .078, .09], [.172, .048, .046, .054], [.18, 0, 0, 0]];
+const PROF = [[-.205, 0, .05, 0], [-.196, .068, .098, .04], [-.168, .124, .127, .072], [-.125, .16, .14, .096], [-.075, .171, .144, .115], [-.025, .162, .138, .13],
+  [.025, .146, .131, .136], [.075, .138, .13, .136], [.122, .123, .117, .124], [.162, .094, .088, .097], [.19, .054, .05, .058], [.2, 0, 0, 0]];
 function prof(y) {
   let i = 0; while (i < PROF.length - 2 && PROF[i + 1][0] < y) i++;
   const a = PROF[Math.max(0, i - 1)], b = PROF[i], c = PROF[i + 1], d = PROF[Math.min(PROF.length - 1, i + 2)], t = clamp((y - b[0]) / (c[0] - b[0]), 0, 1);
@@ -25,83 +26,101 @@ function prof(y) {
 const frontZ = (x, y) => { const [w, f] = prof(y); return f * Math.sqrt(Math.max(.02, 1 - (x / w) * (x / w))); };
 // where a point on the closed-mouth face goes when the jaw drops, and back
 const unJaw = (y, J) => y > MOUTH ? y : Math.min(MOUTH, y + J * DROP);
+const Y0 = PROF[0][0], Y1 = PROF[PROF.length - 1][0];
 function headGeom() {
-  const NY = 44, NA = 48, p = [], q = [], uv = [], ix = [];
+  const NY = 48, NA = 56, p = [], q = [], uv = [], ix = [];
   for (let j = 0; j <= NY; j++) {
-    const t = j / NY, y = lerp(-.178, .18, t < .5 ? t : t), [w, f, b] = prof(y);
+    const t = j / NY, y = lerp(Y0, Y1, (1 - Math.cos(t * Math.PI)) / 2 * .5 + t * .5), [w, f, b] = prof(y);
     for (let i = 0; i <= NA; i++) {
       const a = i / NA * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), x = s * w, z = c > 0 ? c * f : c * b;
-      p.push(x, y, z); uv.push(i / NA, t);
+      p.push(x, y, z); uv.push(i / NA, (y - Y0) / (Y1 - Y0));
       const k = 1 - sm(MOUTH - .02, MOUTH + .006, y), fr = sm(-.6, .3, c);      // the front of the jaw swings down; the back of the head stays put
-      q.push(x * (1 - .13 * k * fr), y - DROP * k * lerp(.25, 1, fr), z - .012 * k * fr);
+      q.push(x * (1 - .1 * k * fr), y - DROP * k * lerp(.2, 1, fr), z - .012 * k * fr);
     }
   }
   for (let j = 0; j < NY; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
   const mk = arr => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
   const g = mk(p), o = mk(q); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  for (const h of [g, o]) { const n = h.attributes.normal; for (let j = 0; j <= NY; j++) { const a = j * (NA + 1), b = a + NA; const v = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
+  for (const h of [g, o]) { const n = h.attributes.normal; for (let j = 0; j <= NY; j++) { const a = j * (NA + 1), b = a + NA, v = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
   g.morphAttributes.position = [o.attributes.position]; g.morphAttributes.normal = [o.attributes.normal];
   return g;
 }
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-// rosy cheeks and nose, freckles (u .0/1 is the middle of his face)
+// flushed cheeks and nose, tired shadows under his eyes (u 0/1 is the middle of his face)
 function faceTex() {
   return canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#eebb96'; g.fillRect(0, 0, w, h);
-    const Y = y => h - (y + .178) / .358 * h, blot = (u, y, r, c) => { for (const o of [0, w]) { const gr = g.createRadialGradient(u * w + o, Y(y), 0, u * w + o, Y(y), r); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(230,120,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } };
-    blot(.11, -.035, 44, 'rgba(224,92,70,.62)'); blot(-.11, -.035, 44, 'rgba(224,92,70,.62)'); blot(0, -.03, 34, 'rgba(232,112,86,.35)'); blot(0, -.15, 36, 'rgba(225,130,100,.25)');
-    let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 44; i++) { const u = (r() - .5) * .34, y = -.045 + r() * .05; g.fillStyle = `rgba(150,74,40,${.35 + r() * .35})`; g.beginPath(); g.arc(((u + 1) % 1) * w, Y(y), 1.2 + r() * 1.5, 0, 7); g.fill(); }
+    g.fillStyle = '#e9b08c'; g.fillRect(0, 0, w, h);
+    const Y = y => h - (y - Y0) / (Y1 - Y0) * h, blot = (u, y, r, c, sq = 1) => { for (const o of [0, w]) { g.save(); g.translate(u * w + o, Y(y)); g.scale(1, sq); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(210,100,80,0)'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } };
+    blot(.135, -.035, 46, 'rgba(222,88,70,.55)'); blot(-.135, -.035, 46, 'rgba(222,88,70,.55)'); blot(0, 0, 30, 'rgba(222,88,70,.4)'); blot(0, .15, 90, 'rgba(255,225,200,.35)', .5);
+    for (const s of [-1, 1]) blot(s * .073, EYE - .055, 26, 'rgba(120,70,90,.42)', .5);
+    // his beard never quite goes away, however often he shaves
+    let q = 9; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1500; i++) { const u = (r() - .5) * .5, y = -.2 + r() * .13; g.fillStyle = `rgba(80,56,56,${.1 + r() * .16})`; g.fillRect(((u + 1) % 1) * w, Y(y), 1.4, 1.4); }
   });
 }
-// a V-neck argyle sweater vest over a shirt (the middle of the picture is his front)
-function vestTex() {
+// a teal cardigan that no longer quite does up over his shirt (the middle of the picture is his front)
+function cardiTex() {
   return canvasTex(1024, 512, (g, w, h) => {
-    g.fillStyle = '#2f5d50'; g.fillRect(0, 0, w, h);
-    const dw = 128, dh = 170; for (let j = -1; j < 5; j++) for (let i = 0; i < 9; i++) { const x = i * dw + (j % 2 ? dw / 2 : 0), y = j * dh / 2 + 40; g.fillStyle = j % 2 ? '#c9973a' : '#244a40'; g.beginPath(); g.moveTo(x, y - dh / 2); g.lineTo(x + dw / 2, y); g.lineTo(x, y + dh / 2); g.lineTo(x - dw / 2, y); g.fill(); }
-    g.strokeStyle = 'rgba(240,226,190,.7)'; g.lineWidth = 2.5; g.setLineDash([9, 6]); for (let k = -8; k < 18; k++) { g.beginPath(); g.moveTo(k * dw / 1 + 8, 0); g.lineTo(k * dw + h * dw / dh + 8, h); g.stroke(); g.beginPath(); g.moveTo(k * dw, 0); g.lineTo(k * dw - h * dw / dh, h); g.stroke(); } g.setLineDash([]);
-    g.fillStyle = 'rgba(0,0,0,.07)'; for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 2);     // knit
-    const v = (a, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(w / 2 - a, 0); g.lineTo(w / 2 + a, 0); g.lineTo(w / 2, a * 1.95); g.fill(); };
-    v(150, '#1d3b33'); v(128, '#f0e6d0'); g.strokeStyle = 'rgba(120,100,70,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, 246); g.stroke();
-    for (const y of [120, 185]) { g.fillStyle = '#b9a67e'; g.beginPath(); g.arc(w / 2, y, 6, 0, 7); g.fill(); }
+    g.fillStyle = '#2c6f73'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 0; x < w; x += 12) g.fillRect(x, 0, 4, h); g.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 0; y < h; y += 7) g.fillRect(0, y, w, 3);
+    const m = w / 2, edge = y => 62 - 34 * sm(120, 250, y) + 40 * sm(250, 470, y);      // done up at one brave button
+    const side = (pad, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(m - edge(0) - pad, 0); for (let y = 0; y <= h; y += 8) g.lineTo(m - edge(y) - pad, y); for (let y = h; y >= 0; y -= 8) g.lineTo(m + edge(y) + pad, y); g.fill(); };
+    side(20, '#1f5458'); side(0, '#f3e9d3');
+    g.strokeStyle = 'rgba(120,96,64,.4)'; g.lineWidth = 2; g.beginPath(); g.moveTo(m, 0); g.lineTo(m, h); g.stroke();
+    g.lineWidth = 1.6; for (const y of [150, 330, 420]) { g.strokeStyle = 'rgba(120,96,64,.35)'; for (const s of [-1, 1]) for (const d of [-14, 0, 14]) { g.beginPath(); g.moveTo(m + s * 5, y); g.lineTo(m + s * 44, y + d * 1.6); g.stroke(); } g.fillStyle = '#b79f74'; g.beginPath(); g.arc(m, y, 6, 0, 7); g.fill(); }
+    g.fillStyle = '#e0b04c'; g.beginPath(); g.arc(m + 2, 246, 12, 0, 7); g.fill(); g.fillStyle = '#8a6420'; for (const d of [-3, 3]) { g.beginPath(); g.arc(m + 2 + d, 246, 1.8, 0, 7); g.fill(); }
+    g.strokeStyle = '#1f5458'; g.lineWidth = 5; g.beginPath(); g.moveTo(m + 14, 246); g.lineTo(m + 46, 246); g.stroke();
+    // a breast pocket with pens
+    g.fillStyle = '#255f63'; g.fillRect(m + 158, 150, 72, 74); g.fillStyle = '#1f5458'; g.fillRect(m + 158, 150, 72, 10); for (const [x, c] of [[172, '#c0392b'], [188, '#e8c14a'], [205, '#e9e2d0']]) { g.fillStyle = c; g.fillRect(m + x, 122, 8, 30); }
   });
 }
 const PERM = Array.from({ length: 400 }, (_, i) => { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); });
 let pi = 0; const rnd = () => PERM[pi = (pi + 1) % 400];      // the same curls every time
 
+
 /* ---------------- moods ---------------- */
-// jaw 0-1, mw mouth width, smile -1 to 1, eye size, lid (upper lid: 0 wide open, 1 shut), low (lower lid), pup pupil size, by brows up,
-// ba brows angry (+) or worried (-), bs one brow up, lx/ly where he looks, hx/hy/hz head nod/turn/tilt, fw leaning in, hair frizz, gl glasses slipping (-) or hopping (+)
-const REST = { jaw: 0, mw: .034, smile: .25, eye: 1, lid: .3, low: .12, pup: 1, by: 0, ba: 0, bs: 0, lx: 0, ly: 0, hx: 0, hy: 0, hz: 0, fw: 0, hair: 0, gl: 0, y: 0, shake: 0, hands: 'rest' };
+// mouth: jaw 0-1, mw width, smile -1 to 1, wave (one side up, the other down), wob (quivering), gr lips pulled back, cl teeth clenched together, sq squarer corners
+// eyes: eye size, lid (upper: 0 wide open, 1 shut), low (lower lid), pup pupil size, tw one eye twitching, lx/ly where he looks. brows: by up, ba angry (+) or worried (-), bs one up
+// head hx/hy/hz nod/turn/tilt, fw leaning in, y sinking behind the counter, sway, shake, puff cheeks full of air. hair standing up, tie flying up, gl glasses slipping (-) or hopping (+)
+// sweat, tears, pale (1 as a sheet, -1 beetroot), zoom how close the camera gets
+const REST = { jaw: 0, mw: .055, smile: .1, wave: 0, wob: .15, gr: 0, cl: 0, sq: 0, eye: 1, lid: .24, low: .1, pup: 1, tw: 0, by: .004, ba: -.45, bs: 0, lx: 0, ly: 0, hx: 0, hy: 0, hz: 0, fw: 0, y: 0, sway: 0, shake: .04, puff: 0, hair: 0, tie: 0, gl: 0, sweat: 0, tears: 0, pale: 0, zoom: 0, hands: 'wring' };
 const MOOD = {
   idle: {},
-  greet: { smile: .75, by: .012, lid: .24, hz: .07, mw: .042 },
-  bored: { smile: -.15, lid: .52, by: -.002, hz: -.1, hands: 'chin' },
-  look: { smile: -.15, lid: .36, low: .3, by: .004, bs: .6, ly: -.75, hx: .2, fw: .06, gl: -.35, mw: .026, hands: 'hold' },
-  poke: { smile: -.3, lid: .3, low: .2, by: .012, ba: -.3, ly: -.95, hx: .34, fw: .12, gl: -.5, mw: .024, hands: 'poke' },
-  rant: { smile: -.55, lid: .36, low: .2, by: -.004, ba: .8, hx: .05, fw: .07, mw: .04, pup: .8, eye: 1.08, hands: 'wag' },
-  plead: { smile: -.6, lid: .18, low: .1, by: .026, ba: -.85, hx: -.04, hz: .1, mw: .036, eye: 1.12, hands: 'why' },
-  furious: { smile: -.8, lid: .3, low: .34, by: -.01, ba: 1.15, hx: .08, fw: .13, mw: .048, pup: .55, eye: 1.2, hair: .45, shake: .35, hands: 'fists' },
-  despair: { smile: -.5, lid: .92, low: .3, by: .02, ba: -.7, hx: .3, hands: 'facepalm', mw: .03 },
-  sigh: { smile: -.35, lid: .8, low: .25, by: .012, ba: -.4, hx: .16, hz: -.08, mw: .024 },
-  give: { smile: -.1, lid: .45, low: .2, bs: .5, ly: -.4, hx: .08, hands: 'take' },
-  proud: { smile: 1, jaw: .13, lid: .42, low: .42, by: .016, hx: -.08, hz: .08, mw: .05, hands: 'show', gl: .1 },
-  stern: { smile: .05, lid: .44, low: .24, bs: 1, ba: .25, hx: .1, fw: .05, gl: -.45, hands: 'wag' },
-  poked: { smile: -.35, lid: .12, eye: 1.18, by: .03, pup: .75, hx: -.12, jaw: .06, mw: .028 },
+  greet: { smile: .8, by: .012, ba: -.2, hz: .05, mw: .068, hands: 'rest' },
+  brace: { gr: .7, cl: 1, sq: .8, mw: .07, eye: 1.12, lid: .1, by: .014, ba: -.8, fw: -.04, hz: .08, sweat: .35, hands: 'chest' },
+  peer: { smile: -.35, wob: .5, lid: .22, low: .28, ba: -.7, by: .006, ly: -.75, hx: .17, fw: .05, gl: -.35, mw: .044, zoom: .35, sweat: .3, hands: 'hold' },
+  poke: { smile: -.4, wob: .5, lid: .18, low: .2, by: .014, ba: -.8, ly: -.95, hx: .26, fw: .07, gl: -.45, mw: .04, zoom: .3, sweat: .3, hands: 'poke' },
+  // the faces he pulls at the damage
+  grimace: { gr: 1.25, cl: 1, sq: 1, mw: .102, smile: .3, eye: 1.36, lid: 0, low: 0, pup: .55, by: .03, ba: -.35, fw: .04, hair: .25, sweat: .7, shake: .3, zoom: .9, hands: 'rest' },
+  wobble: { jaw: .3, gr: .8, cl: .3, wave: 1, wob: 1, sq: .9, mw: .108, smile: -.15, eye: 1.18, lid: .06, low: .3, pup: .55, tw: 1, by: .022, ba: -.7, bs: .5, hz: .13, hair: .2, sweat: .9, shake: .4, zoom: .9, hands: 'chest' },
+  nails: { jaw: .1, gr: .7, cl: .6, sq: .4, mw: .052, eye: 1.5, lid: 0, low: 0, pup: .42, by: .036, ba: -.8, hx: .06, hair: .55, sweat: .8, shake: .8, tie: .2, zoom: .85, hands: 'nails' },
+  scream: { jaw: 1, gr: .5, sq: .35, mw: .078, smile: -.2, eye: 1.5, lid: 0, low: 0, pup: .36, by: .045, ba: -.6, hx: -.08, fw: -.03, hair: 1.1, tie: 1, gl: 1, shake: 1, sweat: .5, zoom: .55, hands: 'beside' },
+  wail: { jaw: .66, gr: .5, sq: .75, wave: -.25, wob: 1, mw: .1, smile: -1, eye: 1.02, lid: .5, low: .4, by: .03, ba: -1.25, hx: -.2, hz: -.08, tears: 1, pale: -.3, shake: .35, zoom: .7, hands: 'chest' },
+  peek: { gr: .9, cl: 1, sq: .8, mw: .07, eye: 1.42, lid: 0, pup: .5, by: .02, ba: -.8, hz: -.07, hair: .35, shake: .5, zoom: .85, hands: 'peek' },
+  swoon: { jaw: .2, wave: .4, wob: 1, mw: .058, smile: -.4, eye: 1.08, lid: .42, low: .1, pup: .8, ly: 1.5, by: .026, ba: -1, hx: -.16, hz: .2, sway: 1, pale: 1, sweat: .6, zoom: .6, hands: 'swoon' },
+  hide: { mw: .05, gr: .5, cl: 1, eye: 1.45, lid: 0, low: 0, pup: .45, by: .02, ba: -.8, y: -.3, hair: .3, shake: .6, hx: .1, zoom: .55, hands: 'grip' },
+  puffed: { mw: .02, smile: -.3, puff: 1, eye: 1.38, lid: 0, low: .15, pup: .5, by: .026, ba: -.3, pale: -1, shake: .7, sweat: 1, hair: .3, zoom: .9, hands: 'rest' },
+  faint: { jaw: .15, mw: .045, wave: .3, lid: .6, ly: 1.7, pale: 1, y: -1.02, hz: .5, hands: 'beside' },
+  // pulling himself together
+  breathe: { mw: .024, smile: 0, puff: .5, lid: .95, low: .3, by: .012, ba: -.5, hx: -.07, sweat: .4, zoom: .4, hands: 'chest' },
+  give: { smile: -.1, wave: .35, wob: .6, lid: .2, low: .2, ly: -.4, hx: .08, sweat: .3, hands: 'take' },
+  proud: { smile: .7, wave: .35, wob: .7, gr: .75, cl: 1, sq: .5, mw: .095, eye: 1.1, lid: .14, low: .3, by: .018, ba: -.5, hx: -.05, hz: .06, sweat: .3, tears: 0, zoom: .15, hands: 'show' },
+  thumb: { smile: .5, wave: .8, wob: .8, gr: .85, cl: .75, sq: .8, mw: .104, eye: 1.14, lid: .12, low: .32, pup: .75, tw: .6, by: .02, ba: -.5, bs: .4, hz: .1, sweat: .5, zoom: .4, hands: 'thumb' },
+  poked: { smile: -.4, gr: .6, cl: 1, lid: .02, eye: 1.32, by: .034, pup: .6, hx: -.12, fw: -.04, mw: .07, hair: .3, tie: .4, hands: 'beside' },
 };
-// how badly the sight of the book hits him, from a wince (0) to a full meltdown (1)
-const shock = s => ({ jaw: .16 + .84 * Math.pow(s, .8), mw: .03 + .014 * s, smile: -.35, eye: 1.16 + .44 * s, lid: .1 - .1 * s, low: 0, pup: .85 - .5 * s, by: .02 + .03 * s, ba: -.35 - .3 * s, ly: -.15, hx: -.06 - .12 * s, fw: .05 - .1 * s,
-  hair: s * s * 1.1, gl: .25 + .75 * s, shake: .2 + .8 * s, hands: s > .7 ? 'hair' : s > .3 ? 'cheeks' : 'gasp' });
+const LOOSE = ['idle', 'greet'];
+// the final straw: from a proper fright (0) to a full meltdown (1)
+const shock = s => ({ ...MOOD.scream, jaw: .5 + .55 * s, mw: .07 + .014 * s, eye: 1.36 + .24 * s, pup: .5 - .18 * s, hair: .5 + .75 * s, tie: .5 + .6 * s, tears: s > .8 ? .8 : 0, zoom: .5, hands: s > .6 ? 'hair' : 'beside' });
 
-// where each hand goes, for the hand on the right of the picture (the other is its mirror image). r: fingers point along +y, palm faces +z before turning
+// where each hand goes, for the hand on the right of the picture (the other is its mirror image). r: fingers point along +y, palm faces +z before turning.
+// c finger curl, s spread, i first finger's own curl, t thumb out, o what the other hand does, h moves with his head, w stays put when he sinks
 const HAND = {
-  rest: { p: [.17, TOP + .025, .2], r: [1.5, 0, .5], c: .12 }, chin: { p: [.055, 1.475, .13], r: [-.2, -.9, .5], c: 1.3, o: 'rest' },
-  hold: { p: [.128, 1.2, .24], r: [-.5, -1.3, .15], c: .55 }, poke: { p: [.1, 1.2, .3], r: [2.5, -.2, .35], c: 1.5, i: 0, o: 'rest' },
-  gasp: { p: [.075, 1.475, .19], r: [-.1, -2.7, .75], c: .35, o: 'rest' },
-  cheeks: { p: [.118, 1.52, .085], r: [.12, -1.45, .1], c: .22, s: .16 }, hair: { p: [.14, 1.69, .06], r: [-.1, -1.5, .38], c: .7, s: .22 },
-  wag: { p: [.2, 1.47, .22], r: [.1, -.35, -.05], c: 1.65, i: 0, o: 'rest' }, why: { p: [.23, 1.33, .24], r: [-1.05, .3, -.75], c: .3, s: .2 },
-  fists: { p: [.185, 1.36, .24], r: [.1, -.5, .1], c: 1.75 }, facepalm: { p: [.03, 1.6, .185], r: [.12, 3.02, .55], c: .2, s: .1, o: 'rest' },
-  take: { p: [.12, 1.13, .34], r: [1.1, -.9, .2], c: .4 }, show: { p: [.128, 1.27, .3], r: [-.4, -1.3, .15], c: .55 }, down: { p: [.16, 1.0, .1], r: [.6, -.6, .2], c: .8 },
+  rest: { p: [.235, TOP + .03, .2], r: [1.5, 0, .45], c: .15 }, wring: { p: [.036, 1.185, .275], r: [-.25, -1.15, .95], c: .8 }, chest: { p: [.062, 1.27, .23], r: [-.15, -2.6, .75], c: .45, s: .12 },
+  hold: { p: [.135, 1.17, .28], r: [-.5, -1.3, .15], c: .55 }, poke: { p: [.11, 1.21, .33], r: [2.5, -.2, .35], c: 1.5, i: 0, o: 'chest' },
+  nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
+  peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
+  swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -134,69 +153,84 @@ export function createDesk(R, H) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(.5, .4, 1); glow.position.set(0, .2, .03); lamp.add(glow);
 
   /* him */
-  const man = new THREE.Group(); G.add(man);
-  const skin = std(0xffffff, .62, { map: faceTex() }), skinP = std(0xeebb96, .62), skinD = std(0xe79a7c, .6), hairM = std(0x7d3c1a, .85), shirt = std(0xf0e6d0, .85), black = std(0x17110d, .3);
-  // body: narrow shoulders, a sweater vest, shirt sleeves
-  const tp = [[.0, .76], [.118, .76], [.12, 1.0], [.127, 1.16], [.136, 1.27], [.13, 1.325], [.1, 1.36], [.05, 1.385], [.034, 1.39]].map(q => new THREE.Vector2(...q));
-  const lg = new THREE.LatheGeometry(new THREE.SplineCurve(tp).getPoints(40), 40), vt = vestTex(); vt.wrapS = THREE.RepeatWrapping; vt.offset.x = .5;
-  { const p = lg.attributes.position, u = lg.attributes.uv; for (let i = 0; i < p.count; i++) u.setY(i, clamp((p.getY(i) - .98) / .4, 0, 1)); }
-  const torso = mesh(lg, std(0xffffff, .95, { map: vt }), 0, 0, 0, man); torso.scale.z = .68;
-  const neck = mesh(cyl, skinP, 0, 1.435, -.005, man); neck.scale.set(.034, .15, .034); const adam = mesh(ball, skinP, 0, 1.425, .028, man); adam.scale.set(.012, .014, .012);
-  const colG = new THREE.Shape(); colG.moveTo(0, 0); colG.lineTo(.062, .02); colG.lineTo(.05, -.036); colG.lineTo(.012, -.022);
-  for (const s of [-1, 1]) { const c = mesh(new THREE.ExtrudeGeometry(colG, { depth: .005, bevelEnabled: false }), shirt, s * .004, 1.387, .052, man); c.scale.x = s; c.rotation.set(-.38, s * .55, 0); c.material = std(0xf6eedb, .85, { side: THREE.DoubleSide }); }
-  const bow = new THREE.Group(); bow.position.set(0, 1.372, .074); bow.rotation.x = -.25; man.add(bow); const red = std(0xb5332b, .7);
-  for (const s of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(.026, .05, 20), red, s * .027, 0, 0, bow); w.rotation.z = s * Math.PI / 2; w.scale.z = .45; const w2 = mesh(ball, red, s * .049, 0, 0, bow); w2.scale.set(.007, .025, .011); } mesh(ball, std(0x8e241e, .7), 0, 0, .003, bow).scale.set(.0105, .012, .011);
+  const man = new THREE.Group(); G.add(man); pi = 0;
+  const skin = std(0xffffff, .55, { map: faceTex() }), skinP = std(0xe9b08c, .58), faceP = std(0xe9b08c, .55), skinD = std(0xdd8b70, .55), hairM = std(0x3b2418, .6), wool = std(0x2c6f73, .95), black = std(0x120d0a, .25);
+  // body: a barrel in a cardigan, set back a little so his tummy just meets the counter
+  const tp = [[0, .7], [.3, .72], [.335, .86], [.342, 1.0], [.332, 1.12], [.31, 1.21], [.278, 1.295], [.22, 1.365], [.15, 1.405], [.08, 1.425], [0, 1.43]].map(q => new THREE.Vector2(...q));
+  const lg = new THREE.LatheGeometry(new THREE.SplineCurve(tp).getPoints(48), 56), vt = cardiTex(); vt.wrapS = THREE.RepeatWrapping; vt.offset.x = .5;
+  { const p = lg.attributes.position, u = lg.attributes.uv; for (let i = 0; i < p.count; i++) u.setY(i, clamp((p.getY(i) - .95) / .46, 0, 1)); }
+  const torso = mesh(lg, std(0xffffff, .95, { map: vt }), 0, 0, -.1, man); torso.scale.z = .7;
+  const chin2 = mesh(ball, skinP, 0, 1.425, -.005, man); chin2.scale.set(.128, .042, .1);
+  const colM = std(0xfaf2de, .8, { side: THREE.DoubleSide }), colS = new THREE.Shape(); colS.moveTo(0, 0); colS.lineTo(.115, .03); colS.lineTo(.1, -.034); colS.lineTo(.03, -.05);
+  for (const s of [-1, 1]) { const c = mesh(new THREE.ExtrudeGeometry(colS, { depth: .006, bevelEnabled: false }), colM, s * .006, 1.392, .1, man); c.scale.x = s; c.rotation.set(-.5, s * .5, 0); }
+  // a tie that's too short and has a life of its own
+  const tie = new THREE.Group(); tie.position.set(0, 1.388, .112); man.add(tie);
+  { const m = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#8e2836'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6b65a'; for (let j = 0; j < 9; j++) for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(i * 18 + (j % 2 ? 9 : 0), j * 15 + 6, 3, 0, 7); g.fill(); } }); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.set(12, 6);
+    const tm = std(0xffffff, .7, { map: m }), s = new THREE.Shape(); s.moveTo(-.013, 0); s.lineTo(.013, 0); s.lineTo(.034, -.125); s.lineTo(0, -.16); s.lineTo(-.034, -.125); mesh(new THREE.ExtrudeGeometry(s, { depth: .006, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 2 }), tm, 0, 0, 0, tie); mesh(ball, std(0x8e2836, .7), 0, .004, .006, tie).scale.set(.02, .017, .013); }
 
   // head
   const head = new THREE.Group(); man.add(head); const face = new THREE.Group(); face.position.y = -NECK; head.add(face);
   const skull = mesh(headGeom(), skin, 0, 0, 0, face); skull.morphTargetInfluences = [0]; skull.frustumCulled = false;
-  for (const s of [-1, 1]) { const e = mesh(ball, skinP, s * .112, -.012, -.012, face); e.scale.set(.012, .036, .025); e.rotation.set(0, s * -.55, s * -.16); const e2 = mesh(ball, skinD, s * .1165, -.012, -.004, face, false); e2.scale.set(.0095, .025, .016); e2.rotation.copy(e.rotation); }
-  const nose = new THREE.Group(); nose.position.set(0, -.024, .1); nose.scale.setScalar(1.3); face.add(nose);
-  { const b = mesh(ball, skinP, 0, .012, .004, nose); b.scale.set(.0125, .036, .018); b.rotation.x = -.32; mesh(ball, skinD, 0, -.021, .021, nose).scale.set(.0175, .0155, .018); for (const s of [-1, 1]) mesh(ball, skinP, s * .012, -.025, .009, nose).scale.set(.0095, .0085, .011); }
+  const ears = [-1, 1].map(s => { const g = new THREE.Group(); g.position.set(s * .148, .012, -.012); g.rotation.set(0, s * -.62, s * -.2); face.add(g); mesh(ball, faceP, s * .012, 0, 0, g).scale.set(.0165, .054, .04); mesh(ball, skinD, s * .017, .002, .009, g, false).scale.set(.0135, .036, .025); mesh(ball, faceP, s * .021, -.008, .012, g, false).scale.set(.009, .018, .012); mesh(ball, faceP, s * .009, -.043, .008, g).scale.set(.013, .018, .017); return { s, g }; });
+  // a small turned-up nose
+  const nose = new THREE.Group(); nose.position.set(0, -.004, .133); face.add(nose);
+  { mesh(ball, faceP, 0, .012, 0, nose).scale.set(.016, .026, .017); mesh(ball, skinD, 0, -.006, .014, nose).scale.set(.0235, .0185, .0185); for (const s of [-1, 1]) { mesh(ball, skinD, s * .019, -.01, .004, nose).scale.set(.0125, .0115, .013); mesh(ball, black, s * .0095, -.0175, .0235, nose, false).scale.set(.0045, .0035, .0045); } }
   // eyes: the ball, an iris and pupil that turn with his gaze, and lids that slide over it
-  const eyes = [], irisM = std(0x4f8f6a, .35, { emissive: 0x12281c }), eyeW = std(0xfffaf0, .22, { emissive: 0x2a2622 }), lidM = std(0xecb896, .62, { side: THREE.DoubleSide });
+  const eyes = [], irisM = std(0x6b4a2c, .35, { emissive: 0x1a0f06 }), eyeW = std(0xfffaf2, .22, { emissive: 0x2a2622 }), lidM = std(0xe2a582, .6, { side: THREE.DoubleSide });
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); face.add(g); mesh(ball, eyeW, 0, 0, 0, g, false);
     const gaze = new THREE.Group(); g.add(gaze); const cap = (r, th, m) => { const c = mesh(new THREE.SphereGeometry(r, 28, 8, 0, 7, 0, th), m, 0, 0, 0, gaze, false); c.rotation.x = Math.PI / 2; return c; };
-    const iris = cap(1.012, .46, irisM), pup = cap(1.02, .25, black), hl = mesh(ball, new THREE.MeshBasicMaterial({ color: 0xffffff }), .2, .27, .965, g, false); hl.scale.setScalar(.1);
+    const iris = cap(1.012, .4, irisM), pup = cap(1.02, .25, black), hl = mesh(ball, new THREE.MeshBasicMaterial({ color: 0xffffff }), .2, .27, .965, g, false); hl.scale.setScalar(.1);
     const up = mesh(new THREE.SphereGeometry(1.07, 28, 12, 0, 7, 0, Math.PI / 2), lidM, 0, 0, 0, g, false), lo = mesh(new THREE.SphereGeometry(1.06, 28, 12, 0, 7, Math.PI / 2, Math.PI / 2), lidM, 0, 0, 0, g, false);
     eyes.push({ s, g, gaze, iris, pup, up, lo });
   }
-  // big round glasses
+  // small round wire glasses, always a touch too small for him
   const spec = new THREE.Group(); face.add(spec); const rims = [];
-  const lens = new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: .1, roughness: .05, depthWrite: false }), frameM = std(0x2b1a10, .28);
-  for (const s of [-1, 1]) { const g = new THREE.Group(); spec.add(g); mesh(new THREE.TorusGeometry(.049, .0052, 12, 44), frameM, 0, 0, 0, g); mesh(new THREE.CircleGeometry(.047, 36), lens, 0, 0, .001, g, false); const gl = mesh(new THREE.PlaneGeometry(.007, .034), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .26, depthWrite: false }), -.026, .016, .003, g, false); gl.rotation.z = -.6; const t = mesh(cyl, frameM, s * .053, .008, -.055, g); t.scale.set(.0035, .12, .0035); t.rotation.x = Math.PI / 2; t.rotation.z = s * .06; rims.push({ s, g }); }
-  const bridge = mesh(new THREE.TorusGeometry(.012, .0042, 8, 16, Math.PI), frameM, 0, .004, 0, spec);
+  const lens = new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: .09, roughness: .05, depthWrite: false }), frameM = std(0x8f7433, .3, { metalness: .75, emissive: 0x1c1404 });
+  for (const s of [-1, 1]) { const g = new THREE.Group(); spec.add(g); mesh(new THREE.TorusGeometry(.0515, .0034, 10, 48), frameM, 0, 0, 0, g); mesh(new THREE.CircleGeometry(.05, 36), lens, 0, 0, .001, g, false); const gl = mesh(new THREE.PlaneGeometry(.007, .034), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .24, depthWrite: false }), -.028, .018, .003, g, false); gl.rotation.z = -.6; const t = mesh(cyl, frameM, s * .073, .006, -.06, g); t.scale.set(.0028, .125, .0028); t.rotation.set(Math.PI / 2, 0, s * -.34); rims.push({ s, g }); }
+  const bridge = mesh(new THREE.TorusGeometry(.0165, .0034, 8, 18, Math.PI), frameM, 0, .004, 0, spec);
   // brows
-  const brows = [-1, 1].map(s => { const c = new THREE.CatmullRomCurve3([V(-.032, -.006, -.008), V(-.012, .004, .002), V(.012, .005, .002), V(.034, -.007, -.012)]), g = new THREE.TubeGeometry(c, 20, .0085, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .5 * Math.pow(Math.abs(p.getX(i)) / .034, 3), q = c.getPoint(clamp((p.getX(i) + .034) / .068, 0, 1)); p.setY(i, q.y + (p.getY(i) - q.y) * k); } g.computeVertexNormals(); return { s, m: mesh(g, hairM, 0, 0, 0, face) }; });
-  // hair: a mop of curls that stands on end when he's horrified
-  const curls = []; for (let i = 0; i < 150; i++) {
-    const a = rnd() * Math.PI * 2, c = Math.cos(a), lo = c > .55 ? .142 : c > .1 ? .085 : c > -.2 ? .035 : -.06, y = lerp(lo, .178, Math.pow(rnd(), .8)), [w, f, b] = prof(Math.min(y, .172));
-    if (c > .3 && Math.abs(Math.sin(a)) > .75 && y < .1) continue;
-    curls.push([Math.sin(a) * w * 1.02, y + .006 + (y > .13 ? .012 : 0), (c > 0 ? c * f : c * b) * 1.02, .019 + rnd() * .015]);
-  }
-  for (const [x, y, z, r] of [[-.03, .2, .05, .032], [.018, .208, .056, .034], [.055, .19, .045, .03], [-.066, .178, .035, .029], [.0, .214, .01, .036], [.03, .205, -.03, .036], [-.04, .206, -.02, .036], [-.012, .19, .078, .026], [.036, .182, .078, .024], [.1, .1, .01, .024], [-.1, .1, .01, .024], [.107, .062, .004, .018], [-.107, .062, .004, .018], [.05, .224, .02, .02], [-.022, .236, .03, .017]]) curls.push([x, y, z, r]);
+  const brows = [-1, 1].map(s => { const c = new THREE.CatmullRomCurve3([V(-.036, -.008, -.01), V(-.014, .006, .002), V(.012, .007, .002), V(.038, -.009, -.014)]), g = new THREE.TubeGeometry(c, 20, .0105, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .55 * Math.pow(Math.min(1, Math.abs(p.getX(i)) / .038), 3), q = c.getPoint(clamp((p.getX(i) + .038) / .076, 0, 1)); p.setY(i, q.y + (p.getY(i) - q.y) * k); } g.computeVertexNormals(); return { s, m: mesh(g, hairM, 0, 0, 0, face) }; });
+  // hair: thick at the sides, and a comb-over on top that gives up and stands on end when he's horrified
+  const curls = []; for (let i = 0; i < 120; i++) { const a = lerp(1.25, 5.03, rnd()), y = lerp(-.03, .125, rnd()), [w, f, b] = prof(y), c = Math.cos(a), sn = Math.sin(a); if (Math.abs(sn) > .8 && y < .045 && c > -.35) continue; curls.push([sn * w * 1.0, y, (c > 0 ? c * f : c * b), .017 + rnd() * .012]); }
+  for (const s of [-1, 1]) for (const [y, z, r] of [[.075, .045, .016], [.052, .05, .014], [.03, .05, .012], [.01, .048, .01], [.098, .03, .019], [.112, .05, .016]]) { const [w, f] = prof(y); curls.push([s * w * Math.sqrt(1 - (z / f) ** 2) * 1.01, y, z, r]); }
   const hair = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), hairM, curls.length); hair.castShadow = hair.receiveShadow = true; hair.frustumCulled = false; face.add(hair);
   { const c = new THREE.Color(); curls.forEach((q, i) => hair.setColorAt(i, c.setHSL(0, 0, .8 + rnd() * .2))); }
-  const pencil = new THREE.Group(); pencil.position.set(.112, .04, .01); pencil.rotation.set(1.25, -.12, 0); face.add(pencil); mesh(cyl, std(0xe8b52e, .5), 0, 0, 0, pencil).scale.set(.0045, .13, .0045); mesh(new THREE.ConeGeometry(.0045, .014, 10), std(0xf0d3a4, .7), 0, .072, 0, pencil); mesh(cyl, std(0xe08a86, .6), 0, -.069, 0, pencil).scale.set(.0047, .01, .0047);
-  // mouth: the inside, two front teeth, a tongue and lips, all re-shaped as it moves
-  const MC = 22, MR = 7, mg = new THREE.BufferGeometry(), mpos = new Float32Array((MC + 1) * (MR + 1) * 3), mix = [], mcol = new Float32Array(mpos.length);
-  for (let j = 0; j <= MR; j++) for (let i = 0; i <= MC; i++) { const k = (j * (MC + 1) + i) * 3, e = Math.min(j / MR, 1 - j / MR, i / MC, 1 - i / MC) * 2, d = 1 - .72 * Math.min(1, e * 2.2); mcol[k] = .4 * d; mcol[k + 1] = .06 * d; mcol[k + 2] = .06 * d; if (i < MC && j < MR) { const a = j * (MC + 1) + i, b = a + MC + 1; mix.push(a, b, a + 1, a + 1, b, b + 1); } }
+  { // each strand is a flattened tube with two shapes: combed across, and straight up
+    const pos = [], up = [], ix = [], N = 17, S = 16, C = 7; let base = 0; const tube = (pts, r, out) => { const c = new THREE.CatmullRomCurve3(pts), fr = c.computeFrenetFrames(S, false); for (let j = 0; j <= S; j++) { const q = c.getPointAt(j / S), rr = r * (1 - .75 * Math.pow(j / S, 3)) * (.7 + .3 * Math.min(1, j / 3)); for (let i = 0; i <= C; i++) { const a = i / C * Math.PI * 2, v = fr.normals[j].clone().multiplyScalar(Math.cos(a) * rr).addScaledVector(fr.binormals[j], Math.sin(a) * rr); out.push(q.x + v.x, q.y + v.y, q.z + v.z); } } };
+    const dome = (ph, be, k = 1) => V(.143 * k * Math.sin(ph) * Math.cos(be), .058 + .151 * k * Math.cos(ph) * Math.cos(be), .136 * k * Math.sin(be));
+    for (let n = 0; n < N; n++) { const be = lerp(-1.05, .76, n / (N - 1)), j = rnd(), e = lerp(1.05, 1.32, j), k = 1.01 + rnd() * .025, flat = []; for (let i = 0; i <= 7; i++) flat.push(dome(lerp(-1.32, e, i / 7), be + Math.sin(i * .9 + j * 6) * .035 + (i / 7) ** 2 * .06, k)); tube(flat, .0125, pos);
+      const a = lerp(-.95, .95, ((n * 7) % N) / (N - 1)), r0 = dome(a, be * .8, .97), d = V(Math.sin(a) * .85, 1, Math.sin(be) * .45).normalize(), L = .1 + rnd() * .09, st = []; for (let i = 0; i <= 7; i++) { const t = i / 7; st.push(r0.clone().addScaledVector(d, L * t).add(V(Math.sin(t * 7 + j * 9) * .012 * t, 0, Math.cos(t * 6 + j * 5) * .01 * t))); } tube(st, .0105, up);
+      for (let j2 = 0; j2 < S; j2++) for (let i = 0; i < C; i++) { const p = base + j2 * (C + 1) + i, q = p + C + 1; ix.push(p, q, p + 1, p + 1, q, q + 1); } base += (S + 1) * (C + 1); }
+    const mk = a => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; }, g = mk(pos), o = mk(up); g.morphAttributes.position = [o.attributes.position]; g.morphAttributes.normal = [o.attributes.normal];
+    const m = hairM.clone(); m.side = THREE.DoubleSide; man.userData.comb = mesh(g, m, 0, 0, 0, face); man.userData.comb.morphTargetInfluences = [0]; man.userData.comb.frustumCulled = false; }
+  // the one curl that never lies down
+  const curl = new THREE.Group(); curl.position.set(.108, .135, .055); face.add(curl);
+  for (const [r, x, y, z, t] of [[.021, .012, .012, .006, 0], [.016, .03, -.008, .012, 1], [.014, .006, .034, -.004, 2]]) { const pts = []; for (let i = 0; i <= 26; i++) { const a = i / 26 * 9 + t, q = r * (1 - i / 34); pts.push(V(x + Math.cos(a) * q, y + Math.sin(a) * q, z + i * .0006)); } mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .0065, 7), hairM, 0, 0, 0, curl); }
+
+  // mouth: the inside, two rows of teeth, a tongue and lips, all re-shaped as it moves
+  const MC = 28, MR = 7, mg = new THREE.BufferGeometry(), mpos = new Float32Array((MC + 1) * (MR + 1) * 3), mix = [], mcol = new Float32Array(mpos.length);
+  for (let j = 0; j <= MR; j++) for (let i = 0; i <= MC; i++) { const k = (j * (MC + 1) + i) * 3, e = Math.min(j / MR, 1 - j / MR, i / MC, 1 - i / MC) * 2, d = 1 - .72 * Math.min(1, e * 2.2); mcol[k] = .34 * d; mcol[k + 1] = .05 * d; mcol[k + 2] = .06 * d; if (i < MC && j < MR) { const a = j * (MC + 1) + i, b = a + MC + 1; mix.push(a, b, a + 1, a + 1, b, b + 1); } }
   mg.setAttribute('position', new THREE.BufferAttribute(mpos, 3)); mg.setAttribute('color', new THREE.BufferAttribute(mcol, 3)); mg.setIndex(mix);
   const cave = mesh(mg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0, face, false); cave.frustumCulled = false; cave.receiveShadow = false;
-  const LN = 44, LR = 8, lpg = new THREE.BufferGeometry(), lpos = new Float32Array((LN + 1) * (LR + 1) * 3), lix = []; for (let j = 0; j < LN; j++) for (let i = 0; i < LR; i++) { const a = j * (LR + 1) + i, b = a + LR + 1; lix.push(a, b, a + 1, a + 1, b, b + 1); }
-  lpg.setAttribute('position', new THREE.BufferAttribute(lpos, 3)); lpg.setIndex(lix); const lips = mesh(lpg, std(0xd8836a, .5, { side: THREE.DoubleSide }), 0, 0, 0, face, false); lips.frustumCulled = false;
-  const toothM = std(0xfffbee, .3, { emissive: 0x2c2a24 }), teeth = [-1, 1].map(s => { const t = mesh(new THREE.BoxGeometry(1, 1, 1, 3, 3, 1), toothM, 0, 0, 0, face, false); t.userData.s = s; return t; }), tongue = mesh(ball, std(0xd9605c, .45), 0, 0, 0, face, false);
+  const LN = 56, LR = 8, lpg = new THREE.BufferGeometry(), lpos = new Float32Array((LN + 1) * (LR + 1) * 3), lix = []; for (let j = 0; j < LN; j++) for (let i = 0; i < LR; i++) { const a = j * (LR + 1) + i, b = a + LR + 1; lix.push(a, b, a + 1, a + 1, b, b + 1); }
+  lpg.setAttribute('position', new THREE.BufferAttribute(lpos, 3)); lpg.setIndex(lix); const lips = mesh(lpg, std(0xc56a58, .5, { side: THREE.DoubleSide }), 0, 0, 0, face, false); lips.frustumCulled = false;
+  const toothM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, emissive: 0x2a2822, side: THREE.DoubleSide }), TC = 96, TN = [9, 8];
+  const teeth = TN.map((n, r) => { const g = new THREE.BufferGeometry(), a = new Float32Array((TC + 1) * 6), c = new Float32Array((TC + 1) * 6), x = []; for (let i = 0; i <= TC; i++) { const f = Math.abs(((i / TC * n) % 1) * 2 - 1), v = f > .86 ? .5 : 1; for (let j = 0; j < 2; j++) { c[i * 6 + j * 3] = v; c[i * 6 + j * 3 + 1] = v * .97; c[i * 6 + j * 3 + 2] = v * .87; } if (i < TC) x.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); } g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const nn = new Float32Array(a.length); for (let i = 2; i < nn.length; i += 3) nn[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setIndex(x); const m = mesh(g, toothM, 0, 0, 0, face, false); m.frustumCulled = false; m.receiveShadow = false; return { m, a, n, top: !r }; });
+  const tongue = mesh(ball, std(0xd0555a, .45), 0, 0, 0, face, false);
+  // sweat on his forehead, and tears that go everywhere
+  const drop = new THREE.LatheGeometry([[0, 1.9], [.16, 1.35], [.5, .6], [.72, 0], [.6, -.5], [.3, -.78], [0, -.85]].map(q => new THREE.Vector2(...q)), 12), wet = std(0xbfe6ff, .08, { transparent: true, opacity: .82, emissive: 0x3a6a86, depthWrite: false });
+  const sweat = new THREE.InstancedMesh(drop, wet, 9), tears = new THREE.InstancedMesh(drop, wet, 36); for (const q of [sweat, tears]) { q.frustumCulled = false; q.visible = false; face.add(q); }
 
-  // arms and hands
-  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 14), UPR = .19, FORE = .195;
+  // arms and hands: plump, with rolled-up sleeves
+  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 16);
   const arms = [-1, 1].map(s => {
-    const up = mesh(cap(.034, UPR - .03), shirt, 0, 0, 0, man), fo = mesh(cap(.026, FORE - .05), shirt, 0, 0, 0, man), cuff = mesh(cyl, std(0xf6eedb, .8), 0, 0, 0, man); cuff.scale.set(.03, .022, .03);
-    const hand = new THREE.Group(); man.add(hand); hand.scale.x = s; const palm = mesh(ball, skinP, 0, .034, 0, hand); palm.scale.set(.027, .038, .0135);
-    const wr = mesh(ball, skinP, 0, .002, 0, hand); wr.scale.set(.0165, .022, .0135);
-    const fing = [0, 1, 2, 3].map(i => { const L = [.032, .036, .033, .026][i], a = new THREE.Group(); a.position.set(-.0195 + i * .013, .064 - Math.abs(i - 1.4) * .0035, 0); hand.add(a); mesh(cap(.0068, L - .006), skinP, 0, L / 2, 0, a); const b = new THREE.Group(); b.position.y = L; a.add(b); mesh(cap(.0062, L * .8 - .006), skinP, 0, L * .4, 0, b); return { a, b, sp: (i - 1.5) * .5 }; });
-    const th = new THREE.Group(); th.position.set(-.022, .024, .004); th.rotation.set(.25, 0, .75); hand.add(th); mesh(cap(.0078, .034), skinP, 0, .02, 0, th);
-    return { s, up, fo, cuff, hand, fing, th, pos: V(s * .17, TOP, .2), q: new THREE.Quaternion(), c: .12, i: .12, sp: 0, vel: V(0, 0, 0) };
+    const up = mesh(cap(.068, UPR - .06), wool, 0, 0, 0, man), fo = mesh(cap(.0455, FORE - .06), skinP, 0, 0, 0, man), cuff = mesh(new THREE.TorusGeometry(.05, .017, 10, 26), std(0x1f5458, .95), 0, 0, 0, man);
+    const hand = new THREE.Group(); man.add(hand); hand.scale.set(s * 1.32, 1.32, 1.32); const palm = mesh(ball, skinP, 0, .032, 0, hand); palm.scale.set(.034, .038, .02);
+    mesh(ball, skinP, 0, .002, 0, hand).scale.set(.029, .026, .024);
+    const fing = [0, 1, 2, 3].map(i => { const L = [.026, .029, .027, .022][i], a = new THREE.Group(); a.position.set(-.0235 + i * .0157, .056 - Math.abs(i - 1.4) * .004, 0); hand.add(a); mesh(cap(.0092, L - .008), skinP, 0, L / 2, 0, a); const b = new THREE.Group(); b.position.y = L; a.add(b); mesh(cap(.0085, L * .75 - .008), skinP, 0, L * .36, 0, b); return { a, b, sp: (i - 1.5) * .5 }; });
+    const th = new THREE.Group(); th.position.set(-.027, .024, .006); hand.add(th); mesh(cap(.0108, .03), skinP, 0, .02, 0, th);
+    return { s, up, fo, cuff, hand, fing, th, pos: V(s * .2, TOP, .2), q: new THREE.Quaternion(), c: .12, i: .12, sp: 0, t: 0 };
   });
 
   /* bits that fly about while he's working */
@@ -209,7 +243,8 @@ export function createDesk(R, H) {
   const spark = new THREE.Points(spG, new THREE.PointsMaterial({ map: dotTex, color: 0xffe6a0, size: .045, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); spark.frustumCulled = false; spark.visible = false; G.add(spark);
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
-  const D = { R, G, man, head, face, skull, eyes, spec, rims, bridge, brows, hair, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, tongue, arms, torso, neck, adam, bow, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, pencil, dome, glow,
+  const tint = [skin, faceP, skinD, lidM].map(m => [m, m.color.clone()]);
+  const D = { R, G, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   mouth(D); hairPose(D, 0); setMood(D, 'idle'); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
   return D;
@@ -217,102 +252,121 @@ export function createDesk(R, H) {
 
 /* ---------------- posing ---------------- */
 export function setMood(D, m, sev) {
-  const o = { ...REST, ...(m === 'shock' ? shock(sev || 0) : MOOD[m] || {}) }; D.mood = m; D.sev = sev || 0;
-  for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (m === 'shock') D.blink = 9;
+  const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : MOOD[m] || {}) }; D.mood = m; D.sev = sev || 0;
+  for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (o.eye > 1.25) { D.blink = 9; D.bl = 0; D.K.eye.d += 5; D.K.hx.d -= 1.2; } else D.blink = Math.min(D.blink, 1.5);
 }
 function mouth(D) {
-  const { K, mpos, lpos, MC, MR, LN, LR } = D, J = clamp(K.jaw.v, 0, 1.15), W = Math.max(.012, K.mw.v * (1 - .1 * J)), sml = K.smile.v, open = J * DROP;
-  const Z = (x, y) => frontZ(x, unJaw(y, J)) - (y < MOUTH ? .012 * J * clamp((MOUTH - y) / Math.max(.001, J * DROP), 0, 1) : 0) + .0045 * Math.min(1, J * 4), th = .0045 + .0012 * J;
-  const top = u => MOUTH + sml * .02 * (u * u - .35), arch = u => Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 2.4)));
-  const lift = open * .1, yT = u => top(u) + lift * arch(u), yB = u => top(u) - open * .93 * arch(u) - .0012 * arch(u);
+  const { K, mpos, lpos, MC, MR, LN, LR } = D, T = D.time || 0, J = clamp(K.jaw.v, 0, 1.15), gr = clamp(K.gr.v, 0, 1.6), W = Math.max(.014, K.mw.v * (1 - .06 * J)), sml = K.smile.v, open = J * DROP, sq = 2.3 + 3.2 * clamp(K.sq.v, 0, 1), wv = K.wave.v, wb = K.wob.v;
+  const Z = (x, y) => frontZ(x, unJaw(y, J)) - (y < MOUTH ? .012 * J * clamp((MOUTH - y) / Math.max(.001, J * DROP), 0, 1) : 0) + .0045 * Math.min(1, J * 4 + gr), th = .0052 + .0014 * Math.min(1, J + gr * .5);
+  const arch = u => Math.sqrt(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(u)), sq))), w1 = W / .1;
+  const mid = u => MOUTH + sml * .026 * w1 * (u * u - .35) + wv * .017 * w1 * Math.sin(u * 2.5) + wb * .0022 * Math.sin(u * 8 + T * 21) * (.4 + .6 * w1);
+  const yT = u => mid(u) + (open * .12 + gr * .017) * arch(u) + wv * gr * .006 * Math.sin(u * 5), yB = u => mid(u) - (open * .92 + gr * .021 + .0012) * arch(u) + wv * gr * .006 * Math.sin(u * 5 + .6);
   for (let j = 0; j <= MR; j++) for (let i = 0; i <= MC; i++) { const u = i / MC * 2 - 1, k = (j * (MC + 1) + i) * 3, y = lerp(yT(u), yB(u), j / MR), x = u * W; mpos[k] = x; mpos[k + 1] = y; mpos[k + 2] = Z(x, y) + .0022; }
-  D.cave.geometry.attributes.position.needsUpdate = true; D.cave.visible = open > .002;
+  const gap = yT(0) - yB(0); D.cave.geometry.attributes.position.needsUpdate = true; D.cave.visible = gap > .004;
   for (let j = 0; j <= LN; j++) {
-    const a = j / LN * Math.PI * 2, u = Math.cos(a), up = Math.sin(a) >= 0, x = u * W, y = up ? yT(u) : yB(u), z = Z(x, y) + .0015, r = th * (.45 + .55 * arch(u)) * (up ? .85 : 1.1);
-    // a little tube round the outline of his mouth
-    const nx = u * .5, ny = up ? .87 : -.87, nl = Math.hypot(nx, ny);
+    const a = j / LN * Math.PI * 2, u = Math.cos(a), up = Math.sin(a) >= 0, x = u * W, y = up ? yT(u) : yB(u), z = Z(x, y) + .0015, r = th * (.5 + .5 * arch(u)) * (up ? .85 : 1.15);
+    const nx = u * .5, ny = up ? .87 : -.87, nl = Math.hypot(nx, ny);      // a little tube round the outline of his mouth
     for (let i = 0; i <= LR; i++) { const b = i / LR * Math.PI * 2, k = (j * (LR + 1) + i) * 3, c = Math.cos(b) * r, s = Math.sin(b) * r; lpos[k] = x + nx / nl * c; lpos[k + 1] = y + ny / nl * c; lpos[k + 2] = z + s; }
   }
   D.lips.geometry.attributes.position.needsUpdate = true; D.lips.geometry.computeVertexNormals();
-  for (const t of D.teeth) { const h = clamp(open * .5, .0, .019), w = .0125; t.visible = open > .006; t.scale.set(w, Math.max(.001, h), .004); t.position.set(t.userData.s * w * .53, yT(0) - h / 2 - .001, Z(.006, yT(0) - h / 2) + .0045); }
-  D.tongue.visible = open > .02; D.tongue.scale.set(W * .62, clamp(open * .2, .003, .024), .007); D.tongue.position.set(0, yB(0) + D.tongue.scale.y * .9, Z(0, yB(0) + .012) + .0015);
+  const cl = clamp(K.cl.v, 0, 1);
+  for (const t of D.teeth) {
+    t.m.visible = gap > .007; const TC = D.TC;
+    for (let i = 0; i <= TC; i++) { const u = lerp(-.95, .95, i / TC), x = u * W, a = yT(u), b = yB(u), g = Math.max(0, a - b), f = Math.abs(((i / TC * t.n) % 1) * 2 - 1), sc = .76 + .24 * Math.sqrt(1 - f * f * .98), h = lerp(Math.min(g * .42, t.top ? .025 : .021), g * .51, cl) * lerp(sc, .5 + .5 * sc, cl), y0 = t.top ? a : b, y1 = t.top ? a - h : b + h, k = i * 6; t.a[k] = t.a[k + 3] = x; t.a[k + 1] = y0; t.a[k + 4] = y1; t.a[k + 2] = Z(x, y0) + .0032; t.a[k + 5] = Z(x, y1) + .0042; }
+    t.m.geometry.attributes.position.needsUpdate = true;
+  }
+  D.tongue.visible = open > .025 && cl < .25; D.tongue.scale.set(W * .6, clamp(open * .24, .004, .03), .006); D.tongue.position.set(0, yB(0) + D.tongue.scale.y * .9, Z(0, yB(0) + .014) + .001 + Math.sin(T * 26) * .0006 * J);
   D.skull.morphTargetInfluences[0] = J;
 }
-const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = V(1, 1, 1), P3 = V(0, 0, 0), E = new THREE.Euler();
+const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = V(1, 1, 1), P3 = V(0, 0, 0), E = new THREE.Euler(), PQ = V(0, 0, 0);
 function hairPose(D, f) {
-  if (Math.abs(f - D.hz) < .004) return; D.hz = f;
-  D.curls.forEach(([x, y, z, r], i) => {
-    const k = Math.max(0, f), up = sm(.02, .2, y), j = PERM[i % 400], len = 1 + k * up * (1.1 + j * 1.5);
-    // standing on end: each curl stretches outwards from the middle of his head
-    const d = P3.set(x, y - .04, z).normalize(); S3.set(r * (1 - .22 * k * up), r * len, r * (1 - .22 * k * up)); Q.setFromUnitVectors(V(0, 1, 0), d); const o = r * (len - 1) * .85;
-    M4.compose(V(x + d.x * o, y + d.y * o, z + d.z * o), Q, S3); D.hair.setMatrixAt(i, M4);
+  if (Math.abs(f - D.hz) < .004) return; D.hz = f; const k = Math.max(0, f);
+  D.curls.forEach(([x, y, z, r], i) => { // the sides stick out like a startled cat
+    const j = PERM[i % 400], len = 1 + k * (.7 + j * 1.5), d = P3.set(x, y * .6, z * .6).normalize(); S3.set(r * (1 - .2 * k), r * len, r * (1 - .2 * k)); Q.setFromUnitVectors(UP, d); const o = r * (len - 1) * .85;
+    M4.compose(PQ.set(x + d.x * o, y + d.y * o, z + d.z * o), Q, S3); D.hair.setMatrixAt(i, M4);
   }); D.hair.instanceMatrix.needsUpdate = true;
+  D.comb.morphTargetInfluences[0] = clamp(f, -.06, 1.25); D.curl.scale.set(1 - .1 * k, 1 + .9 * k, 1); D.curl.rotation.z = -.35 * k;
 }
 const UP = V(0, 1, 0);
 function between(m, a, b) { m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize()); }
+const POLE = V(0, 0, 0);
 function armTo(D, A, dt, sh) {
-  const h = HAND[D.hands] || HAND.rest, one = h.o && A.s < 0, o = one ? HAND[h.o] : h, s = A.s, t = D.time, tg = V(o.p[0] * s, o.p[1], o.p[2]); let [rx, ry, rz] = o.r;
-  if (D.hands === 'wag' && !one) { rz += Math.sin(t * 11) * .26 * (D.talk ? 1 : .25); tg.x += Math.sin(t * 11) * .012; tg.y += Math.sin(t * 5) * .014; }
-  if (D.hands === 'fists') { tg.y += Math.sin(t * 17 + s) * .014 * (D.talk ? 1.6 : 1); }
-  if (D.hands === 'why') tg.y += Math.sin(t * 6) * .018 * (D.talk ? 1 : .2);
-  if (D.hands === 'poke' && !one) tg.y += Math.max(0, Math.sin(t * 5)) * .035;
-  if (D.hands === 'hair') { tg.x += Math.sin(t * 9) * .006 * s; }
-  // hands on his head move with it
-  const hd = ['cheeks', 'hair', 'facepalm', 'gasp', 'chin'].includes(D.hands) && !one; if (hd) { tg.y += D.K.jaw.v * (D.hands === 'cheeks' ? -.02 : 0) + D.head.position.y - (HEAD.y + NECK) - D.man.position.y * 0; tg.z += D.head.position.z - HEAD.z; tg.x += D.K.hy.v * .1; }
+  const h = HAND[D.hands] || HAND.rest, one = h.o && A.s < 0, o = one ? HAND[h.o] : h, name = one ? h.o : D.hands, s = A.s, t = D.time, tg = V(o.p[0] * s, o.p[1], o.p[2]), sk = D.K.shake.v; let [rx, ry, rz] = o.r;
+  if (name === 'wring') { const a = t * 3.1 + (s > 0 ? 0 : 1.6); tg.x += Math.sin(a) * .012; tg.y += Math.cos(a) * .012 + s * .012; tg.z += s * .012; rz += Math.sin(a) * .16; }
+  if (name === 'chest') tg.y += Math.sin(t * 9 + s) * .005 * (1 + sk * 2) + s * .03;
+  if (name === 'beside') { tg.x += Math.sin(t * 31 + s) * .009 * sk; tg.y += Math.sin(t * 27 + s * 2) * .011 * sk; rz += Math.sin(t * 29) * .1 * sk; }
+  if (name === 'nails') { tg.y += Math.sin(t * 24 + s * 1.6) * .0055; tg.x += Math.sin(t * 19) * .003; }
+  if (name === 'poke') tg.y += Math.max(0, Math.sin(t * 5)) * .035;
+  if (name === 'hair') tg.x += Math.sin(t * 12) * .008 * s;
+  if (name === 'thumb') { tg.y += Math.sin(t * 13) * .006; rz += Math.sin(t * 17) * .05; }
+  if (name === 'swoon') tg.y += Math.sin(t * 2) * .006;
+  if (o.h) { const c = P3.set(tg.x - 0, tg.y - (HEAD.y + NECK), tg.z - HEAD.z).applyEuler(D.head.rotation); tg.copy(c).add(D.head.position); if (name === 'nails') tg.y -= D.K.jaw.v * .03; }
+  if (o.w) tg.y -= D.man.position.y;
   tg.x += sh * .5; const k = 1 - Math.exp(-dt * 13); A.pos.lerp(tg, k); E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); if (s < 0) { Q.y *= -1; Q.z *= -1; } A.q.slerp(Q, k);
-  A.c = lerp(A.c, o.c, k); A.i = lerp(A.i, o.i != null ? o.i : o.c, k); A.sp = lerp(A.sp, o.s || 0, k);
-  const S = V(s * .128, 1.318 + D.K.shake.v * .012, -.005), W = A.pos.clone(); let d = W.distanceTo(S); const mx = UPR_ + FORE_ - .004; if (d > mx) { W.sub(S).multiplyScalar(mx / d).add(S); d = mx; }
-  const a = (UPR_ * UPR_ - FORE_ * FORE_ + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, UPR_ * UPR_ - a * a)), dir = W.clone().sub(S).normalize(), pole = V(s * .8, -.75, .12).addScaledVector(dir, -V(s * .8, -.75, .12).dot(dir)).normalize(), el = S.clone().addScaledVector(dir, a).addScaledVector(pole, hh);
-  between(A.up, S, el); between(A.fo, el, W); A.cuff.position.copy(W).addScaledVector(W.clone().sub(el).normalize(), -.012); A.cuff.quaternion.copy(A.fo.quaternion); A.hand.position.copy(W); A.hand.quaternion.copy(A.q);
-  A.fing.forEach((f, i) => { const c = i === 0 ? A.i : A.c; f.a.rotation.set(c * .85, 0, -f.sp * A.sp); f.b.rotation.x = c * 1.05; }); A.th.rotation.set(.25 + A.c * .35, 0, .75 - A.c * .35);
+  A.c = lerp(A.c, o.c, k); A.i = lerp(A.i, o.i != null ? o.i : o.c, k); A.sp = lerp(A.sp, o.s || 0, k); A.t = lerp(A.t, o.t || 0, k);
+  const S = V(s * .262, 1.285 + sk * .012 + D.K.puff.v * .01, -.07), W = A.pos.clone(); let d = W.distanceTo(S); const mx = UPR + FORE - .004; if (d > mx) { W.sub(S).multiplyScalar(mx / d).add(S); d = mx; }
+  const a = (UPR * UPR - FORE * FORE + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, UPR * UPR - a * a)), dir = W.clone().sub(S).normalize(); POLE.set(s * .7, -.8, .1); const pole = POLE.clone().addScaledVector(dir, -POLE.dot(dir)).normalize(), el = S.clone().addScaledVector(dir, a).addScaledVector(pole, hh);
+  between(A.up, S, el); between(A.fo, el, W); A.cuff.position.copy(el).lerp(W, .2); A.cuff.quaternion.setFromUnitVectors(FWD, P3.copy(W).sub(el).normalize()); A.hand.position.copy(W); A.hand.quaternion.copy(A.q);
+  A.fing.forEach((f, i) => { const c = i === 0 ? A.i : A.c; f.a.rotation.set(c * .85, 0, -f.sp * A.sp); f.b.rotation.x = c * 1.05; }); A.th.rotation.set(lerp(.25 + A.c * .35, 0, A.t), 0, lerp(.75 - A.c * .35, 1.45, A.t));
 }
-const UPR_ = .19, FORE_ = .205;
+const UPR = .225, FORE = .225, FWD = V(0, 0, 1), TINT = new THREE.Color();
 
 export function deskTick(D, dt, time) {
   D.time = time; const K = D.K; D.st += dt;
-  // blinking, fidgeting and looking about when nothing's happening
-  D.blink -= dt; if (D.blink < 0) { D.bl = 1; D.blink = 1.6 + Math.random() * 3.6; } D.bl = Math.max(0, D.bl - dt * 7);
-  const calm = D.mood === 'idle' || D.mood === 'greet';
-  if (calm && !D.talk) { D.fid -= dt; if (D.fid < 0) { D.fid = 2 + Math.random() * 3; const r = Math.random(); K.lx.t = r < .5 ? 0 : (Math.random() - .5) * 1.1; K.ly.t = r < .5 ? 0 : (Math.random() - .6) * .5; K.hy.t = K.lx.t * .3; K.hz.t = (Math.random() - .5) * .12; if (r > .85) K.gl.d = 4; } }
-  if (D.look) { D.look.t -= dt; if (D.look.t <= 0) { D.look = null; if (calm) K.lx.t = K.ly.t = K.hy.t = 0; } else { K.lx.t = D.look.x; K.ly.t = D.look.y; K.hy.t = D.look.x * .35; } }
+  // blinking, fidgeting and glancing about nervously when nothing's happening
+  D.blink -= dt; if (D.blink < 0) { D.bl = 1; D.blink = Math.random() < .25 ? .22 : 1.2 + Math.random() * 2.8; } D.bl = Math.max(0, D.bl - dt * 7);
+  const calm = LOOSE.includes(D.mood);
+  if (calm && !D.talk) { D.fid -= dt; if (D.fid < 0) { D.fid = .8 + Math.random() * 2; const r = Math.random(); K.lx.t = r < .4 ? 0 : (Math.random() < .5 ? -1 : 1) * (.4 + Math.random() * .6); K.ly.t = r < .4 ? 0 : (Math.random() - .6) * .5; K.hy.t = K.lx.t * .22; K.hz.t = (Math.random() - .5) * .1; if (r > .85) K.gl.d = 4; } }
+  if (D.look) { D.look.t -= dt; if (D.look.t <= 0) { D.look = null; if (calm) K.lx.t = K.ly.t = K.hy.t = 0; } else { K.lx.t = D.look.x; K.ly.t = D.look.y; K.hy.t = D.look.x * .3; } }
   // talking: his jaw goes a syllable at a time
-  D.tkT -= dt; if (D.talk && D.tkT < 0) { D.tkT = .07 + Math.random() * .08; D.tk = D.tk > .08 ? .02 : .1 + Math.random() * (D.mood === 'furious' ? .32 : .17); D.tw = (Math.random() - .5) * .012; if (Math.random() < .12) K.hx.d += .5; } if (!D.talk) { D.tk = 0; D.tw = 0; }
-  const snap = D.mood === 'shock' || D.mood === 'poked';
-  for (const k in K) { const q = K[k], tg = q.t + (k === 'jaw' ? D.tk : k === 'mw' ? D.tw || 0 : 0), st = k === 'jaw' && D.talk ? 900 : k === 'y' ? 90 : snap ? 330 : 120, c = k === 'jaw' && D.talk ? 45 : k === 'y' ? 14 : snap ? 17 : 16; const n = Math.max(1, Math.ceil(dt / .012)); for (let i = 0; i < n; i++) { q.d += ((tg - q.v) * st - q.d * c) * dt / n; q.v += q.d * dt / n; } }
-  const br = Math.sin(time * 1.7), sh = K.shake.v * Math.sin(time * 47) * .006, sh2 = K.shake.v * Math.sin(time * 39 + 1) * .02;
-  if (D.work) K.y.t = -.735 + Math.abs(Math.sin(time * 6.3)) * .05 + (Math.sin(time * 1.9) > .75 ? .16 : 0);
-  D.man.position.set(sh + (D.work ? Math.sin(time * 2.3) * .07 : 0), K.y.v, 0);
-  D.torso.rotation.x = K.fw.v * .9; D.torso.scale.x = 1 + br * .006; D.torso.scale.z = .68 * (1 + br * .012);
-  D.head.position.set(0, HEAD.y + NECK + br * .0025 - Math.abs(K.fw.v) * .12, HEAD.z + K.fw.v); D.head.rotation.set(K.hx.v + sh2 * .4 + (D.talk ? Math.sin(time * 7) * .02 : 0), K.hy.v + sh2, K.hz.v + (D.talk ? Math.sin(time * 4.3) * .035 : 0));
-  D.neck.position.z = -.005 + K.fw.v * .5; D.neck.rotation.x = K.fw.v * 3; D.adam.position.y = 1.425 + (D.talk ? Math.sin(time * 13) * .004 : 0); D.adam.position.z = .028 + K.fw.v * .5; D.bow.position.z = .074 + K.fw.v * .22;
+  D.tkT -= dt; if (D.talk && D.tkT < 0) { D.tkT = .06 + Math.random() * .07; D.tk = D.tk > .08 ? .02 : .1 + Math.random() * .2; D.tw = (Math.random() - .5) * .014; if (Math.random() < .12) K.hx.d += .4; } if (!D.talk) { D.tk = 0; D.tw = 0; }
+  const snap = K.eye.t > 1.25;
+  for (const k in K) { const q = K[k], base = k === 'jaw' && D.talk && q.t > .4 ? q.t * .72 : q.t, tg = base + (k === 'jaw' ? D.tk : k === 'mw' ? D.tw || 0 : 0), tk = k === 'jaw' && D.talk, soft = k === 'pale' || k === 'sweat' || k === 'tears' || k === 'zoom', st = tk ? 900 : k === 'y' ? (D.mood === 'faint' ? 60 : 110) : soft ? 40 : snap ? 330 : 120, c = tk ? 45 : k === 'y' ? 15 : soft ? 12 : snap ? 17 : 16; const n = Math.max(1, Math.ceil(dt / .012)); for (let i = 0; i < n; i++) { q.d += ((tg - q.v) * st - q.d * c) * dt / n; q.v += q.d * dt / n; } }
+  const pant = .35 + K.sweat.v * .65, br = Math.sin(time * (1.7 + K.sweat.v * 4)), T = K.shake.v, sh = T * Math.sin(time * 47) * .005, sh2 = T * Math.sin(time * 39 + 1) * .017, sw = K.sway.v * Math.sin(time * 1.9);
+  if (D.work) K.y.t = -.76 + Math.abs(Math.sin(time * 6.3)) * .05 + (Math.sin(time * 1.9) > .75 ? .2 : 0);
+  D.man.position.set(sh + sw * .04 + (D.work ? Math.sin(time * 2.3) * .06 : 0), K.y.v, 0); D.man.rotation.z = 0;
+  const pf = clamp(K.puff.v, -.1, 1.2); D.torso.rotation.x = K.fw.v * .5; D.torso.scale.set(1 + br * .007 * pant + pf * .02, 1, .7 * (1 + br * .014 * pant + pf * .04));
+  D.head.position.set(sw * .02, HEAD.y + NECK + br * .003 * pant - Math.abs(K.fw.v) * .1, HEAD.z + K.fw.v); D.head.rotation.set(K.hx.v + sh2 * .4 + (D.talk ? Math.sin(time * 7) * .018 : 0), K.hy.v + sh2, K.hz.v + sw * .1 + (D.talk ? Math.sin(time * 4.3) * .025 : 0));
+  D.chin2.position.z = -.005 + K.fw.v * .5; D.tie.position.z = .112 + K.jaw.v * .05 + K.fw.v * .2; D.tie.position.y = 1.388 - K.jaw.v * .1; D.tie.rotation.set(-.5 - clamp(K.tie.v, 0, 1.3) * .75 + Math.sin(time * 33) * .1 * K.tie.v * T, 0, Math.sin(time * 21) * .12 * K.tie.v);
+  // his colour: white as a sheet, or beetroot
+  const pa = clamp(K.pale.v, -1, 1); if (Math.abs(pa - (D.pa || 0)) > .004 || D.pa == null) { D.pa = pa; pa >= 0 ? TINT.setRGB(lerp(1, .86, pa), lerp(1, 1.12, pa), lerp(1, 1.08, pa)) : TINT.setRGB(1, lerp(1, .5, -pa), lerp(1, .46, -pa)); for (const [m, c] of D.tint) m.color.copy(c).multiply(TINT); }
+  for (const e of D.ears) e.g.rotation.z = e.s * (-.2 + .22 * clamp(K.hair.v, 0, 1.2) + Math.sin(time * 28) * .05 * T);
   // eyes
-  const ek = Math.max(0, K.eye.v - 1), r = .0355 * K.eye.v, lid = clamp(Math.max(K.lid.v, D.bl > .5 ? 1 : D.bl * 2 * (1 - K.lid.v) + K.lid.v * (1 - D.bl)), -.05, 1);
+  const ek = Math.max(0, K.eye.v - 1), lid0 = K.lid.v;
   for (const e of D.eyes) {
-    e.g.position.set(e.s * (.0455 + ek * .021), .022 + ek * .008, .078 + ek * .012); e.g.scale.setScalar(r);
-    e.gaze.rotation.set(-K.ly.v * .5, K.lx.v * .55 - e.s * .05, 0); const p = clamp(K.pup.v, .25, 1.3); e.pup.scale.set(p, 1, p); e.iris.scale.set(.75 + .25 * p, 1, .75 + .25 * p);
-    e.pup.position.z = Math.max(0, Math.sqrt(1 - (p * .247) ** 2) - .988) + .006 * (1 - p) + .004; { const q = .75 + .25 * p; e.iris.position.z = Math.max(0, Math.sqrt(1 - (q * .444) ** 2) - .907) + .002; e.pup.position.z += e.iris.position.z * .3; } e.up.rotation.set(lerp(-1.32, .3, lid), 0, -e.s * K.ba.v * .2 * (1 - lid)); e.lo.rotation.set(lerp(1.25, .15, clamp(K.low.v + D.bl * .2, 0, 1)), 0, 0);
+    const tw = e.s > 0 ? clamp(K.tw.v, 0, 1) : 0, r = .0405 * K.eye.v * (1 - tw * .12), jit = tw * (Math.sin(time * 34) > .3 ? .3 : .12), lid = clamp(Math.max(lid0 + jit, D.bl > .5 ? 1 : D.bl * 2 * (1 - lid0) + lid0 * (1 - D.bl)), -.05, 1);
+    e.g.position.set(e.s * (.0605 + ek * .008), EYE + ek * .006, .098 + ek * .008); e.g.scale.setScalar(r);
+    e.gaze.rotation.set(-K.ly.v * .5 + sh2 * .8, K.lx.v * .55 - e.s * .06 + T * Math.sin(time * 41) * .03, 0); const p = clamp(K.pup.v, .25, 1.3), q = .7 + .3 * p; e.pup.scale.set(p, 1, p); e.iris.scale.set(q, 1, q);
+    e.iris.position.z = Math.max(0, Math.sqrt(1 - (q * .394) ** 2) - .932) + .002; e.pup.position.z = Math.max(0, Math.sqrt(1 - (p * .252) ** 2) - .988) + .006 * (1 - p) + .004 + e.iris.position.z * .5;
+    e.up.rotation.set(lerp(-1.32, .3, lid), 0, -e.s * K.ba.v * .22 * (1 - lid)); e.lo.rotation.set(lerp(1.25, .15, clamp(K.low.v + D.bl * .2 + jit * .5, 0, 1)), 0, 0);
   }
   // glasses slip down his nose when he peers at something and hop when he's shocked
-  const g = K.gl.v; D.spec.position.set(0, .02 + ek * .008 + (g > 0 ? g * .013 : g * .03), .1175 + ek * .026 + Math.max(0, -g) * .012); D.spec.rotation.set(g < 0 ? -g * .16 : -.02, 0, g > 0 ? Math.sin(time * 30) * .02 * g * K.shake.v + g * .035 : 0);
-  for (const q of D.rims) { q.g.position.x = q.s * (.0525 + ek * .017); q.g.scale.setScalar(1 + ek * .32); q.g.rotation.y = q.s * .1; } D.bridge.scale.setScalar(.62);
-  // brows
-  for (const b of D.brows) { const up = K.by.v + (b.s > 0 ? K.bs.v * .02 : -K.bs.v * .004) + ek * .03, x = b.s * (.047 + ek * .016), y = .088 + up; b.m.position.set(x, y, frontZ(x, Math.min(y, .125)) + .008 + ek * .012); b.m.rotation.set(0, b.s * .42, b.s * (K.ba.v * .42 - .08 + (b.s > 0 ? -K.bs.v * .12 : 0))); }
-  hairPose(D, K.hair.v); D.face.scale.set(1 - .03 * K.jaw.v, 1 + .02 * K.jaw.v, 1);
-  mouth(D);
+  const g = K.gl.v; D.spec.position.set(0, EYE - .001 + ek * .005 + (g > 0 ? g * .013 : g * .034), .143 + ek * .03 + Math.max(0, -g) * .012); D.spec.rotation.set(g < 0 ? -g * .16 : -.02, 0, g > 0 ? Math.sin(time * 30) * .02 * g * T + g * .035 : 0);
+  for (const q of D.rims) { q.g.position.x = q.s * (.0645 + ek * .008); q.g.scale.setScalar(1 + ek * .2); q.g.rotation.y = q.s * .17; } D.bridge.scale.setScalar(.95);
+  for (const b of D.brows) { const up = K.by.v + (b.s > 0 ? K.bs.v * .02 : -K.bs.v * .004) + ek * .016, x = b.s * (.062 + ek * .008), y = EYE + .073 + up; b.m.position.set(x, y, frontZ(x, Math.min(y, .15)) + .008 + ek * .008); b.m.rotation.set(y > .12 ? -.3 : 0, b.s * .4, b.s * (K.ba.v * .42 - .06 + (b.s > 0 ? -K.bs.v * .12 : 0))); }
+  hairPose(D, K.hair.v + (K.hair.v > .3 ? Math.sin(time * 31) * .02 * T : 0)); D.face.scale.set(1 - .02 * K.jaw.v + pf * .1, 1 + .015 * K.jaw.v - pf * .02, 1 + pf * .05); D.nose.scale.setScalar(1 + .07 * Math.max(0, Math.sin(time * 9)) * K.sweat.v);
+  mouth(D); drips(D, time);
   for (const A of D.arms) armTo(D, A, dt, sh);
   stepBook(D, dt); stepBits(D, dt);
   D.glow.material.opacity = .5 + Math.sin(time * 5.1) * .03;
 }
+// sweat rolls down his forehead and temples; tears shoot out in two fountains
+function drips(D, t) {
+  const sw = clamp(D.K.sweat.v, 0, 1), te = clamp(D.K.tears.v, 0, 1); D.sweat.visible = sw > .05; D.tears.visible = te > .05; Q.identity();
+  if (D.sweat.visible) { for (let i = 0; i < 9; i++) { const a = PERM[i * 7 + 1], f = (t * (.22 + PERM[i * 5] * .2) + a) % 1, x = [-.1, .095, -.052, .04, -.128, .126, .0, -.085, .075][i], y = lerp(.135, [-.02, .0, .1, .1, -.08, -.07, .095, .07, .06][i], f * f), on = i < sw * 9.5 ? Math.min(1, f * 6) * Math.min(1, (1 - f) * 5) : 0, s = Math.max(.0001, (.0062 + a * .003) * on), w = prof(y)[0], xx = clamp(x, -w * .97, w * .97); M4.compose(P3.set(xx, y, frontZ(xx, y) + .003), Q, S3.set(s, s * 1.2, s)); D.sweat.setMatrixAt(i, M4); } D.sweat.instanceMatrix.needsUpdate = true; }
+  if (D.tears.visible) { for (let i = 0; i < 36; i++) { const e = i % 2 ? 1 : -1, a = PERM[i * 3 + 2], b = PERM[i * 11 + 5], f = (t * 1.35 + i / 36 * 3.1) % 1, vx = e * (.1 + a * .16), vy = .3 + b * .2, s = Math.max(.0001, (.0065 + a * .004) * te * Math.min(1, f * 8) * Math.min(1, (1 - f) * 4)); P3.set(e * .085 + vx * f, EYE - .005 + vy * f - .85 * f * f, .145 + .1 * f); E.set(0, 0, Math.atan2(vy - 1.7 * f, vx) + Math.PI / 2, 'XYZ'); Q.setFromEuler(E); M4.compose(P3, Q, S3.set(s, s * 1.25, s)); D.tears.setMatrixAt(i, M4); } D.tears.instanceMatrix.needsUpdate = true; }
+}
 
 /* ---------------- the book, on its way through ---------------- */
 // where: 'drop' falls onto the counter, 'held' in his hands, 'desk' on the mat, 'down' behind the counter, 'show' held up, 'gone' handed back
-const WHERE = { desk: { p: [0, TOP + .02, .46], r: [-1.4, 0, .1] }, held: { p: [0, 1.225, .3], r: [-.3, 0, 0] }, down: { p: [0, .8, .02], r: [-.6, 0, .4] }, show: { p: [0, 1.3, .36], r: [-.14, 0, 0] }, gone: { p: [0, 1.18, 1.75], r: [-.2, 0, 0] } };
+const WHERE = { desk: { p: [0, TOP + .02, .46], r: [-1.4, 0, .1] }, held: { p: [0, 1.2, .335], r: [-.3, 0, 0] }, open: { p: [.05, 1.2, .335], r: [-.35, .12, 0], open: 1 }, side: { p: [0, 1.21, .345], r: [-.2, -1.05, .06] }, back: { p: [0, 1.2, .335], r: [-.25, Math.PI, 0] },
+  sniff: { p: [0, 1.31, .3], r: [-.75, 0, 0] }, shake: { p: [0, 1.22, .345], r: [-.2, 0, Math.PI], open: .35 }, down: { p: [0, .8, .02], r: [-.6, 0, .4] }, show: { p: [0, 1.26, .38], r: [-.14, 0, 0] }, gone: { p: [0, 1.18, 1.75], r: [-.2, 0, 0] } };
 export function setBook(D, vis, heap, dispose) {
   if (D.book) { D.G.remove(D.book.g); D.book.dispose && D.book.dispose(); D.book = null; }
   if (!vis) return; const g = new THREE.Group(); g.add(vis); D.G.add(g); D.book = { g, vis, heap: !!heap, dispose, w: null, v: V(0, 0, 0) };
 }
 export function moveBook(D, where, instant) {
-  const b = D.book; if (!b) return; if (b.heap && where === 'held') where = 'desk'; b.w = where;
+  const b = D.book; if (!b) return; if (b.heap && !['drop', 'down', 'show', 'gone'].includes(where)) where = 'desk'; if (b.w === 'shake' || where === 'shake') b.sh = 0; b.w = where;
   if (where === 'drop') { b.g.position.set(.05, 2.25, .5); b.g.rotation.set(-1.1, .1, .5); b.v.set(0, -.6, 0); b.hit = 0; }
   else if (instant) { const w = WHERE[where]; b.g.position.set(...w.p); b.g.rotation.set(...w.r); }
 }
@@ -323,7 +377,8 @@ function stepBook(D, dt) {
     if (g.position.y < f) { g.position.y = f; if (!b.hit) { b.hit = 1; b.v.y = .75; D.onHit && D.onHit(); puff(D, b.heap ? 14 : 5, g.position); } else { b.v.y = 0; b.w = 'desk'; } }
     const k = 1 - Math.exp(-dt * (b.hit ? 18 : 5)); g.rotation.x = lerp(g.rotation.x, flat, k); g.rotation.y = lerp(g.rotation.y, 0, k); g.rotation.z = lerp(g.rotation.z, .1, k); return;
   }
-  const w = WHERE[b.w], k = 1 - Math.exp(-dt * (b.w === 'gone' ? 5 : 11)); g.position.lerp(P3.set(...w.p), k); if (b.w === 'held' || b.w === 'show') { g.position.x += D.man.position.x * .6; if (b.w === 'held') g.position.y -= D.K.jaw.v * .03 * k; }
+  const w = WHERE[b.w], k = 1 - Math.exp(-dt * (b.w === 'gone' ? 5 : 11)); g.position.lerp(P3.set(...w.p), k); if (b.w === 'shake') { b.sh = (b.sh || 0) + dt; const q = Math.max(0, 1.3 - b.sh); g.position.y += Math.sin(D.time * 30) * .012 * Math.min(1, q * 2); if (b.sh > .3 && b.sh < 1.2 && Math.random() < dt * 11) { puff(D, 1, g.position); } }
+  if (D.onCover) D.onCover(w.open || 0, dt); if (b.w === 'held' || b.w === 'show') { g.position.x += D.man.position.x * .6; if (b.w === 'held') g.position.y -= D.K.jaw.v * .03 * k; }
   g.rotation.x = lerp(g.rotation.x, b.heap ? 0 : w.r[0], k); g.rotation.y = lerp(g.rotation.y, w.r[1] + (b.w === 'show' ? Math.sin(D.time * 2.2) * .22 : 0), k); g.rotation.z = lerp(g.rotation.z, w.r[2], k);
   if (b.w === 'down' && g.position.y < .85) g.visible = false; else g.visible = true;
   if (b.w === 'gone' && g.position.z > 1.6) setBook(D, null);
@@ -338,12 +393,12 @@ function stepBits(D, dt) {
 }
 export function sparkle(D) { const a = D.spark.geometry.attributes.position; D.sparkV = []; for (let i = 0; i < a.count; i++) { const an = Math.random() * 6.28, s = .15 + Math.random() * .5; a.setXYZ(i, Math.cos(an) * .06, 1.3 + Math.sin(an) * .1, .4); D.sparkV.push(V(Math.cos(an) * s, Math.sin(an) * s + .2, Math.random() * .3)); } D.sparkT = 0; D.spark.visible = true; }
 export function setWork(D, on) { D.work = on; if (on) D.hands = 'down'; else D.K.y.t = 0; }
-export const duck = D => { D.K.y.t = -.78; D.hands = 'down'; };
+export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };
 export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), t: 1.4 }; }
 // the camera keeps his head and the counter inside the part of the screen the controls leave free (top and bot are in 0-1 of its height)
 export function deskPose(D, aspect, top, bot, fov) {
-  const yT = 1.99, yB = TOP - .13, free = Math.max(.3, 1 - top - bot), tan = Math.tan(fov * Math.PI / 360), vis = Math.max((yT - yB) / free, .66 / aspect), dist = vis / (2 * tan), cy = yT - vis * (.5 - 0) + vis * top;
+  const z = clamp(D.K.zoom.v, 0, 1), yT = lerp(1.97, 1.9, z), yB = lerp(TOP - .13, 1.17, z), free = Math.max(.3, 1 - top - bot), tan = Math.tan(fov * Math.PI / 360), vis = Math.max((yT - yB) / free, lerp(.74, .54, z) / aspect), dist = vis / (2 * tan), cy = yT - vis * (.5 - 0) + vis * top;
   D.pose.p.set(DX, cy + dist * .17, dist + .1); D.pose.t.set(DX, cy, .1); return D.pose;
 }
-export const busy = D => D.talk || D.work || (D.mood !== 'idle' && D.mood !== 'greet') || !!D.book || !!D.look || D.st < 1.5 || D.sparkT < 1.3 || D.bl > 0 || D.bits.some(q => q.m.visible && q.v.y);
+export const busy = D => D.talk || D.work || !LOOSE.includes(D.mood) || !!D.book || !!D.look || D.st < 1.5 || D.sparkT < 1.3 || D.bl > 0 || D.bits.some(q => q.m.visible && q.v.y);
 export function touchMood(D) { D.st = 0; }

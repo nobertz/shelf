@@ -1098,6 +1098,7 @@ export function deskBook(info, where) {
   if (!R) return; const D = ensureDesk(); if (!info) { Desk.setBook(D, null); return; }
   const b = makeBook(info), heap = !!(b.ash || b.ate), sc = heap ? .4 : .27, hold = new THREE.Group(); R.scene.remove(b.plate); hold.add(b.grp); b.grp.position.set(0, heap ? b.h / 2 * sc : 0, 0); b.grp.quaternion.identity(); b.grp.scale.setScalar(sc);
   if (b.heap) b.heap.rotation.set(0, 0, 0); if (b.scraps) b.scraps.rotation.set(0, 0, 0); poseCovers(b);
+  D.onCover = heap ? null : (o, dt) => { const t = o * -2.35; if (Math.abs(b.coverAng - t) < .002) return; b.coverAng += (t - b.coverAng) * (1 - Math.exp(-dt * 11)); if (!o && b.coverAng > -.01) b.coverAng = 0; poseCovers(b); };
   Desk.setBook(D, hold, heap, () => { hold.remove(b.grp); disposeBook(b); }); Desk.moveBook(D, where || 'drop', where !== 'drop'); wake();
 }
 export function deskMove(where) { if (R && R.desk) { Desk.moveBook(R.desk, where); wake(); } }

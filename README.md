@@ -44,7 +44,7 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 
 ## Repairs
 
-The **Repair** tab is Mr. Quill's desk. Tap a damaged book to hand it over: he takes one look, loses his composure (the worse the damage, the worse it gets), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+The **Repair** tab is Mr. Quill's desk. Tap a damaged book to hand it over: he's a big, gentle, terribly nervous man who goes through the damage bit by bit, pulls a different face at everything he finds, panics (he faints if it's really bad), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
 
 ## Fireplace
 
