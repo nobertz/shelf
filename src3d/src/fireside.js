@@ -93,10 +93,10 @@ function shapeBlock(bl, side) {
 function pageMat(side = THREE.FrontSide) { const L = (F && F.look) || LOOK.fire; return new THREE.MeshStandardMaterial({ roughness: .92, color: L.paper, emissive: L.emi, emissiveIntensity: L.ei, side, alphaTest: .5 }); }
 // how paper looks in each room: warm firelight, or the cool grey light of a rainy afternoon
 const LOOK = {
-  fire: { paper: new THREE.Color(0xffffff), emi: PAGE_EMI, ei: .3, cover: new THREE.Color(0xffd8b0), coverEi: .22, lamp: [0xffb878, .8], glow: [0xff8a40, 1.4] },
+  fire: { paper: new THREE.Color(0xa39f97), emi: PAGE_EMI, ei: .07, cover: new THREE.Color(0xffd8b0), coverEi: .22, lamp: [0xffb878, .8], glow: [0xff8a40, 1.4] },
   rain: { paper: new THREE.Color(0xb0b7bf), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
-  // bright summer daylight: clean white paper, no glow needed
-  park: { paper: new THREE.Color(0xd2cfc8), emi: new THREE.Color(0xfff6e6), ei: .1, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .5], glow: [0xffe8c8, .3] },
+  // bright summer daylight: the sun is bright enough to bleach the ink, so the paper is toned down and gets no glow
+  park: { paper: new THREE.Color(0xb1aca0), emi: new THREE.Color(0xfff6e6), ei: .03, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .12], glow: [0xffe8c8, .1] },
 };
 const LEATHER = new THREE.Color(0x4a2414);
 function buildBook(scene) {
@@ -435,12 +435,10 @@ function throwBook(vxPx, vyPx) {
   const b = slab(mid, g.quaternion, half, v, w);
   F.toss = { b, v: b.v, off, t: 0, inBox: false };
   F.flap.coverVel += .35;
-  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 5 + Math.random() * 7 }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
+  if (F.env === 'park' && F.dog) { F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; wake(60); if (F.dogs.length < 2) invite(); startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 1.6 + Math.random() * 2, tugs: !F.tugged || Math.random() < .75 }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
-// something bounced off the cat. She is not impressed
-function catHit() { const c = F.room.cat; if (F.time - (F.catT || -9) < 2) return; F.catT = F.time; c.wake(6); sfx('mrow', .6); }
 // what a corner of the book is touching, room by room
 function fireSurfaces(p, hit) {
   const y1 = FP.y0 + FP.h, hw = FP.w / 2, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2;
@@ -459,7 +457,6 @@ function fireSurfaces(p, hit) {
     else if (p.y < 0) hit(0, 1, 0, -p.y, .25, .5);
   }
   const R = F.room, M = R.mantel; if (M && p.z < M.z && Math.abs(p.x) < M.x && p.y > M.y0 && p.y < M.y1) { const a = M.z - p.z, b = M.y1 - p.y, c = p.y - M.y0; if (b < a && b < c) hit(0, 1, 0, b, .15, .6); else if (a < c) hit(0, 0, 1, a, .25, .5); else hit(0, -1, 0, c, .15, .4); }
-  if (R.cat) { const c = R.cat.c, x = p.x - c.x, y = p.y - c.y, z = p.z - c.z, d = Math.hypot(x, y * 1.6, z); if (d < R.cat.r && d > 1e-4) { hit(x / d, y / d, z / d, R.cat.r - d, .1, .6); catHit(); } }
   if (Math.abs(p.x) > 4.2) hit(-Math.sign(p.x), 0, 0, Math.abs(p.x) - 4.2, .3, .4);
   if (p.z > .8) hit(0, 0, -1, p.z - .8, .3, .4);
 }
@@ -773,7 +770,6 @@ function stepBallPhys(b, dt) {
   for (let i = 0; i < n; i++) {
     const z0 = p.z; v.y -= 9.8 * h; p.addScaledVector(v, h);
     const inOpen = Math.abs(p.x) < FP.w / 2 - r && p.y < y1 - r && p.y > FP.y0 - .05;
-    const K = F.room.cat; if (K) { const x = p.x - K.c.x, y = p.y - K.c.y, z = p.z - K.c.z, d = Math.hypot(x, y, z), R = K.r * .8 + r; if (d < R && d > 1e-4) { p.addScaledVector(_hitN.set(x / d, y / d, z / d), R - d); const n = v.dot(_hitN); if (n < 0) v.addScaledVector(_hitN, -1.3 * n); catHit(); } }
     if (z0 - r >= FP.z && p.z - r < FP.z && !inOpen) { p.z = FP.z + r; hard = Math.max(hard, Math.abs(v.z)); v.z = -v.z * .35; v.x *= .8; }
     if (p.z < FP.z) {
       const back = FP.z - FP.depth + .05 + r, side = FP.w / 2 - .1, bed = FLOOR_Y() + .02;
@@ -975,7 +971,7 @@ function stepPoke(dt) {
 /* ---------------- which room: the fireplace, the rainy garden porch, or the sunny park ---------------- */
 function setEnv(env) {
   env = env === 'rain' || env === 'park' ? env : 'fire';
-  if (env === 'rain' && !F.garden) { F.garden = buildGarden(F.scene, F.renderer, F.assetBase); F.garden.pond.onKnock = () => sfx('tonk', .5); F.garden.pond.onPour = () => sfx('splash', .1); }
+  if (env === 'rain' && !F.garden) F.garden = buildGarden(F.scene, F.renderer, F.assetBase);
   if (env === 'park' && !F.park) { F.park = buildPark(F.scene, F.renderer, F.assetBase); buildParkDog(); }
   F.env = env; const rain = env === 'rain', park = env === 'park';
   if (env === 'fire' && F.makeFire) F.makeFire();
@@ -1043,14 +1039,19 @@ function buildParkDog() {
 }
 function resetDog() {
   if (!F.dog) return; F.pet = null; F.openAt = F.time; F.dj = null; F.dogQueue = []; F.fetch = null; F.scraps.count = 0; F.scrapV = [];
-  for (const D of F.dogs.slice(1)) sendHome(D); F.dog = F.scottie; F.pack.play = null; F.pack.playT = 6; F.pack.next = F.time + 25 + Math.random() * 20;
+  for (const D of F.dogs.slice(1)) sendHome(D); F.dog = F.scottie; F.pack.play = null; F.pack.playT = 30; F.fun = 0; F.pack.next = F.time + 70 + Math.random() * 60;
   const A = F.dog.ai; A.mode = 'walk'; A.t = 0; A.dur = 6; A.goal.set(.8 + Math.random(), 0, -2.6 - Math.random() * 2); A.speed = .7;
   F.dog.pos.set(-1.2 + Math.random() * 2.4, 0, -5.5 - Math.random() * 2); F.dog.yaw = PI * (Math.random() < .5 ? .85 : 1.15);
 }
 
+// The park is somewhere to read. Left alone, the dogs mostly doze, sit and sniff about, off to the sides, and don't make
+// a sound. Throw something, pet one or hold up a ball and they wake up: everyone gets lively for a while, then settles.
+const lively = () => F.time < (F.fun || 0);
+function wake(s = 45) { F.fun = Math.max(F.fun || 0, F.time + s); }
+
 /* --- visitors --- */
-// After you've been here a little while another dog turns up to play, and a bit later maybe a second. They stay a
-// couple of minutes and go home again. Every breed gets its turn before any comes back.
+// Now and then another dog wanders in, stays a few minutes and goes home again. If you throw something, one comes
+// running to join in. Every breed gets its turn before any comes back.
 const GUESTS = ['bulldog', 'pug', 'chihuahua', 'corgi'];
 function sendHome(D) { D.root.removeFromParent(); D.shadow.removeFromParent(); F.dogs = F.dogs.filter(x => x !== D); }
 function invite(breed) {
@@ -1058,7 +1059,7 @@ function invite(breed) {
   if (!breed || F.dogs.some(d => d.breed === breed)) return null;
   const D = F.kennel[breed] || (F.kennel[breed] = addDog(breed)); if (!D.root.parent) F.scene.add(D.root); if (!D.shadow.parent) F.scene.add(D.shadow);
   const side = Math.random() < .5 ? -1 : 1; D.pos.set(side * 6.6, 0, -6.2 - Math.random() * 2.5); D.yaw = -side * PI / 2; D.speed = 0;
-  Object.assign(D.ai, { mode: 'arrive', t: 0, act: null, pose: 'stand', face: null, ready: false, leave: F.time + 90 + Math.random() * 70 });
+  Object.assign(D.ai, { mode: 'arrive', t: 0, act: null, pose: 'stand', face: null, ready: false, leave: F.time + 130 + Math.random() * 110 });
   F.dogs.push(D); return D;
 }
 const free = D => !(F.dj && D === F.dog) && D.ai.mode !== 'arrive' && D.ai.mode !== 'leave';
@@ -1069,7 +1070,7 @@ const PET_AT = new THREE.Vector3(.02, 0, -1.72);
 const BLISS = { scottie: 'belly', corgi: 'belly', bulldog: 'nap', pug: 'tilt', chihuahua: 'beg' };
 const PET_SAYS = { scottie: 'Belly rub! He\'s all yours', corgi: 'The corgi has completely melted', bulldog: 'The bulldog fell asleep. He\'s snoring', pug: 'The pug can\'t believe his luck', chihuahua: 'The chihuahua wants more. Now' };
 function startPet(D) {
-  F.pack.play = null; F.pet = { D, phase: 'come', t: 0, joy: 0, rub: 0, lean: 0, idle: 0, bliss: 0 }; F.petted = true; D.ai.ready = false; F.watch = 'pet';
+  F.pack.play = null; F.pet = { D, phase: 'come', t: 0, joy: 0, rub: 0, lean: 0, idle: 0, bliss: 0 }; F.petted = true; wake(30); D.ai.ready = false; F.watch = 'pet';
   F.pet.view = F.view.side; F.view.side = 0; F.hooks.sfx && F.hooks.sfx('kiss', .5); if (Math.random() < .5) bark(D, .4); label(''); aimCamera();
 }
 function endPet() {
@@ -1079,7 +1080,8 @@ function endPet() {
 function petMove(x, y) {
   const Q = F.pet; if (!Q || Q.phase !== 'here') return false; setRay(x, y); const where = Q.D.hit(ray.ray, .05); const px = Q.px, py = Q.py; Q.px = x; Q.py = y;
   if (!where) return false; if (px == null) return true;
-  const d = Math.min(40, Math.hypot(x - px, y - py)); Q.rub = Math.min(1, Q.rub + d / 60); Q.where = where; Q.idle = 0; Q.lean += clamp((x - px) / 26, -.5, .5); Q.lean = clamp(Q.lean, -1, 1); Q.dist = (Q.dist || 0) + d;
+  const d = Math.min(40, Math.hypot(x - px, y - py)); Q.rub = Math.min(1, Q.rub + d / 60); Q.where = where; Q.idle = 0; { const v = Q.D.headPos(_v1.set(0, 0, 0)).project(F.camera), c = F.canvas.getBoundingClientRect(), hx = c.left + (v.x + 1) / 2 * c.width; Q.at = clamp((x - hx) / 60, -1, 1); }   // he pushes his head into your hand, wherever it is
+  Q.dist = (Q.dist || 0) + d;
   if (Q.dist > 55) { Q.dist = 0; F.hooks.sfx && F.hooks.sfx('ruffle', .5); }
   return true;
 }
@@ -1087,33 +1089,38 @@ function petStep(D, dt, ctl) {
   const Q = F.pet; Q.t += dt; ctl.wag = .8; ctl.face = VIEWER;
   if (Q.phase === 'come') {
     ctl.goal = PET_AT; ctl.speed = D.B.speed * .62; ctl.arrive = .07; ctl.act = 'pant'; ctl.obst = PK.obst;
-    if (Math.hypot(D.pos.x - PET_AT.x, D.pos.z - PET_AT.z) < .12 || Q.t > 9) { Q.phase = 'here'; Q.t = 0; label(`Stroke ${D.B.the} to pet him. Tap away from him to stop`); }
+    if (Math.hypot(D.pos.x - PET_AT.x, D.pos.z - PET_AT.z) < .12 || Q.t > 9) { Q.phase = 'here'; Q.t = 0; label(`Stroke ${D.B.the}'s head${BLISS[D.breed] === 'belly' ? ', or his side for a belly rub' : ''}. Tap away to stop`); }
     return;
   }
-  Q.rub = Math.max(0, Q.rub - dt * .9); Q.idle += dt; const on = Q.rub > .12; Q.lean *= Math.exp(-dt * 1.6);
+  Q.rub = Math.max(0, Q.rub - dt * .9); Q.idle += dt; const on = Q.rub > .12; Q.lean += ((on ? Q.at || 0 : 0) - Q.lean) * (1 - Math.exp(-dt * 7)); if (on && Q.where === 'body') Q.side = (Q.side || 0) + dt; wake(20);
   Q.joy = clamp(Q.joy + (on ? dt * .19 : -dt * .05), 0, 1); if (on && F.labelAct == null && Q.t > 1 && Q.joy > .12 && Q.joy < .2) label('');
   ctl.pose = 'sit'; ctl.faceBody = .12; ctl.wag = .5 + Q.joy * .5; ctl.joy = on ? Math.max(.3, Q.joy) : Q.joy * .5; ctl.lean = Q.lean; ctl.act = on ? null : 'pant'; ctl.kick = on && Q.where === 'body' && Q.joy > .3;
   if (on) { Q.hum = (Q.hum || 0) - dt; if (Q.hum < 0) { Q.hum = 1.5 + Math.random() * 1.6; F.hooks.sfx && F.hooks.sfx('happy', .3 + Q.joy * .4, D.B.voice); } }
-  if (Q.joy >= .72 && !Q.bliss) { Q.bliss = .01; label(PET_SAYS[D.breed]); if (D.breed === 'chihuahua') bark(D, .5); }
+  if (!Q.bliss && (BLISS[D.breed] === 'belly' ? Q.side > 1.4 && Q.joy > .3 || Q.joy >= 1 : Q.joy >= .8)) { Q.bliss = .01; label(PET_SAYS[D.breed]); if (D.breed === 'chihuahua') bark(D, .5); }
   if (Q.bliss) {
     Q.bliss += dt; const k = BLISS[D.breed];
-    if (k === 'belly') { ctl.pose = 'belly'; ctl.act = 'pant'; ctl.kick = on; } else if (k === 'nap') { ctl.pose = 'lie'; ctl.act = null; ctl.shut = true; ctl.face = null; ctl.wag = .08; ctl.kick = on; Q.sn = (Q.sn || 0) - dt; if (Q.sn < 0) { Q.sn = 2.6; F.hooks.sfx && F.hooks.sfx('snore', .5); } }
-    else if (k === 'tilt') { ctl.lean = Math.sin(Q.bliss * 1.5) > 0 ? 1.1 : -1.1; ctl.joy = .5; ctl.act = 'pant'; } else { ctl.pose = Math.sin(Q.bliss * .9) > -.3 ? 'beg' : 'sit'; ctl.act = 'pant'; }
-    if (Q.idle > (k === 'nap' ? 14 : 6)) { Q.bliss = 0; Q.joy = .35; }
+    if (k === 'belly') {
+      // gets up, turns side-on, lies down and flops over with his tummy toward you
+      if (!Q.turned) { ctl.pose = 'stand'; ctl.act = null; const s = Q.sideTo || (Q.sideTo = Math.random() < .5 ? -1 : 1); ctl.face = D.pos.clone().add(new THREE.Vector3(s, .15, .62)); ctl.faceBody = .06; if (Q.bliss > .4 && Math.abs(angTo(D.yaw, Math.atan2(s, .62))) < .12 || Q.bliss > 2.2) Q.turned = true; }
+      else { ctl.pose = 'belly'; ctl.faceBody = 9; ctl.act = on ? 'pant' : null; ctl.joy = .4; ctl.lean = 0; ctl.wag = on ? .8 : .3; ctl.kick = on && Q.rub > .3 && D.rollK > .8; }
+    } else if (k === 'nap') { ctl.pose = 'lie'; ctl.act = null; ctl.shut = true; ctl.face = null; ctl.wag = .08; ctl.kick = on; Q.sn = (Q.sn || 0) - dt; if (Q.sn < 0) { Q.sn = 2.6; F.hooks.sfx && F.hooks.sfx('snore', .5); } }
+    else if (k === 'tilt') { ctl.lean = Math.sin(Q.bliss * .8) > 0 ? 1.1 : -1.1; ctl.joy = .5; ctl.act = 'pant'; } else { ctl.pose = Math.sin(Q.bliss * .9) > -.3 ? 'beg' : 'sit'; ctl.act = 'pant'; }
+    if (Q.idle > (k === 'nap' ? 14 : k === 'belly' ? 8 : 6)) { Q.bliss = 0; Q.joy = .3; Q.side = 0; Q.turned = false; Q.sideTo = 0; }
   }
   if (Q.idle > 20) endPet();
 }
 // the ones who aren't being petted
 function jealous(D, dt, ctl) {
   const Q = F.pet, A = D.ai, k = F.dogs.filter(o => o !== Q.D).indexOf(D), at = new THREE.Vector3((k ? .5 : -.5) * (1 + Q.D.r), 0, -2.2 - k * .1); A.t += dt; ctl.face = Math.sin(F.time * .7 + k * 2) > .2 ? VIEWER : Q.D.pos.clone().setY(.2); ctl.wag = .7;
-  if (Q.phase === 'here' && Q.t > 2 + k * 2 && Math.hypot(D.pos.x - at.x, D.pos.z - at.z) > (A.set ? .3 : .12)) { A.set = false; ctl.goal = at; ctl.speed = 1.2; ctl.arrive = .1; return; }
+  if (Q.phase === 'here' && Q.t > 2 + k * 2 && Math.hypot(D.pos.x - at.x, D.pos.z - at.z) > (A.set ? .3 : .12)) { A.set = false; ctl.goal = at; ctl.speed = D.B.walk * 1.9; ctl.arrive = .1; return; }
   A.set = true; ctl.pose = Q.t > 2 && Math.sin(F.time * .45 + k) > .55 ? 'bow' : 'sit'; ctl.act = 'pant'; if (A.t > 7 && Q.phase === 'here') { A.t = Math.random() * 3; bark(D, .35); }
 }
-function endPlay() { const P = F.pack.play; F.pack.play = null; F.pack.playT = 4 + Math.random() * 7; if (P) for (const D of [P.a, P.b]) if (free(D)) { D.ai.mode = 'sit'; D.ai.pose = Math.random() < .5 ? 'sit' : 'stand'; D.ai.act = 'pant'; D.ai.face = (D === P.a ? P.b : P.a).pos.clone().setY(.2); D.ai.t = 0; D.ai.dur = 2 + Math.random() * 2; } }
+function endPlay() { const P = F.pack.play; F.pack.play = null; F.pack.playT = lively() ? 4 + Math.random() * 7 : 45 + Math.random() * 50; if (P) for (const D of [P.a, P.b]) if (free(D)) { D.ai.mode = 'sit'; D.ai.pose = Math.random() < .5 ? 'sit' : 'stand'; D.ai.act = 'pant'; D.ai.face = (D === P.a ? P.b : P.a).pos.clone().setY(.2); D.ai.t = 0; D.ai.dur = 2 + Math.random() * 2; } }
 function startPlay(a, b, kind) { F.pack.play = { a, b, kind, t: 0, leg: 0, swap: 4 + Math.random() * 3 }; for (const D of [a, b]) { D.ai.act = null; D.ai.ready = false; } }
 function stepPack(dt) {
-  const K = F.pack, guests = F.dogs.slice(1), busy = !!(F.dj || F.toss || F.lifting || F.pet);
-  if (F.time > K.next && guests.length < 2 && !busy) { invite(); K.next = F.time + 45 + Math.random() * 45; }
+  const K = F.pack, guests = F.dogs.slice(1), busy = !!(F.dj || F.toss || F.lifting || F.pet), fun = lively();
+  if (fun && !F.wasFun) { K.playT = Math.min(K.playT, 3); K.next = Math.min(K.next, F.time + 12 + Math.random() * 10); } F.wasFun = fun;
+  if (F.time > K.next && guests.length < (fun ? 2 : 1) && !busy) { invite(); K.next = F.time + (fun ? 30 : 110) + Math.random() * 60; }
   for (const D of guests) if (D.ai.mode !== 'leave' && F.time > D.ai.leave && free(D) && !busy && !(K.play && (K.play.a === D || K.play.b === D))) {
     D.ai.mode = 'leave'; D.ai.t = 0; D.ai.goal.set(D.pos.x < 0 ? -7.4 : 7.4, 0, -7 - Math.random() * 2); K.next = Math.max(K.next, F.time + 25 + Math.random() * 30);
   }
@@ -1121,7 +1128,7 @@ function stepPack(dt) {
   if (!K.play && !busy && (K.playT -= dt) < 0) {
     const ok = F.dogs.filter(free); if (ok.length < 2) { K.playT = 2; return; }
     const a = ok.includes(F.scottie) && Math.random() < .8 ? F.scottie : ok[Math.random() * ok.length | 0], rest = ok.filter(d => d !== a), b = rest[Math.random() * rest.length | 0], q = Math.random();
-    startPlay(a, b, !b.ai.met ? 'greet' : q < .5 ? 'chase' : q < .75 ? 'greet' : 'rest'); b.ai.met = true;
+    startPlay(a, b, !b.ai.met ? 'greet' : lively() ? (q < .6 ? 'chase' : q < .8 ? 'greet' : 'rest') : q < .8 ? 'rest' : 'greet'); b.ai.met = true;
   }
 }
 // two dogs together: sniffing hello, chasing each other round the lawn, or flopping down side by side
@@ -1131,11 +1138,11 @@ function playDog(D, dt, ctl) {
   if (P.kind === 'greet') {
     const gap = D.K.reach + O.K.reach + .1;
     if (P.leg === 0) { // walk up to each other, nose to nose
-      if (d > gap + .06) { ctl.goal = O.pos.clone(); ctl.speed = first ? .9 : 1.3; ctl.arrive = gap; } else if (first && P.t > 1) { P.leg = 1; P.t = 0; }
+      if (d > gap + .06) { ctl.goal = O.pos.clone(); ctl.speed = D.B.walk * (first ? 1.3 : 1.9); ctl.arrive = gap; } else if (first && P.t > 1) { P.leg = 1; P.t = 0; }
       if (first && P.t > 12) endPlay();
     } else if (P.leg === 1) { ctl.act = 'sniff'; ctl.faceBody = .2; if (first && P.t > 2.4) { P.leg = 2; P.t = 0; } }
     else { // and then the other end
-      if (first) { ctl.pose = 'stand'; ctl.face = null; ctl.act = 'pant'; if (P.t > 5.5) { if (Math.random() < .7) { P.kind = 'chase'; P.t = 0; P.leg = 0; } else endPlay(); } }
+      if (first) { ctl.pose = 'stand'; ctl.face = null; ctl.act = 'pant'; if (P.t > 5.5) { if (Math.random() < (lively() ? .75 : .08)) { P.kind = 'chase'; P.t = 0; P.leg = 0; } else endPlay(); } }
       else { const bx = Math.sin(O.yaw), bz = Math.cos(O.yaw), at = O.pos.clone().add(new THREE.Vector3(-bx, 0, -bz).multiplyScalar(O.K.reach + D.K.reach + .06)), near = Math.hypot(D.pos.x - at.x, D.pos.z - at.z) < .16; ctl.face = op; if (!near) { ctl.goal = at; ctl.speed = .8; ctl.arrive = .1; ctl.obst = PK.obst.concat({ x: O.pos.x, z: O.pos.z, r: O.r, soft: 1 }); } else { ctl.act = 'sniff'; ctl.faceBody = .2; } }
     }
   } else if (P.kind === 'chase') {
@@ -1143,15 +1150,16 @@ function playDog(D, dt, ctl) {
     if (P.t < 1.5 && P.leg === 0) { ctl.pose = runs ? 'bow' : 'stand'; ctl.act = 'pant'; if (runs && !P.barked) { P.barked = true; bark(D, .5); } return; }
     if (runs) {
       if (!P.at || Math.hypot(D.pos.x - P.at.x, D.pos.z - P.at.z) < .5) P.at = lawnSpot(); // off somewhere else
-      ctl.goal = P.at; ctl.speed = Math.min(2.5, D.B.speed * (d < .7 ? .85 : .68)); ctl.face = null;
-    } else { ctl.goal = O.pos.clone(); ctl.speed = Math.min(2.5, D.B.speed * .8); ctl.arrive = .5; if (d < .6 && first === (P.leg % 2 === 1) && P.t > P.swap) { P.leg++; P.t = 1.5; P.at = null; bark(D, .45); } } // caught! now it's the other one's turn
+      ctl.goal = P.at; ctl.speed = D.B.speed * (d < .8 ? .92 : d > 2 ? .45 : .7); ctl.face = null;   // (waits for a slower friend, then he's off again)
+    } else { ctl.goal = O.pos.clone(); ctl.speed = D.B.speed * .86; ctl.arrive = .5; if (d < .6 && first === (P.leg % 2 === 1) && P.t > P.swap) { P.leg++; P.t = 1.5; P.at = null; bark(D, .45); } } // caught! now it's the other one's turn
     if (first && (P.leg > 2 || P.t > 13)) endPlay();
   } else {
     if (d > .75 && P.leg === 0) { if (!first) { ctl.goal = O.pos.clone(); ctl.speed = .8; ctl.arrive = .7; } else ctl.pose = 'lie'; if (first && P.t > 12) endPlay(); }
-    else { P.leg = 1; ctl.pose = 'lie'; ctl.act = 'pant'; ctl.face = first ? VIEWER : op; ctl.wag = .4; if (first && P.t > 14) endPlay(); }
+    else { P.leg = 1; ctl.pose = 'lie'; ctl.act = lively() ? 'pant' : null; ctl.face = first ? lawnAway : op; ctl.wag = .15; if (first && P.t > (lively() ? 14 : 40)) endPlay(); }
   }
 }
-function bark(D, k) { F.hooks.sfx && F.hooks.sfx('bark', k, D.B.voice); }
+function bark(D, k) { if (lively() && F.hooks.sfx) F.hooks.sfx('bark', k, D.B.voice); }
+const lawnAway = new THREE.Vector3(3, .1, -9);
 const The = D => D.B.the[0].toUpperCase() + D.B.the.slice(1);
 // what the others do while one of them is after the book or a ball, has hold of it, or is bringing it back
 function tagAlong(D, dt, ctl) {
@@ -1172,12 +1180,12 @@ function tagAlong(D, dt, ctl) {
   if (A.sideOf !== L) { A.sideOf = L; const s = waits.length < 2 ? null : (waits[0].pos.x - waits[1].pos.x) * -v.z + (waits[0].pos.z - waits[1].pos.z) * v.x > 0 ? 1 : -1; for (const [i, o] of waits.entries()) { o.ai.sideOf = L; o.ai.side = s == null ? ((D.pos.x - L.pos.x) * -v.z + (D.pos.z - L.pos.z) * v.x > 0 ? 1 : -1) : i ? -s : s; } }
   const want = L.pos.clone().add(new THREE.Vector3(-v.z, 0, v.x).multiplyScalar((A.side || (k ? 1 : -1)) * gap)).addScaledVector(v, .1); if (want.z > -1.35) want.z = -1.35;
   const off = Math.hypot(D.pos.x - want.x, D.pos.z - want.z); ctl.face = lp;
-  if (off > (A.set ? .5 : .15)) { A.set = false; ctl.goal = want; ctl.speed = J.phase === 'return' ? L.B.speed * .62 : 1.5; ctl.arrive = .12; ctl.act = null; }
+  if (off > (A.set ? .5 : .15)) { A.set = false; ctl.goal = want; ctl.speed = J.phase === 'return' ? Math.min(D.B.speed * .8, L.B.speed * .62) : Math.min(D.B.speed * .8, .7 + off * .9); ctl.arrive = .12; ctl.act = null; }
   else { A.set = true; if (A.t > A.dur) { A.t = 0; A.dur = 1.6 + Math.random() * 2.4; A.pose = ['bow', 'stand', 'sit', 'bow'][Math.random() * 4 | 0]; if (Math.random() < .35) bark(D, .4); } ctl.pose = J.phase === 'present' ? 'sit' : A.pose; }
 }
 // two of them get hold of the book at once
 function startTug(R) {
-  const J = F.dj; J.phase = 'tug'; J.t = 0; J.rival = R; J.dur = 2.6 + Math.random() * 1.4; J.bt = .3; J.grip = 0; F.fetch.hold = 1; label(`Tug of war! ${The(F.dog)} and ${R.B.the}`, () => whistle());
+  const J = F.dj; J.phase = 'tug'; J.t = 0; J.rival = R; J.dur = 4 + Math.random() * 2.5; J.bt = .3; J.grip = 0; F.tugged = true; F.fetch.hold = 1; label(`Tug of war! ${The(F.dog)} and ${R.B.the}`, () => whistle());
 }
 function stepTug(dt, ctl) {
   const J = F.dj, L = F.dog, R = J.rival; ctl.pose = 'stand'; ctl.wag = 1; ctl.face = R.pos.clone().setY(R.K.stand); ctl.faceBody = .05; ctl.obst = PK.obst;
@@ -1186,17 +1194,17 @@ function stepTug(dt, ctl) {
     ctl.act = 'carry'; if (J.t < .5) { ctl.face = null; const h = Math.hypot(L.pos.x, L.pos.z) || 1, px = -L.pos.z / h, pz = L.pos.x / h, s = (R.pos.x - L.pos.x) * px + (R.pos.z - L.pos.z) * pz > 0 ? 1 : -1; L.yaw += angTo(L.yaw, Math.atan2(px * s, pz * s)) * (1 - Math.exp(-dt * 9)); }   // side-on to you
     const want = L.pos.clone().add(new THREE.Vector3(Math.sin(L.yaw), 0, Math.cos(L.yaw)).multiplyScalar(tugGap(L, R))), k = 1 - Math.exp(-dt * 5);
     R.pos.x += (want.x - R.pos.x) * k; R.pos.z += (want.z - R.pos.z) * k; R.yaw += angTo(R.yaw, L.yaw + PI) * k;
-    if (Math.hypot(want.x - R.pos.x, want.z - R.pos.z) < .05) { J.grip = 1; J.t = 0; sfx('chomp', .9); sfx('growl', 1.4); }
+    if (Math.hypot(want.x - R.pos.x, want.z - R.pos.z) < .05 && L.lieK < .2 && R.lieK < .2 && R.sitK < .2) { J.grip = 1; J.t = 0; sfx('chomp', .9); sfx('growl', 1.4); }
     return;
   }
-  ctl.act = 'tug'; const ax = Math.sin(L.yaw), az = Math.cos(L.yaw), pull = (Math.sin(J.t * 6.3) * .55 + Math.sin(J.t * 3.7 + 1) * .3) * dt * .5;
+  ctl.act = 'tug'; const ax = Math.sin(L.yaw), az = Math.cos(L.yaw), pull = (Math.sin(J.t * 6.3) * .5 + Math.sin(J.t * 2.3 + 1) * .75 * Math.min(1, J.t)) * dt * .62;
   for (const D of [L, R]) { D.pos.x += ax * pull; D.pos.z += az * pull; }
   const g = tugGap(L, R); R.pos.set(L.pos.x + ax * g, 0, L.pos.z + az * g); R.yaw = L.yaw + PI;
   F.chewL = Math.min(1, F.chewL + CHEW.shake * dt); J.bt += dt; if (J.bt > .8) { J.bt = 0; addBite(); sfx('tear', .45); D_mouth(L); spawnScraps(_mp, 1); }
   if (J.t > J.dur) {
     const s = R.K.reach / (R.K.reach + L.K.reach), won = Math.random() < s, W = won ? R : L, X = won ? L : R;
     X.pos.x += Math.sin(W.yaw) * .1; X.pos.z += Math.cos(W.yaw) * .1; Object.assign(X.ai, { t: 0, dur: 2, pose: 'stand', set: false }); bark(X, .7);
-    F.dog = W; J.phase = 'chew'; J.t = 0; J.rival = null; J.tugAt = 9 + Math.random() * 8; J.ignored = false; J.perk = 0; J.s = { mode: 'shake', t: 0, dur: 1.2, bt: .3 }; J.said = `${The(W)} ${won ? 'stole it' : 'won'}!`; J.saidT = 3; chewLabel(true);
+    F.dog = W; J.phase = 'chew'; J.t = 0; J.rival = null; J.tugAt = 6 + Math.random() * 6; J.tugs = Math.random() < .5; J.ignored = false; J.perk = 0; J.s = { mode: 'shake', t: 0, dur: 1.2, bt: .3 }; J.said = `${The(W)} ${won ? 'stole it' : 'won'}!`; J.saidT = 3; chewLabel(true);
   }
 }
 const D_mouth = D => D.mouthPose(_mp, _mq);
@@ -1219,27 +1227,36 @@ function idleDog(D, dt, ctl) {
   // you're holding the book up, or a paper ball: he knows what that means
   const ready = !!(F.lifting || (F.ballHeld && F.ballHeld.held && !F.dj));
   if (ready) {
-    if (!A.ready) { A.ready = true; bark(D, .7); }
-    const k = F.dogs.indexOf(D); ctl.goal = new THREE.Vector3([.3, -.38, 1.0][k] || 0, 0, -2.3 - k * .12); ctl.speed = 2; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
+    wake(20); if (!A.ready) { A.ready = true; bark(D, .7); }
+    const k = F.dogs.indexOf(D); ctl.goal = new THREE.Vector3([.3, -.38, 1.0][k] || 0, 0, -2.3 - k * .12); ctl.speed = D.B.speed * .66; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
   }
   A.ready = false;
   const there = Math.hypot(D.pos.x - A.goal.x, D.pos.z - A.goal.z) < .2;
   if (A.mode === 'walk' || A.mode === 'come') {
-    ctl.goal = A.goal; ctl.speed = A.speed; ctl.wag = .45; ctl.face = null;
+    ctl.goal = A.goal; ctl.speed = A.speed; ctl.wag = lively() ? .45 : .15; ctl.face = null;
     if (there || A.t > 14) { if (A.mode === 'come') { A.mode = 'sit'; A.face = VIEWER.clone(); A.dur = 4 + Math.random() * 4; } else nextIdle(D); A.t = 0; }
     return;
   }
-  ctl.face = A.face; ctl.pose = A.pose; ctl.act = A.act; ctl.wag = A.mode === 'sit' ? .7 : .3;
+  ctl.face = A.face; ctl.pose = A.pose; ctl.act = A.act; ctl.wag = lively() ? (A.mode === 'sit' ? .7 : .3) : .06; if (A.nap && D.lieK > .9) ctl.shut = true;
   if (A.t > A.dur) nextIdle(D);
 }
 function nextIdle(D) {
-  const A = D.ai, r = Math.random(); A.t = 0; A.act = null; A.pose = 'stand'; A.face = null;
-  if (r < .42) { A.mode = 'walk'; A.goal = lawnSpot(Math.random() < .6 ? D.pos : null, 3); A.speed = .5 + Math.random() * .4; }
-  else if (r < .62) { A.mode = 'sniff'; A.act = 'sniff'; A.dur = 2 + Math.random() * 3; }
-  else if (r < .76) { A.mode = 'sit'; A.pose = 'sit'; A.act = Math.random() < .5 ? 'pant' : null; A.face = Math.random() < .6 ? VIEWER.clone() : lawnSpot(); A.dur = 3 + Math.random() * 4; }
-  else if (r < .86) { A.mode = 'lie'; A.pose = 'lie'; A.face = lawnSpot(); A.dur = 4 + Math.random() * 5; }
-  else { A.mode = 'come'; const k = F.dogs.indexOf(D); A.goal = new THREE.Vector3((k === 1 ? -.75 : k === 2 ? 1.2 : .5) + Math.random() * .4, 0, -1.7 - Math.random() * .5); A.speed = .8; }
+  const A = D.ai, r = Math.random(), R = Math.random, w = D.B.walk; A.t = 0; A.act = null; A.pose = 'stand'; A.face = null; A.nap = false;
+  if (!lively()) { // somebody's reading
+    if (r < .36) { A.mode = 'lie'; A.pose = 'lie'; A.face = lawnAway; A.nap = R() < .5; A.dur = 18 + R() * 26; }
+    else if (r < .56) { A.mode = 'sit'; A.pose = 'sit'; A.face = lawnSpot(); A.dur = 10 + R() * 12; }
+    else if (r < .74) { A.mode = 'sniff'; A.act = 'sniff'; A.dur = 4 + R() * 5; }
+    else { A.mode = 'walk'; A.goal = quietSpot(D); A.speed = w * (.65 + R() * .5); }
+    return;
+  }
+  if (r < .42) { A.mode = 'walk'; A.goal = lawnSpot(R() < .6 ? D.pos : null, 3); A.speed = w * (R() < .3 ? 2 + R() * 1.4 : .8 + R() * .7); }
+  else if (r < .62) { A.mode = 'sniff'; A.act = 'sniff'; A.dur = 2 + R() * 3; }
+  else if (r < .76) { A.mode = 'sit'; A.pose = 'sit'; A.act = R() < .5 ? 'pant' : null; A.face = R() < .6 ? VIEWER.clone() : lawnSpot(); A.dur = 3 + R() * 4; }
+  else if (r < .86) { A.mode = 'lie'; A.pose = 'lie'; A.face = lawnSpot(); A.dur = 4 + R() * 5; }
+  else { A.mode = 'come'; const k = F.dogs.indexOf(D); A.goal = new THREE.Vector3((k === 1 ? -.75 : k === 2 ? 1.2 : .5) + R() * .4, 0, -1.7 - R() * .5); A.speed = w * 1.6; }
 }
+// somewhere out of the middle of the view, and not far from where he is
+function quietSpot(D) { for (let k = 0; k < 12; k++) { const p = lawnSpot(D.pos, 3.2); if (p.z < -4 && Math.abs(p.x) > .55 - p.z * .06) return p; } const s = D.pos.x < 0 ? -1 : 1; return lawnSpot(new THREE.Vector3(s * 1.9, 0, -6.5), .8); }
 function startJob(j) { F.dj = Object.assign({ t: 0 }, j); F.dog.ai.ready = false; }
 function stepDog(dt) {
   stepPack(dt); if (F.pet && (F.dj || F.lifting || F.toss || F.turn)) endPet();
@@ -1248,8 +1265,8 @@ function stepDog(dt) {
   for (const D of [...F.dogs]) {
     const A = D.ai, ctl = { bounds: PB, wag: .35, pose: 'stand', act: null, face: null, goal: null };
     ctl.obst = PK.obst.concat(F.dogs.filter(o => o !== D).map(o => ({ x: o.pos.x, z: o.pos.z, r: o.r * .75 + D.r * .5, soft: 1 })));
-    if (A.mode === 'arrive') { ctl.goal = new THREE.Vector3(Math.sign(D.pos.x) * 3.4, 0, -5.2); ctl.speed = 1.9; ctl.wag = 1; ctl.bounds = null; ctl.arrive = .4; if (Math.abs(D.pos.x) < 4.2) { A.mode = 'sit'; A.t = 0; A.dur = .4; A.met = false; bark(D, .5); if (!F.dj && !F.pack.play && !F.lifting && free(F.scottie)) { startPlay(F.scottie, D, 'greet'); A.met = true; } } }
-    else if (A.mode === 'leave') { ctl.goal = A.goal; ctl.speed = 1.3; ctl.bounds = null; ctl.wag = .6; if (Math.abs(D.pos.x) > 6.9 || (A.t += dt) > 20) { sendHome(D); continue; } }
+    if (A.mode === 'arrive') { ctl.goal = new THREE.Vector3(Math.sign(D.pos.x) * 3.4, 0, -5.2); ctl.speed = F.dj ? D.B.speed * .95 : lively() ? D.B.speed * .55 : D.B.walk * 1.5; ctl.wag = lively() ? 1 : .4; ctl.bounds = null; ctl.arrive = .4; if (Math.abs(D.pos.x) < 4.2) { A.mode = 'sit'; A.t = 0; A.dur = .4; A.met = false; bark(D, .5); if (!F.dj && !F.pack.play && !F.lifting && free(F.scottie)) { startPlay(F.scottie, D, 'greet'); A.met = true; } } }
+    else if (A.mode === 'leave') { ctl.goal = A.goal; ctl.speed = D.B.walk * 1.8; ctl.bounds = null; ctl.wag = .3; if (Math.abs(D.pos.x) > 6.9 || (A.t += dt) > 30) { sendHome(D); continue; } }
     else if (F.dj && D === F.dog) { if (F.dj.kind === 'book') bookJob(dt, ctl); else ballJob(dt, ctl); }
     else if (F.dj) tagAlong(D, dt, ctl);
     else if (F.pet && F.pet.D === D) petStep(D, dt, ctl);
@@ -1257,14 +1274,14 @@ function stepDog(dt) {
     else if (F.pack.play && (F.pack.play.a === D || F.pack.play.b === D) && !F.lifting && !(F.ballHeld && F.ballHeld.held)) playDog(D, dt, ctl);
     else idleDog(D, dt, ctl);
     D.update(dt, F.time, ctl);
-    D.shadow.position.set(D.pos.x + Math.sin(D.yaw) * .01, .011, D.pos.z + Math.cos(D.yaw) * .01); D.shadow.rotation.z = D.yaw; D.shadow.scale.set(1 + D.lieK * .3, 1 + D.lieK * .1, 1);
-    if (ctl.act === 'pant' || D.speed > 1.8) { A.pantT -= dt; if (A.pantT < 0) { A.pantT = .34 / Math.sqrt(D.B.voice); const near = 1 / (1 + Math.hypot(D.pos.x, D.pos.z) * .25); F.hooks.sfx && F.hooks.sfx('pant', (D.speed > 1.8 ? .5 : .3) * (D === F.dog ? 1 : near), D.B.voice); } }
+    D.shadow.position.set(D.pos.x + Math.sin(D.yaw) * .01, .004 + Math.hypot(D.pos.x, D.pos.z) * .0008, D.pos.z + Math.cos(D.yaw) * .01); D.shadow.rotation.z = D.yaw; D.shadow.scale.set(1 + D.lieK * .3, 1 + D.lieK * .1, 1);
+    if (lively() && (ctl.act === 'pant' || D.speed > 1.8)) { A.pantT -= dt; if (A.pantT < 0) { A.pantT = .34 / Math.sqrt(D.B.voice); const near = 1 / (1 + Math.hypot(D.pos.x, D.pos.z) * .25); F.hooks.sfx && F.hooks.sfx('pant', (D.speed > 1.8 ? .5 : .3) * (D === F.dog ? 1 : near), D.B.voice); } }
   }
   carryItems(dt);
   stepScraps(dt);
 }
 // who gets away first is luck, so everybody wins sometimes
-function onYourMarks() { const lucky = F.dogs[Math.random() * F.dogs.length | 0]; for (const D of F.dogs) { D.ai.keen = D === lucky ? 1.12 : .94; D.ai.lag = D === lucky ? 0 : F.dogs.length > 1 ? .2 + Math.random() * .7 : 0; D.ai.set = false; D.ai.sideOf = null; } }
+function onYourMarks() { wake(); const lucky = F.dogs[Math.random() * F.dogs.length | 0]; for (const D of F.dogs) { D.ai.keen = D === lucky ? 1.12 : .95; D.ai.lag = D === lucky ? 0 : F.dogs.length > 1 ? .2 + Math.random() * .7 + Math.max(0, D.B.speed - 2) * .35 : 0; D.ai.set = false; D.ai.sideOf = null; } }
 
 /* --- the book --- */
 function bookJob(dt, ctl) {
@@ -1272,7 +1289,7 @@ function bookJob(dt, ctl) {
   if (!fp) { F.dj = null; return; }
   if (J.phase === 'chase') {
     const bp = bookMid(); ctl.face = bp.clone(); ctl.wag = 1; if (J.t < (D.ai.lag || 0)) return;
-    ctl.goal = new THREE.Vector3(bp.x, 0, bp.z); ctl.speed = D.B.speed * (D.ai.keen || 1); ctl.arrive = .2;
+    ctl.goal = new THREE.Vector3(bp.x, 0, bp.z); ctl.speed = D.B.speed * (D.ai.keen || 1); ctl.keen = true; ctl.arrive = .2;
     const near = getAtIt(J, bp, fp.phase === 'ground', dt, ctl);
     if (fp.phase === 'air' && F.toss) {
       // he can snatch it out of the air if it comes down right by him
@@ -1289,8 +1306,8 @@ function bookJob(dt, ctl) {
   if (J.phase === 'chew') {
     const S = J.s; S.t += dt; if (J.saidT > 0) J.saidT -= dt;
     // every so often one of the others has had enough of waiting, and grabs the other end
-    if (F.dogs.length > 1 && (J.tugAt -= dt) < 0 && !(J.perk > 0) && D.lieK < .15 && S.mode === 'shake') {
-      const R = F.dogs.filter(o => o !== D && free(o) && Math.hypot(o.pos.x - D.pos.x, o.pos.z - D.pos.z) < 1.5)[0]; if (R) { startTug(R); return; } J.tugAt = 2;
+    if (J.tugs && F.dogs.length > 1 && (J.tugAt -= dt) < 0 && !(J.perk > 0)) {
+      const R = F.dogs.filter(o => o !== D && free(o) && o.speed < .6 && Math.hypot(o.pos.x - D.pos.x, o.pos.z - D.pos.z) < 1.1)[0]; if (R) { startTug(R); return; } J.tugAt = .3;
     }
     if (J.perk > 0) {
       // he heard you. He looks at you. He goes back to chewing.
@@ -1538,7 +1555,7 @@ function poseFor(side, pan) {
       const fz = FP.z - FP.depth * .45;
       return { pos: new THREE.Vector3(.12, FP.y0 + .55, FP.z + 1.2), tgt: new THREE.Vector3(.09, FP.y0 + .22, fz + .1), up: new THREE.Vector3(0, 1, 0) };
     }
-    if (F.watch === 'pet' && F.pet) { const D = F.pet.D, d = F.pet.phase === 'here' ? PET_AT : D.pos.clone().lerp(PET_AT, .6); return { pos: new THREE.Vector3(.04, .32 + D.K.stand * 1.2, d.z + .4 + D.K.reach * 1.45), tgt: new THREE.Vector3(d.x, D.K.stand * .86, d.z), up: new THREE.Vector3(0, 1, 0) }; }
+    if (F.watch === 'pet' && F.pet) { const D = F.pet.D, d = F.pet.phase === 'here' ? PET_AT : D.pos.clone().lerp(PET_AT, .6); const q = clamp(D.rollK, 0, 1), hx = Math.sin(D.yaw) * D.K.reach * .62 * q; return { pos: new THREE.Vector3(.04 + hx * .7, .32 + D.K.stand * 1.2 + q * .2, d.z + .4 + D.K.reach * 1.45 + q * D.K.reach * .75), tgt: new THREE.Vector3(d.x + hx, D.K.stand * lerp(.86, .42, q), d.z + q * .05), up: new THREE.Vector3(0, 1, 0) }; }
     if (F.watch === 'dog' && F.dog) { // follow the dog out across the lawn; when he's back at your feet, look down at him
       const J = F.dj, d = J && J.phase === 'tug' && J.rival ? F.dog.pos.clone().lerp(J.rival.pos, .5) : F.dog.pos, dist = Math.hypot(d.x, d.z);
       if (dist < 2.4) return { pos: new THREE.Vector3(d.x * .3, 1.15, -.05), tgt: new THREE.Vector3(d.x * .9, .22, d.z), up: new THREE.Vector3(0, 1, 0) };
@@ -1785,7 +1802,6 @@ function onUp(e) {
 function tapScene(x, y) {
   setRay(x, y);
   if (F.env === 'rain') { const P = F.garden.pond, t = (P.surf - ray.ray.origin.y) / ray.ray.direction.y; if (t > 0) { const p = ray.ray.at(t, new THREE.Vector3()); if (P.inside(p.x, p.z, .95) && P.feed(p)) { sfx('plip', .5); return true; } } return false; }
-  if (F.env === 'fire' && F.room.cat && ray.ray.distanceToPoint(F.room.cat.c) < .17) { F.room.cat.pet(); sfx('purr', .6); return true; }
   if (F.env === 'park' && !F.dj && !F.fetch && !F.ballHeld) { let best = null, bd = 99; for (const D of F.dogs) { const d = D.pos.distanceTo(ray.ray.origin); if (free(D) && d < bd && D.hit(ray.ray, .05 + d * .022)) { best = D; bd = d; } } if (best) { startPet(best); return true; } }
   return false;
 }
@@ -1819,7 +1835,7 @@ function frame(now) {
   R.fire.intensity = 9 * fl * boost * (1 - .55 * F.lift2); R.fire2.intensity = 1.2 * (1.6 - fl) * (1 - .8 * F.lift2); R.halo.material.opacity = (.32 + .12 * fl) * boost; R.logMat.emissiveIntensity = .9 + .5 * Math.sin(t * 1.7) * Math.sin(t * .9);
   R.fire.position.x = Math.sin(t * 3.1) * .03;
   // firelight on the pages
-  b.lamp.intensity = .55 + .35 * fl; b.glow.intensity = (1.1 + .6 * (fl - .82) * 5) * boost;
+  b.lamp.intensity = .5 + .25 * fl; b.glow.intensity = (.85 + .3 * (fl - .82) * 5) * boost;   // (soft, and steady enough that the words don't shimmer)
   const ei = .27 + .05 * fl; for (const m of F.mats) m.emissiveIntensity = ei;
   // embers
   const pos = R.embers.geometry.attributes.position;

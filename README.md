@@ -48,7 +48,7 @@ The **Repair** tab is Mr. Quill's desk. Tap a damaged book to hand it over: he's
 
 ## Fireplace
 
-Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**) to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap, in a living room with candles, bookshelves, a clock that tells the real time and a cat asleep on the hearth. (**Garden** is the rainy zen garden porch, below.)
+Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**) to read in a 3D room: a stone fireplace with a crackling fire, and your book open on a blanket in your lap, in a living room with candles, bookshelves and a clock that tells the real time. (**Garden** is the rainy zen garden porch, below.)
 
 - **Turn pages:** tap the outer edge of a page, or drag the page across.
 - **Lean in / sit back:** tap a page to read it up close; tap above the page, swipe down, or pinch in to sit back.
@@ -59,7 +59,7 @@ Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**
 
 ## Garden
 
-**Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a Japanese garden on a dark, rainy afternoon: raked gravel, a cherry tree in blossom, old pines, bamboo, a lit stone lantern, and a koi pond with a bamboo spout that fills, tips and knocks. Tap the water to feed the koi. Everything from the fireplace works here too: reading, zooming, tearing pages out.
+**Aa → Scene → Garden** puts you on the wooden porch of an old house, looking out over a Japanese garden on a dark, rainy afternoon: raked gravel, old pines, a bamboo fence, a lit stone lantern and a koi pond. Tap the water to feed the koi. Everything from the fireplace works here too: reading, zooming, tearing pages out.
 
 - **Into the puddle:** close the book, pick it up and flick it at the big puddle. It soaks up water while it sits there (tap it to pull it out). Misses come back to you.
 - **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until the librarian repairs it.
@@ -67,4 +67,4 @@ Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**
 
 ## Park
 
-**Aa → Scene → Park** is a bench under a big tree, looking out over the lawn. A Scottish terrier lives there, and after a while other dogs (a bulldog, a pug, a chihuahua or a corgi) come by to play with him. Throw your book or a crumpled page and they race for it. Whoever wins chews it, sometimes two of them play tug of war with it, and a whistle (tap anywhere) usually gets it back. Tap a dog to call him over, then stroke him with your finger.
+**Aa → Scene → Park** is a bench under a big tree, looking out over the lawn. A Scottish terrier lives there, and after a while other dogs (a bulldog, a pug, a chihuahua or a corgi) come by to play with him. Throw your book or a crumpled page and they race for it. Whoever wins chews it, sometimes two of them play tug of war with it, and a whistle (tap anywhere) usually gets it back. Tap a dog to call him over, then stroke him with your finger. While you read, the dogs mostly nap and potter about at the edges; they liven up when you start playing with them.

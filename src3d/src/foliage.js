@@ -74,12 +74,6 @@ export function leafAtlas(kind) {
         const k = i / 26, x = (r() - .5) * M * 1.5, y = M * (.55 - k * .55) + (r() - .5) * M * .5;
         for (let j = 0; j < 30; j++) { const a = -PI / 2 + (r() - .5) * 2.7, L = 26 + r() * 26; g.strokeStyle = col(50 + k * 85 + r() * 75); g.lineWidth = 1.7 + r() * 1.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * L * .5, y + Math.sin(a) * L * .55, x + Math.cos(a) * L, y + Math.sin(a) * L * .9); g.stroke(); }
       }
-    } else if (kind === 'cherry') { // clusters of five-petalled blossom
-      for (let i = 0; i < 120; i++) {
-        const k = i / 120, a = r() * PI * 2, d = Math.pow(r(), .58) * M * .88, R = 9 + r() * 6, x = Math.cos(a) * d, y = Math.sin(a) * d, t = r() * 7, l = 105 + k * 85 + r() * 45;
-        for (let j = 0; j < 5; j++) { const b = t + j / 5 * PI * 2; g.fillStyle = col(l + (j % 2) * 12); g.beginPath(); g.ellipse(x + Math.cos(b) * R * .55, y + Math.sin(b) * R * .55, R * .52, R * .4, b, 0, 7); g.fill(); }
-        g.fillStyle = col(l * .62); g.beginPath(); g.arc(x, y, R * .2, 0, 7); g.fill();
-      }
     } else if (kind === 'bamboo') { // long narrow leaves, hanging in fans
       for (let i = 0; i < 30; i++) { const k = i / 30, a = r() * PI * 2, d = Math.pow(r(), .6) * M * .72, x = Math.cos(a) * d, y = Math.sin(a) * d - M * .25; for (let j = 0; j < 3; j++) leaf(x, y, PI / 2 + (j - 1) * .55 + (r() - .5) * .9, 46 + r() * 26, 6.5, 60 + k * 95 + r() * 50); }
     } else { for (let i = 0; i < 60; i++) { const k = i / 60, a = r() * PI * 2, d = Math.pow(r(), .6) * M * .84; maple(Math.cos(a) * d, Math.sin(a) * d * .8, r() * 7, 19 + r() * 13, 75 + k * 95 + r() * 50); } }

@@ -1,12 +1,17 @@
-// The koi pond: a sunken bowl ringed with stones, koi that wander about in it, lily pads, and a bamboo spout
-// (shishi-odoshi) that fills, tips and knocks. The water's surface is drawn by garden.js along with the puddles.
-// Drop something in and the koi scatter, then come back to see what it was. Tap the water and they come to be fed.
+// The koi pond: a sunken bowl ringed with stones, koi that drift about in it, and lily pads. The water's surface is
+// drawn by garden.js along with the puddles.
+// Drop something in and the koi scatter, then come back and circle it. Tap the water and they come to be fed.
+//
+// How they swim: a koi only ever goes where its nose points, and it can only turn as fast as it's moving, so it can't
+// spin on the spot or slide sideways. Each keeps to its own depth, two to a level, so they pass over and under one
+// another; the two on a level steer round each other. Even the shallowest keeps its back under the water.
 import * as THREE from 'three';
 import { sculpt } from './sculpt.js';
-import { limb, mergeAll, placed, rng } from './foliage.js';
+import { mergeAll, placed, rng } from './foliage.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lin = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 // the pond's outline: how far out the edge is in each direction (1 is the plain ellipse). The same sum in both languages.
 export const POND_EDGE = 'float pondR(float a){return 1.+.075*sin(a*3.+.6)+.05*sin(a*5.+2.1);}';
@@ -63,53 +68,61 @@ export function buildPond(grp, U, P, gy, stoneMat, rockGeom, C, ripple) {
   }
   const lily = new THREE.Mesh(mergeAll(L), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, side: THREE.DoubleSide })); lily.renderOrder = 2; grp.add(lily);
 
-  /* --- the bamboo spout --- */
-  const cane = new THREE.MeshStandardMaterial({ color: 0x9aa05e, roughness: .45 }), sx = P.x - 1.62, sz = P.z + .34, sy = gy + .27, still = [];
-  for (const s of [-1, 1]) still.push(placed(new THREE.CylinderGeometry(.014, .016, .4, 8), sx, gy + .2, sz + s * .055)); still.push(placed(new THREE.CylinderGeometry(.007, .007, .15, 6).rotateX(PI / 2), sx, sy, sz));
-  still.push(placed(new THREE.CylinderGeometry(.021, .023, .62, 9), sx - .3, gy + .31, sz + .02), limb([new THREE.Vector3(sx - .33, gy + .55, sz + .02), new THREE.Vector3(sx + .06, gy + .5, sz)], .015, .014, 2, 8)); grp.add(new THREE.Mesh(mergeAll(still), cane));
-  const arm = new THREE.Group(); arm.position.set(sx, sy, sz); grp.add(arm);
-  const tube = new THREE.CylinderGeometry(.026, .024, .52, 10).rotateZ(PI / 2); tube.translate(.05, 0, 0); arm.add(new THREE.Mesh(mergeAll([tube, ...[-.12, .1].map(x => { const g = new THREE.TorusGeometry(.026, .003, 5, 12).rotateY(PI / 2); g.translate(x, 0, 0); return g; })]), cane));
-  const wet = new THREE.MeshBasicMaterial({ color: 0xc8d8e0, transparent: true, opacity: .4, depthWrite: false }), trickle = new THREE.Mesh(new THREE.CylinderGeometry(.003, .004, .2, 5), wet); trickle.position.set(sx + .075, sy + .12, sz); grp.add(trickle);
-  const pour = new THREE.Mesh(new THREE.CylinderGeometry(.006, .012, .24, 6), wet); pour.position.set(sx + .3, gy + .05, sz); pour.visible = false; grp.add(pour);
-  let tip = 3;
-
   /* --- koi --- */
+  const LEVEL = [-.082, -.15, -.212], ROOM = [.8, .74, .64];   // how deep each level is, and how near the edge it can go before the bowl gets too shallow
   const geos = COATS.map(koiGeom), koi = [0, 1, 2, 3, 4, 0].map((c, j) => {
-    const u = { value: j * 1.3 }, am = { value: 1 }, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .35, side: THREE.DoubleSide, color: new THREE.Color(1.5, 1.5, 1.5) });
-    m.onBeforeCompile = sh => { sh.uniforms.PH = u; sh.uniforms.AM = am; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float PH,AM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat kb=smoothstep(.12,-.22,position.z);transformed.x+=sin(PH+position.z*17.)*.034*kb*AM+sin(PH*.5)*.01*kb;transformed.y+=abs(position.x)>.04?sin(PH*.7)*.006:0.;'); };
-    m.customProgramCacheKey = () => 'koi';
-    const mesh = new THREE.Mesh(geos[c], m), s = [1.12, 1.2, 1, .92, 1.05, .8][j], q = j / 6 * PI * 2; mesh.scale.setScalar(s); grp.add(mesh);
-    return { mesh, u, am, p: at(q, .5), yaw: q, sp: .1, y: -.1 - (j % 3) * .035, goal: at(q + 1, .6), t: j, panic: 0, slot: j };
+    const u = { value: j * 1.3 }, am = { value: 1 }, bd = { value: 0 }, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, side: THREE.DoubleSide, color: new THREE.Color(1.5, 1.5, 1.5) });
+    // the wave runs down the body to the tail, and the whole fish curves into a turn
+    m.onBeforeCompile = sh => { sh.uniforms.PH = u; sh.uniforms.AM = am; sh.uniforms.BD = bd; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float PH,AM,BD;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat kb=smoothstep(.12,-.22,position.z);transformed.x+=sin(PH+position.z*15.)*.026*kb*AM-BD*kb*kb*.075-BD*max(position.z-.03,0.)*-.18;transformed.y+=abs(position.x)>.04?sin(PH*.5)*.005:0.;'); };
+    m.customProgramCacheKey = () => 'koi2';
+    const lv = j % 3, s = [1.12, 1.2, 1, .92, 1.05, .8][j], q = j / 6 * PI * 2; const mesh = new THREE.Mesh(geos[c], m); mesh.scale.setScalar(s); grp.add(mesh);
+    return { mesh, u, am, bd, s, lv, p: at(q, .5), yaw: PI - q, turn: 0, roll: 0, sp: .06, y: LEVEL[lv], pitch: 0, seed: j * 7.31, pace: .85 + (j * .37 % 1) * .4, panic: 0, away: 0, slot: j, late: 0 };
   });
   const inside = (x, z, k) => { const ex = (x - P.x) / P.rx, ez = (z - P.z) / P.rz; return Math.hypot(ex, ez) < pondR(Math.atan2(ez, ex)) * k; };
-  let lure = null, food = [];
+  const out = (x, z) => { const ex = (x - P.x) / P.rx, ez = (z - P.z) / P.rz; return Math.hypot(ex, ez) / pondR(Math.atan2(ez, ex)); };   // 0 in the middle, 1 at the edge
+  const ang = (a, b) => { let d = (b - a) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; return d; };
+  let food = [];
   const pellet = new THREE.InstancedMesh(new THREE.SphereGeometry(.007, 6, 5), new THREE.MeshStandardMaterial({ color: 0xa8743c, roughness: .8 }), 12); pellet.count = 0; pellet.frustumCulled = false; pellet.renderOrder = 2; grp.add(pellet); const Mx = new THREE.Matrix4();
 
-  function scare(p) { for (const k of koi) { const d = Math.hypot(k.p.x - p.x, k.p.z - p.z); k.panic = 1.6 + Math.random(); const a = Math.atan2((k.p.z - p.z) / P.rz, (k.p.x - p.x) / P.rx) + (Math.random() - .5); k.goal = at(a, .82); k.t = 2 + d; } }
-  function feed(p) { food = []; for (let i = 0; i < 9; i++) { const x = p.x + (Math.random() - .5) * .3, z = p.z + (Math.random() - .5) * .2; if (inside(x, z, .88)) food.push({ x, z }); } ripple(p.x, p.z, .3); return food.length; }
+  function scare(p) { for (const k of koi) { const d = Math.hypot(k.p.x - p.x, k.p.z - p.z); k.panic = 1.1 + Math.random() * .8 - Math.min(.5, d * .4); k.away = Math.atan2(k.p.x - p.x, k.p.z - p.z) + (Math.random() - .5) * .7; k.late = 1.5 + Math.random() * 4; } }
+  function feed(p) { food = []; for (let i = 0; i < 9; i++) { const x = p.x + (Math.random() - .5) * .42, z = p.z + (Math.random() - .5) * .3; if (inside(x, z, .74)) food.push({ x, z, by: null, t: 0 }); } ripple(p.x, p.z, .3); return food.length; }
+  // which way a koi would like to be going, and how fast
+  function wish(k, t, book) {
+    if (k.panic) return [k.away, .62];
+    if (food.length) { // each picks a crumb nobody else has picked
+      if (!food.includes(k.eat)) { let b = null, bd = 9; for (const f of food) if (!f.by) { const d = Math.hypot(f.x - k.p.x, f.z - k.p.z); if (d < bd) { bd = d; b = f; } } k.eat = b; if (b) b.by = k; }
+      const f = k.eat; if (f) { const nx = k.p.x + Math.sin(k.yaw) * .13 * k.s, nz = k.p.z + Math.cos(k.yaw) * .13 * k.s, d = Math.hypot(f.x - nx, f.z - nz), a = Math.atan2(f.x - k.p.x, f.z - k.p.z);
+        if (d < .05) { food.splice(food.indexOf(f), 1); k.eat = null; ripple(f.x, f.z, .13); }
+        // too close and off to one side to turn onto it: swim on and come round again
+        if (d < .22 && Math.abs(ang(k.yaw, a)) > 1.2) return [k.yaw, .16]; return [a, d < .3 ? .13 : .24]; }
+    } else if (book && k.late <= 0) { // round it they go, all the same way, the two on a level on opposite sides
+      const cx = P.x + (book.x - P.x) * .6, cz = P.z + (book.z - P.z) * .6, R = .3 + k.lv * .07, ex = (k.p.x - cx), ez = (k.p.z - cz) * 1.25, a = Math.atan2(ez, ex) + .55;
+      return [Math.atan2(cx + Math.cos(a) * R - k.p.x, cz + Math.sin(a) * R / 1.25 - k.p.z), .085 * k.pace];
+    }
+    // nothing doing: wander. Two slow waves that never line up, so it never repeats
+    return [k.yaw + 1.1 * (Math.sin(t * .17 * k.pace + k.seed) + .7 * Math.sin(t * .071 + k.seed * 2.3)) * .5, (.062 + .03 * Math.sin(t * .11 + k.seed * 1.7)) * k.pace];
+  }
   function update(t, dt, book) {
-    lure = book || (food.length ? food[0] : null);
+    for (const f of food) { f.t += dt; if (f.t > 25) f.gone = true; } if (food.some(f => f.gone)) food = food.filter(f => !f.gone);
     for (const k of koi) {
-      k.t -= dt; k.panic = Math.max(0, k.panic - dt);
-      if (!k.panic && food.length) { // off after the nearest crumb
-        let best = null, bd = 9; for (const f of food) { const d = Math.hypot(f.x - k.p.x, f.z - k.p.z); if (d < bd) { bd = d; best = f; } } k.goal.set(best.x, 0, best.z);
-        const nx = k.p.x + Math.sin(k.yaw) * .13, nz = k.p.z + Math.cos(k.yaw) * .13; if (Math.hypot(best.x - nx, best.z - nz) < .07) { food.splice(food.indexOf(best), 1); ripple(best.x, best.z, .16); }
-      } else if (!k.panic && book) { const q = k.slot / 6 * PI * 2 + Math.sin(t * .3 + k.slot) * .3; k.goal.set(book.x + Math.cos(q) * .4, 0, book.z + Math.sin(q) * .35); }
-      else if (k.t < 0 || Math.hypot(k.goal.x - k.p.x, k.goal.z - k.p.z) < .16) { k.goal = at(Math.random() * PI * 2, .25 + Math.random() * .5); k.t = 4 + Math.random() * 6; }
-      const dx = k.goal.x - k.p.x, dz = k.goal.z - k.p.z, d = Math.hypot(dx, dz), near = book && !k.panic && d < .1;
-      let want = Math.atan2(near ? book.x - k.p.x : dx, near ? book.z - k.p.z : dz), da = (want - k.yaw) % (PI * 2); if (da > PI) da -= PI * 2; if (da < -PI) da += PI * 2;
-      const top = k.panic ? 1.0 : food.length ? .42 : near ? .015 : .11 + .05 * Math.sin(k.slot * 2.1 + t * .2); k.sp += (top * (Math.abs(da) > 1.4 ? .5 : 1) - k.sp) * (1 - Math.exp(-dt * 3));
-      k.yaw += clamp(da, -1, 1) * Math.min(1, dt * (k.panic ? 6 : 1.7)); k.p.x += Math.sin(k.yaw) * k.sp * dt; k.p.z += Math.cos(k.yaw) * k.sp * dt;
-      for (const o of koi) if (o !== k) { const ox = k.p.x - o.p.x, oz = k.p.z - o.p.z, q = Math.hypot(ox, oz); if (q < .22 && q > .001) { k.p.x += ox / q * (.22 - q) * dt * 2.2; k.p.z += oz / q * (.22 - q) * dt * 2.2; } }
-      if (!inside(k.p.x, k.p.z, .84)) { const q = Math.atan2((k.p.z - P.z) / P.rz, (k.p.x - P.x) / P.rx), e = at(q, .84); k.p.x += (e.x - k.p.x) * Math.min(1, dt * 8); k.p.z += (e.z - k.p.z) * Math.min(1, dt * 8); if (k.t > 1 && !food.length && !book && !k.panic) { k.goal = at(q + 2 + Math.random(), .4); } }
-      const rise = (food.length || book) && !k.panic ? -.062 : k.panic ? -.17 : -.095 - (k.slot % 3) * .035; k.y += (rise - k.y) * Math.min(1, dt * 1.6);
-      k.u.value += dt * (3 + k.sp * 26); k.am.value = .5 + Math.min(1, k.sp * 2.6); k.mesh.position.set(k.p.x, gy + SURF + k.y + .02, k.p.z); k.mesh.rotation.set((food.length || near) && !k.panic ? -.22 : 0, k.yaw, clamp(-da, -.4, .4) * .5);
+      k.panic = Math.max(0, k.panic - dt); if (!k.panic) k.late -= dt; let [want, sp] = wish(k, t, book), w = 1, near = 0;
+      // steer in from the edge well before getting there
+      const look = .16 + k.sp * .7, ax = k.p.x + Math.sin(k.yaw) * look, az = k.p.z + Math.cos(k.yaw) * look, o = Math.max(out(ax, az), out(k.p.x, k.p.z)), room = ROOM[k.lv], e = clamp((o - room + .16) / .22, 0, 1);
+      if (e > 0) { const home = Math.atan2((P.x - k.p.x) * .55 + (Math.sin(k.yaw) * P.rx) * .3, P.z - k.p.z), side = ang(k.yaw, home); want = k.yaw + ang(want, k.yaw) * -(1 - e) + side * e; w = 1 + e; if (k.panic) k.away += ang(k.away, home) * Math.min(1, dt * 5) * e; }
+      // and round anyone else at the same depth who's in the way
+      for (const n of koi) if (n !== k && n.lv === k.lv) { const dx = n.p.x - k.p.x, dz = n.p.z - k.p.z, d = Math.hypot(dx, dz); if (d < .55) { const b = ang(k.yaw, Math.atan2(dx, dz)), c = 1 - d / .55, ahead = Math.abs(b) < 1.9; if (ahead) { want -= Math.sign(b || k.slot - 2.5) * c * 2.4; w = Math.max(w, 1 + c * 1.4); } if (Math.abs(b) < 1) sp *= 1 - c * .6; else if (Math.abs(b) > 2) sp *= 1 + c * .7; near = Math.max(near, sm(.55, .25, d)); } }
+      k.sp += (sp - k.sp) * (1 - Math.exp(-dt * (sp > k.sp ? (k.panic ? 7 : 1.1) : .9)));
+      // the most it can turn at this speed; and it eases into and out of a turn
+      const most = (.22 + k.sp * 5.2) * w, target = clamp(ang(k.yaw, want) * 1.6, -most, most); k.turn += (target - k.turn) * (1 - Math.exp(-dt * (k.panic ? 9 : 2.6)));
+      k.yaw += k.turn * dt; k.p.x += Math.sin(k.yaw) * k.sp * dt; k.p.z += Math.cos(k.yaw) * k.sp * dt;
+      const lim = out(k.p.x, k.p.z); if (lim > room + .08) { const f = 1 - (lim - room - .08) * Math.min(1, dt * 4); k.p.x = P.x + (k.p.x - P.x) * f; k.p.z = P.z + (k.p.z - P.z) * f; }
+      // up for food, down when frightened, otherwise at home on its own level
+      const eat = k.eat && food.includes(k.eat) ? clamp(1 - Math.hypot(k.eat.x - k.p.x, k.eat.z - k.p.z) / .5, 0, 1) : 0, y = LEVEL[k.lv] * (1 - eat) + LEVEL[0] * eat - (k.panic ? .03 : 0) + .006 * Math.sin(t * .4 + k.seed) - (k.slot > 2 ? near * .034 : 0), v = clamp((y - k.y) * 1.3, -.09, .09); k.y += v * dt;
+      k.pitch += (clamp(-v / Math.max(.05, k.sp), -.4, .4) - k.pitch) * (1 - Math.exp(-dt * 3));
+      k.u.value += dt * (2.2 + k.sp * 30); k.am.value += ((.35 + Math.min(1, k.sp * 3.2)) - k.am.value) * (1 - Math.exp(-dt * 3)); k.bd.value += (clamp(k.turn * .8, -1, 1) - k.bd.value) * (1 - Math.exp(-dt * 4));
+      k.mesh.position.set(k.p.x, gy + SURF + k.y, k.p.z); k.roll += (clamp(-k.turn * .22, -.22, .22) - k.roll) * (1 - Math.exp(-dt * 4)); k.mesh.rotation.set(k.pitch, k.yaw, k.roll, 'YXZ');
     }
     pellet.count = food.length; food.forEach((f, i) => { Mx.makeTranslation(f.x, gy + SURF + .006, f.z); pellet.setMatrixAt(i, Mx); }); pellet.instanceMatrix.needsUpdate = true;
-    // fills for ten seconds, tips, pours, swings back and knocks on its stone
-    tip += dt; const c = tip % 12, was = (tip - dt) % 12, ang = c < 10 ? .3 : c < 10.5 ? .3 - .85 * ((c - 10) / .5) ** 2 : c < 11.5 ? -.55 : c < 11.75 ? -.55 + .85 * ((c - 11.5) / .25) ** 2 : .3 + .05 * Math.sin((c - 11.75) * 50) * Math.exp(-(c - 11.75) * 14);
-    arm.rotation.z = ang; pour.visible = c > 10.45 && c < 11.4; if (was < 10.6 && c >= 10.6) { ripple(sx + .42, sz, .4); api.onPour && api.onPour(); } if (was < 11.75 && c >= 11.75 && api.onKnock) api.onKnock();
   }
-  const api = { update, scare, feed, inside, koi, surf: gy + SURF, onKnock: null, onPour: null };
-  return api;
+  return { update, scare, feed, inside, koi, surf: gy + SURF };
 }

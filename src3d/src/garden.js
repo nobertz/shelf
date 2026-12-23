@@ -166,12 +166,12 @@ vec3 skyCol(vec3 d){float el=asin(clamp(d.y,-1.,1.)),az=atan(d.x,-d.z);
  float g=exp(-pow((az+.25)*1.05,2.))*smoothstep(.62,.0,el)*CG.w;c=mix(c,CG.rgb*(.55+.6*(1.-shade*body)),g);
  c*=1.-.14*smoothstep(.35,1.3,el);
  return mix(c,mix(CH,CG.rgb,g*.75),smoothstep(.16,-.02,el)*.85);}`; // rain haze toward the horizon
-// What the light is like. 'storm' is the garden as you know it: a dark, cold, wet afternoon, with the lantern and the
-// house lights doing the warming. The other two aren't in the app yet.
+// What the light is like. 'storm' is the garden as you know it: the dark end of a cold, wet afternoon, with the lantern
+// and the house lights doing the warming. The other two aren't in the app yet.
 // thin, pale, dark, haze: the clouds, from the gaps to their bellies, and the air at the horizon. glow: low sun under them.
 // amb: light on the ground. sun/sky/gnd: light on leaves. lamp: how strongly the lantern shows.
 export const GARDEN_MOODS = {
-  storm: { thin: [.6, .64, .675], pale: [.49, .53, .57], dark: [.24, .275, .32], haze: [.45, .49, .52], glow: [0, 0, 0, 0], amb: [.3, .345, .385], sun: [.17, .195, .215], sky: [.235, .275, .305], gnd: [.05, .06, .055], lamp: 1.35, hemi: .95, dir: .42, hemiC: 0xb4c4ce, mist: [.6, .635, .665], shine: .62, rain: 1, expo: 1.05 },
+  storm: { thin: [.4, .435, .475], pale: [.32, .355, .4], dark: [.135, .16, .2], haze: [.29, .325, .36], glow: [0, 0, 0, 0], amb: [.175, .207, .243], sun: [.1, .118, .137], sky: [.135, .163, .19], gnd: [.027, .034, .033], lamp: 1.55, hemi: .6, dir: .28, hemiC: 0xa6bac8, mist: [.4, .435, .475], shine: .42, rain: .85, expo: 1.05 },
   sunset: { thin: [.78, .66, .66], pale: [.62, .5, .56], dark: [.27, .235, .33], haze: [.74, .55, .5], glow: [1.0, .56, .32, .95], amb: [.4, .315, .32], sun: [.42, .22, .13], sky: [.28, .23, .29], gnd: [.07, .055, .05], lamp: 1.45, hemi: 1.0, dir: .75, hemiC: 0xd8b0b0, mist: [.86, .62, .6], shine: .8, rain: .8, expo: 1.05 },
   night: { thin: [.17, .205, .285], pale: [.125, .155, .225], dark: [.045, .06, .1], haze: [.105, .135, .2], glow: [0, 0, 0, 0], amb: [.075, .1, .155], sun: [.05, .07, .115], sky: [.065, .09, .15], gnd: [.012, .016, .025], lamp: 2.1, hemi: .34, dir: .2, hemiC: 0x7090c8, mist: [.155, .195, .285], shine: .22, rain: .62, expo: 1.08 },
 };
@@ -323,19 +323,6 @@ void main(){float c=T*1.6+s*17.;float k=floor(c);vT=fract(c);vec3 p=position+vec
   const p = new THREE.Points(g, m); p.frustumCulled = false; return p;
 }
 
-// one cherry petal, with the little notch at its tip
-function petalTex() { const c = cv(32, 32), g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(16, 31); g.bezierCurveTo(-2, 20, 4, 2, 13, 2); g.lineTo(16, 7); g.lineTo(19, 2); g.bezierCurveTo(28, 2, 34, 20, 16, 31); g.fill(); return tex(c); }
-// petals drifting down from the tree, each one worked out on the GPU from the time
-function petalFall(U, map) {
-  const n = 26, r = rng(5), A = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) A.set([-1.2 + r() * 4.2, r(), -8.6 + r() * 2.6, r()], i * 4);
-  g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('a', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ uniforms: { T: U.T, MAP: { value: map }, L: { value: U.amb } }, side: THREE.DoubleSide,
-    vertexShader: `attribute vec4 a;uniform float T;varying vec2 vU;void main(){float t=fract(T*(.045+.03*a.w)+a.y);vec3 p=vec3(a.x+sin(t*17.+a.w*9.)*.16-t*.7,mix(1.9,${GD.groundY.toFixed(2)},t),a.z+cos(t*13.+a.w*5.)*.12);
- float r=t*22.+a.w*6.;vec3 q=vec3(position.x*cos(r),position.y*sin(r*.7+1.),position.x*sin(r))*.017;vU=position.xy*.5+.5;gl_Position=projectionMatrix*viewMatrix*vec4(p+q,1.);}`,
-    fragmentShader: 'uniform sampler2D MAP;uniform vec3 L;varying vec2 vU;void main(){if(texture2D(MAP,vU).a<.5)discard;gl_FragColor=vec4(vec3(1.,.8,.87)*(L*1.6+.05),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
-}
-
 /* ---------------- the garden ---------------- */
 export function buildGarden(parent, renderer, assetBase) {
   const grp = new THREE.Group(); parent.add(grp);
@@ -410,7 +397,7 @@ export function buildGarden(parent, renderer, assetBase) {
   const pond = buildPond(grp, U, GD.puddles[0], gy, stone, rockGeom, C, (x, z, k) => ripple(x, z, k));
 
   /* --- planting --- */
-  const fine = new Foliage('fine'), needle = new Foliage('needle'), cherry = new Foliage('cherry'), cane = new Foliage('bamboo'), broad = new Foliage('broad'), wood = [];
+  const fine = new Foliage('fine'), needle = new Foliage('needle'), cane = new Foliage('bamboo'), broad = new Foliage('broad'), wood = [];
   // clipped azaleas
   [[2.4, -6.2, .55], [1.6, -7.0, .45], [-2.2, -7.2, .5], [-1.4, -8.2, .62], [3.6, -6.8, .6], [-3.5, -6.0, .55]].forEach(([x, z, s], i) => {
     fine.mass(new THREE.Vector3(x, gy + s * .25, z), s, s * .72, s * .88, { n: Math.round(300 * s + 60), size: .115, col: ['#33562a', '#3d6330', '#2f5230'][i % 3], seed: i + 3, flat: .8, lump: .05, sway: .15 });
@@ -434,37 +421,12 @@ export function buildGarden(parent, renderer, assetBase) {
   niwaki(-2.45, -8.7, 2.5, 1, 3, [[.33, -.62, .42], [.5, .72, .46, .15], [.68, -.56, .36], [.84, .5, .33]]);
   niwaki(-.75, -10.1, 1.9, -1, 12, [[.36, .55, .38], [.52, -.5, .34], [.74, .42, .28]]);
   niwaki(3.7, -7.5, 2.2, -1, 21, [[.35, .5, .4], [.5, -.6, .4], [.7, .5, .34], [.86, -.3, .28]]);
-  // A cherry tree in full blossom, leaning out toward the water
-  const PINK = ['#f0bccb', '#eaa9bd', '#f6cfd8', '#e79db4'];
-  {
-    const x = 1.55, z = -8.35, B = [[0, -.05, 0], [-.08, .3, .03], [.05, .62, .06], [-.02, .95, .1]].map(p => V3(x + p[0], gy + p[1], z + p[2])); wood.push(limb(B, .135, .085, 12, 11, .9)); cap(B[0], B[3], .11);
-    const fork = B[3], arms = [[[-.35, 1.32, .25], [-.85, 1.62, .5], [-1.45, 1.72, .7]], [[-.15, 1.4, -.1], [-.4, 1.95, -.1], [-.6, 2.4, 0]], [[.25, 1.35, .1], [.6, 1.85, .2], [.95, 2.25, .15]], [[.4, 1.2, .3], [.95, 1.5, .5], [1.5, 1.62, .55]], [[.05, 1.4, .1], [.12, 2.0, .15], [.1, 2.65, .1]]];
-    const mass = (c, s, i) => { cherry.mass(c, s, s * .62, s * .85, { n: Math.round(40 + 190 * s), size: .17, col: PINK[i % 4], seed: 70 + i, lump: .26, hue: .02, sway: .9 }); C.push({ t: 'ell', x: c.x, y: c.y, z: c.z, rx: s * .9, ry: s * .55, rz: s * .8 }); };
-    let n = 0; for (const A of arms) { const p = A.map(q => V3(x + q[0], gy + q[1], z + q[2])); wood.push(limb([fork, ...p], .062, .014, 12, 8)); cap(fork, p[1], .045); mass(p[2], .46, n++); mass(p[1].clone().add(V3(.05, .16, .05)), .36, n++); mass(p[2].clone().lerp(p[1], .45).add(V3(0, .2, -.12)), .4, n++); }
-    // a few boughs hang down over the pond
-    for (const [a, b, c] of [[-1.75, 1.42, .85], [-1.2, 1.28, .8], [1.65, 1.3, .7]]) cherry.mass(V3(x + a, gy + b, z + c), .2, .26, .2, { n: 30, size: .13, col: PINK[0], seed: a * 90 | 0, lump: .3, sway: 1.6 });
-  }
   // a stand of bamboo rising behind the fence
   const canes = []; for (let i = 0; i < 26; i++) { const r = rng(i + 400), x = i < 15 ? -5.4 + i * .2 + r() * .2 : 2.9 + (i - 15) * .24 + r() * .2, z = -11.6 - r() * 1.1, h = 2.5 + r() * 1.0, lean = (r() - .5) * .5; canes.push(limb([V3(x, gy, z), V3(x + lean * .3, gy + h * .55, z), V3(x + lean, gy + h, z)], .032, .012, 6, 6)); for (let k = 0; k < 4; k++) { const t = .5 + k * .16; cane.mass(V3(x + lean * t * t + (r() - .5) * .3, gy + h * t, z + (r() - .5) * .2), .3, .24, .2, { n: 9, size: .19, col: ['#46633a', '#527042', '#3d5834'][k % 3], seed: i * 5 + k, lump: .2, sway: 1.5 }); } }
   grp.add(new THREE.Mesh(mergeAll(canes), new THREE.MeshStandardMaterial({ color: 0x6f8450, roughness: .5 })));
-  // two potted bonsai on a low bench beside the water
-  const potG = [], bx = 2.0, bz = -5.95;
-  const table = [placed(new THREE.BoxGeometry(.72, .035, .26), bx, gy + .3, bz, -.25)]; for (const s of [-.3, .3]) table.push(placed(new THREE.BoxGeometry(.04, .29, .2), bx + s * Math.cos(.25), gy + .145, bz + s * Math.sin(.25), -.25)); grp.add(new THREE.Mesh(mergeAll(table), darkWood));
-  C.push({ t: 'box', x: bx, y: gy + .16, z: bz, hx: .36, hy: .16, hz: .13, ry: -.25 });
-  for (const [o, kind, col] of [[-.18, needle, '#38593a'], [.19, fine, '#c2562c']]) {
-    const x = bx + o, z = bz + o * .25, y = gy + .32; potG.push(placed(new THREE.CylinderGeometry(.1, .075, .055, 20), x, y + .03, z, 0, new THREE.Vector3(1, 1, .7))); 
-    const p = [V3(x - .01, y + .05, z), V3(x + .035, y + .1, z), V3(x - .02, y + .15, z), V3(x + .02, y + .21, z)]; wood.push(limb(p, .015, .006, 8, 7, .6));
-    for (const [a, b, s] of [[-.075, .14, .06], [.075, .175, .058], [.015, .24, .062]]) { kind.mass(V3(x + a, y + b, z), s, s * .45, s * .8, { n: 22, size: .042, col, seed: (a * 100 | 0) + 60, flat: .5, sway: .1 }); wood.push(limb([p[2], V3(x + a * .6, y + b - .02, z), V3(x + a, y + b, z)], .006, .003, 4, 5)); }
-  }
-  grp.add(new THREE.Mesh(mergeAll(potG), wetStd({ color: 0x33506a, roughness: .28, envMapIntensity: .8 })));
   // darker trees just the other side of the fence, kept low enough to leave the sky open
   for (let i = 0; i < 13; i++) { const r = rng(i + 90), s = .75 + r() * .6, x = -9 + i * 1.5 + r() * .7, z = -12.2 - r() * 1.8, y = gy + .95 + r() * .55; broad.mass(new THREE.Vector3(x, y, z), s * 1.15, s * .85, s, { n: 60, size: .3, col: ['#3d5a44', '#466349', '#38543f'][i % 3], seed: i + 20, lump: .2, sway: .5 }); }
-  // petals: on the moss, on the gravel, and one now and then still coming down
-  const fl = rng(18), NL = 420, lg = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), petalT = petalTex(), lm = new THREE.MeshStandardMaterial({ map: petalT, alphaTest: .5, side: THREE.DoubleSide, roughness: .5 }), fallen = new THREE.InstancedMesh(lg, lm, NL), M = new THREE.Matrix4();
-  for (let i = 0; i < NL; i++) { let x, z; do { const a = fl() * PI * 2, d = Math.pow(fl(), .75) * 3.2; x = 1.0 + Math.cos(a) * d; z = -7.4 + Math.sin(a) * d * .8; } while (inPuddle(x, z, .25) === GD.puddles[0] && fl() < .8); const s = .02 + fl() * .014; let y = inPuddle(x, z, .25) === GD.puddles[0] ? gy - .02 : gy + .012; for (const [mx, mz, ms, mh] of MOUNDS) { const q = 1 - ((x - mx) / ms) ** 2 - ((z - mz) / (ms * .8)) ** 2; if (q > 0) y = Math.max(y, gy - .015 + mh * Math.sqrt(q)); } M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((fl() - .5) * .5, fl() * 7, (fl() - .5) * .5)), new THREE.Vector3(s, s, s)); fallen.setMatrixAt(i, M); fallen.setColorAt(i, new THREE.Color(PINK[fl() * 4 | 0])); }
-  fallen.renderOrder = 2; fallen.frustumCulled = false; grp.add(fallen);
-  grp.add(petalFall(U, petalT));
-  grp.add(new THREE.Mesh(mergeAll(wood), bark), needle.build(U, { wet: .7, wind: .6 }), fine.build(U, { wet: .6, wind: .5 }), cherry.build(U, { wet: .2 }), cane.build(U, { wet: .5 }), broad.build(U, { wind: .5 }));
+  grp.add(new THREE.Mesh(mergeAll(wood), bark), needle.build(U, { wet: .7, wind: .6 }), fine.build(U, { wet: .6, wind: .5 }), cane.build(U, { wet: .5 }), broad.build(U, { wind: .5 }));
 
   // stone lantern (tōrō), lit
   const lat = (pts, n) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n).toNonIndexed(), tg = [];
@@ -483,6 +445,7 @@ export function buildGarden(parent, renderer, assetBase) {
     { t: 'cap', ax: TX, ay: gy + .7, az: TZ, bx: TX, by: gy + 1.02, bz: TZ, r: .2 }, { t: 'ell', x: TX, y: gy + 1.04, z: TZ, rx: .34, ry: .12, rz: .34 });
   const lantern = new THREE.PointLight(0xffa850, 1.6, 4, 1.6); lantern.position.set(TX, gy + .82, TZ + .25); grp.add(lantern);
 
+  const M = new THREE.Matrix4();
   // bamboo fence along the back: every pole its own shade, nodes along it, and dark twine at the rails
   const FZ = -10.9, bam = new THREE.MeshStandardMaterial({ map: (() => { const c = cv(16, 128), g = c.getContext('2d'); g.fillStyle = '#e8e2d0'; g.fillRect(0, 0, 16, 128); for (const y of [18, 62, 104]) { g.fillStyle = 'rgba(80,68,46,.5)'; g.fillRect(0, y, 16, 2); g.fillStyle = 'rgba(255,255,240,.5)'; g.fillRect(0, y + 2, 16, 2); } const r = rng(2); for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(90,80,50,${r() * .18})`; g.fillRect(r() * 16, r() * 128, 1, 10 + r() * 30); } return tex(c); })(), roughness: .5 });
   const poles = Math.round(17 / .047), im = new THREE.InstancedMesh(new THREE.CylinderGeometry(.0225, .0225, 1.6, 7, 1, true), bam, poles), bc = rng(5), BC = ['#8f8460', '#9c9068', '#7c7556', '#a39a74', '#86805f'];
