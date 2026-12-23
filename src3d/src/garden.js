@@ -305,17 +305,6 @@ function mountainside() {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), (Math.atan2(ps.getY(i) + (y0 + y1) / 2, R) * 180 / PI - E0) / (E1 - E0));   // (even in degrees, not in height)
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })); m.position.y = .92 + (y0 + y1) / 2; m.renderOrder = -.6; return m;
 }
-function mistLayers() {
-  const W = 2048, H = 384, c = cv(W, H), g = c.getContext('2d'), Y = d => H * (1 - (d + 2) / 14);   // d: degrees above the horizon
-  const mist = (d0, d1, al) => { const q = g.createLinearGradient(0, Y(d1), 0, Y(d0)); q.addColorStop(0, 'rgba(186,196,201,0)'); q.addColorStop(1, `rgba(186,196,201,${al})`); g.fillStyle = q; g.fillRect(0, Y(d1), W, H); };
-  const cedar = (x, h, col, r) => { const top = Y(h), bot = Y(-2), w = (bot - top) * .15; g.fillStyle = col; g.beginPath(); g.moveTo(x, top); const n = 15; for (let i = 1; i <= n; i++) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x + ww, y); g.lineTo(x + ww * .62, y - 2); } for (let i = n; i >= 1; i--) { const y = top + (bot - top) * i / n, ww = w * Math.pow(i / n, .75) * (.75 + r() * .5); g.lineTo(x - ww * .62, y - 2); g.lineTo(x - ww, y); } g.closePath(); g.fill(); };
-  for (const [col, base, n, sd] of [['rgba(58,70,73,.9)', 3.6, 74, 5], ['rgba(40,52,53,.95)', 2.7, 58, 6]]) { const r = rng(sd); for (let i = 0; i < n; i++) { const x = (i + r() * .9) / n * W; cedar(x, base + 1.5 * Math.sin(x * .009 + sd) + r() * 1.9, col, r); } mist(-1.5, 2.6, .75); }
-  // and, half lost in it, the roofs of an old pagoda
-  { const px = W * .435, b = 1.2, k = W / 162; for (let i = 0; i < 5; i++) { const w = (2.5 - i * .3) * k, y = Y(b + i * .82), h = H / 14; g.fillStyle = 'rgba(104,118,122,.9)'; g.fillRect(px - w * .3, y - h * .62, w * .6, h * .66); g.beginPath(); g.moveTo(px - w * .68, y - h * .5); g.quadraticCurveTo(px - w * .3, y - h * .62, px - w * .2, y - h * .95); g.lineTo(px + w * .2, y - h * .95); g.quadraticCurveTo(px + w * .3, y - h * .62, px + w * .68, y - h * .5); g.fill(); } g.fillRect(px - 1.5, Y(b + 6.1), 3, H / 14 * 1.6); mist(-1.5, 3.4, .7); }
-  const R = 24, y0 = R * Math.tan(-2 * PI / 180), y1 = R * Math.tan(12 * PI / 180);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, y1 - y0, 48, 1, true, PI * .55, PI * .9), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
-  m.position.y = .92 + (y0 + y1) / 2; m.renderOrder = -.5; return m;
-}
 // rain streaks: every drop's position is worked out on the GPU from time, so nothing is updated per frame
 function rainLines(n, box, opt) {
   const r = rng(opt.seed || 5), pos = new Float32Array(n * 6), A = new Float32Array(n * 8), E = new Float32Array(n * 2);
@@ -371,9 +360,9 @@ export function buildGarden(parent, renderer, assetBase) {
   } catch (e) { }
   const wetStd = (o) => new THREE.MeshStandardMaterial(Object.assign({ envMap, envMapIntensity: .6 }, o));
 
-  // sky, and the hills and cedars in the mist
+  // sky, and the mountain in the mist
   const sky = new THREE.Mesh(new THREE.SphereGeometry(26, 32, 16), skyMat(sk)); sky.renderOrder = -1; grp.add(sky);
-  const mist = mistLayers(), mount = mountainside(); grp.add(mount, mist);
+  const mount = mountainside(); grp.add(mount);
 
   // the porch: dark wet boards running along the veranda, a beam along the edge, posts, and the low eave above
   const woodMap = new THREE.TextureLoader().load(assetBase + 'wood.jpg'); woodMap.colorSpace = THREE.SRGBColorSpace; woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping; woodMap.repeat.set(3, 1.4); woodMap.anisotropy = 8;
@@ -532,7 +521,7 @@ export function buildGarden(parent, renderer, assetBase) {
   function setMood(name) {
     const m = mood = GARDEN_MOODS[name] || GARDEN_MOODS.storm; paintSky(sk, m); shine.value = m.shine;
     U.amb.set(...m.amb); U.sunC.set(...m.sun); U.skyC.set(...m.sky); U.gndC.set(...m.gnd);
-    hemi.intensity = m.hemi; hemi.color.set(m.hemiC); sun.intensity = m.dir; mist.material.color.setRGB(...m.mist); mount.material.color.setRGB(...m.mist);
+    hemi.intensity = m.hemi; hemi.color.set(m.hemiC); sun.intensity = m.dir; mount.material.color.setRGB(...m.mist);
     rain.material.uniforms.AL.value = .34 * m.rain; drips.material.uniforms.AL.value = .7 * m.rain; thLight.intensity = 1.2 * m.lamp; teaHalo.material.opacity = Math.min(.9, .4 * m.lamp);
     return { fog: m.haze, expo: m.expo };
   }
