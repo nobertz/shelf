@@ -96,7 +96,7 @@ export function buildPond(grp, U, P, gy, stoneMat, rockGeom, C, ripple) {
         // too close and off to one side to turn onto it: swim on and come round again
         if (d < .22 && Math.abs(ang(k.yaw, a)) > 1.2) return [k.yaw, .16]; return [a, d < .3 ? .13 : .24]; }
     } else if (book && k.late <= 0) { // round it they go, all the same way, the two on a level on opposite sides
-      const cx = P.x + (book.x - P.x) * .6, cz = P.z + (book.z - P.z) * .6, R = .3 + k.lv * .07, ex = (k.p.x - cx), ez = (k.p.z - cz) * 1.25, a = Math.atan2(ez, ex) + .55;
+      const cx = P.x + (book.x - P.x) * .8, cz = P.z + (book.z - P.z) * .8, R = .34 + k.lv * .07, ex = (k.p.x - cx), ez = (k.p.z - cz) * 1.25, a = Math.atan2(ez, ex) + .55;
       return [Math.atan2(cx + Math.cos(a) * R - k.p.x, cz + Math.sin(a) * R / 1.25 - k.p.z), .085 * k.pace];
     }
     // nothing doing: wander. Two slow waves that never line up, so it never repeats
@@ -109,6 +109,8 @@ export function buildPond(grp, U, P, gy, stoneMat, rockGeom, C, ripple) {
       // steer in from the edge well before getting there
       const look = .16 + k.sp * .7, ax = k.p.x + Math.sin(k.yaw) * look, az = k.p.z + Math.cos(k.yaw) * look, o = Math.max(out(ax, az), out(k.p.x, k.p.z)), room = ROOM[k.lv], e = clamp((o - room + .16) / .22, 0, 1);
       if (e > 0) { const home = Math.atan2((P.x - k.p.x) * .55 + (Math.sin(k.yaw) * P.rx) * .3, P.z - k.p.z), side = ang(k.yaw, home); want = k.yaw + ang(want, k.yaw) * -(1 - e) + side * e; w = 1 + e; if (k.panic) k.away += ang(k.away, home) * Math.min(1, dt * 5) * e; }
+      // round the book, wherever it has got to on its way down
+      if (book) { const dx = book.x - k.p.x, dz = book.z - k.p.z, d = Math.hypot(dx, dz), b = ang(k.yaw, Math.atan2(dx, dz)); if (d < .34 && Math.abs(b) < 1.7) { want = k.yaw - Math.sign(b || 1) * (1 - d / .34) * 3; w = Math.max(w, 1.9); } }
       // and round anyone else at the same depth who's in the way
       for (const n of koi) if (n !== k && n.lv === k.lv) { const dx = n.p.x - k.p.x, dz = n.p.z - k.p.z, d = Math.hypot(dx, dz); if (d < .55) { const b = ang(k.yaw, Math.atan2(dx, dz)), c = 1 - d / .55, ahead = Math.abs(b) < 1.9; if (ahead) { want -= Math.sign(b || k.slot - 2.5) * c * 2.4; w = Math.max(w, 1 + c * 1.4); } if (Math.abs(b) < 1) sp *= 1 - c * .6; else if (Math.abs(b) > 2) sp *= 1 + c * .7; near = Math.max(near, sm(.55, .25, d)); } }
       k.sp += (sp - k.sp) * (1 - Math.exp(-dt * (sp > k.sp ? (k.panic ? 7 : 1.1) : .9)));
@@ -124,5 +126,7 @@ export function buildPond(grp, U, P, gy, stoneMat, rockGeom, C, ripple) {
     }
     pellet.count = food.length; food.forEach((f, i) => { Mx.makeTranslation(f.x, gy + SURF + .006, f.z); pellet.setMatrixAt(i, Mx); }); pellet.instanceMatrix.needsUpdate = true;
   }
-  return { update, scare, feed, inside, koi, surf: gy + SURF };
+  // where something heavy ends up: on the bottom, clear of the sloping sides
+  function rest(p) { const o = out(p.x, p.z), f = o > .42 ? .42 / o : 1; return new THREE.Vector3(P.x + (p.x - P.x) * f, gy - DEEP, P.z + (p.z - P.z) * f); }
+  return { update, scare, feed, inside, rest, koi, surf: gy + SURF };
 }

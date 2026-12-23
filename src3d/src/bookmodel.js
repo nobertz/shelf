@@ -74,8 +74,8 @@ export function charBody(src, out) {
 
 /* ---------------- shape ---------------- */
 // a page block; on the top and bottom ends the texture is turned so the page lines run from the spine to the edge
-export function blockGeom(plain) {
-  const g = plain ? new THREE.BoxGeometry(1, 1, 1) : new THREE.BoxGeometry(1, 1, 1, 14, 10, 4), n = g.attributes.normal, uv = g.attributes.uv, p = g.attributes.position;
+export function blockGeom(plain, fine) {
+  const g = plain ? new THREE.BoxGeometry(1, 1, 1) : new THREE.BoxGeometry(1, 1, 1, fine ? 32 : 14, fine ? 28 : 10, 4), n = g.attributes.normal, uv = g.attributes.uv, p = g.attributes.position;
   for (let i = 0; i < n.count; i++) if (Math.abs(n.getY(i)) > .5) uv.setXY(i, p.getZ(i) + .5, p.getX(i) + .5);
   return g;
 }

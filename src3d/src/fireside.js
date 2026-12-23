@@ -70,25 +70,33 @@ function buildLap(scene) {
 const BOOK = { pw: .16, ph: .235 };
 const OVER = .0022; // how far the covers reach past the pages
 const PAGE_EMI = new THREE.Color(0xffe2c4);
-function pageGeom(side) { const g = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 24, 12); g.translate(side * BOOK.pw / 2, 0, 0); return g; }
+function pageGeom(side) { const g = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 28); g.translate(side * BOOK.pw / 2, 0, 0); return g; }
 // a waterlogged page dries wavy: ripples that grow away from the spine
 // cockling: ridges running up the page, parallel to the spine, that grow toward the outer edge
 function wave(s, y) {
   const A = .005 * ((F && F.crinkle) || 0); if (!A) return 0;
-  return A * Math.min(1, s * 3) * (Math.sin(s * 34 + 1.3 + Math.sin(y * 13 + s * 2) * 1.1) * .6 + Math.sin(y * 29 - s * 7) * .25 + .5);
+  return A * Math.min(1, s * 3) * (Math.sin(s * 34 + 1.3 + Math.sin(y * 13 + s * 2) * 1.1) * .6 + Math.sin(y * 29 - s * 7) * .25 + .85);   // (always up, never down into the pages underneath)
 }
 const swell = (s, y = 0) => BM.swellAt(s, y, (F && F.crinkle) || 0);
+// how a page lies: down into the gutter, up over a gentle arch, and with whatever the water has done to it
+const arch = (s, lift) => .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4) - Math.min(lift + .001, .007) * Math.exp(-s * 12);
+const pageZ = (s, y, lift) => lift + arch(s, lift) + wave(s, y) + (lift - .0004) * (swell(s, y) - 1);
 function curvePage(geom, side, lift) {
-  const pos = geom.attributes.position, T = lift - .0004;
-  for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw, y = pos.getY(i); pos.setZ(i, lift - Math.min(lift + .001, .007) * Math.exp(-s * 12) + .006 * Math.sin(PI * Math.min(1, s * 1.1)) * (1 - s * .4) + wave(s, y) + T * (swell(s, y) - 1)); }
+  const pos = geom.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const s = Math.abs(pos.getX(i)) / BOOK.pw, y = pos.getY(i); pos.setZ(i, pageZ(s, y, lift)); }
   pos.needsUpdate = true; geom.computeVertexNormals();
 }
 // shape a page block: its top follows the swelling, and a soaked outer edge bulges out past the covers
 function shapeBlock(bl, side) {
-  const C = (F && F.crinkle) || 0;
-  const key = [bl.position.x, bl.scale.x, bl.scale.y, C].map(v => v.toFixed(5)).join();
+  const C = (F && F.crinkle) || 0, open = !!F && F.cover.ang > PI - .01;
+  const key = [bl.position.x, bl.scale.x, bl.scale.y, open ? bl.scale.z : 0, C].map(v => v.toFixed(5)).join();
   if (bl.userData.key === key) return; bl.userData.key = key;
   BM.bendBlock(bl.geometry, C, side, x => Math.abs(bl.position.x + x * bl.scale.x) / BOOK.pw, y => y * bl.scale.y);
+  if (open) { // lying open, the pages underneath always stay a hair below the one on top, bump for bump
+    const p = bl.geometry.attributes.position, B = bl.geometry.userData.base, T = bl.scale.z;
+    for (let i = 0; i < p.count; i++) { const zf = B[i * 3 + 2] + .5, s = Math.min(1, Math.abs(bl.position.x + B[i * 3] * bl.scale.x) / BOOK.pw), top = Math.max(.0003, pageZ(s, B[i * 3 + 1] * bl.scale.y, T + .0004) - .0007 - .001 * C); p.setZ(i, Math.min((p.getZ(i) + .5) * T, top * zf) / T - .5); }
+    p.needsUpdate = true; bl.geometry.computeVertexNormals();
+  }
 }
 function pageMat(side = THREE.FrontSide) { const L = (F && F.look) || LOOK.fire; return new THREE.MeshStandardMaterial({ roughness: .92, color: L.paper, emissive: L.emi, emissiveIntensity: L.ei, side, alphaTest: .5 }); }
 // how paper looks in each room: warm firelight, or the cool grey light of a rainy afternoon
@@ -113,11 +121,11 @@ function buildBook(scene) {
   const spine = new THREE.Mesh(new THREE.CylinderGeometry(.01, .01, 1, 12, 1, false, 0, PI), leather); spine.rotation.y = PI / 2; spine.position.z = -.004; grp.add(spine);
   // when the book is shut, a rounded spine wraps the whole thickness, from the back cover to the front
   const spineC = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true, 0, PI), leather); spineC.rotation.y = PI; spineC.visible = false; grp.add(spineC);
-  const blocks = [-1, 1].map(s => { const b = new THREE.Mesh(BM.blockGeom(), edge); grp.add(b); return b; });
+  const blocks = [-1, 1].map(s => { const b = new THREE.Mesh(BM.blockGeom(false, true), edge); grp.add(b); return b; });
   const mk = side => { const mesh = new THREE.Mesh(pageGeom(side), pageMat()); grp.add(mesh); return mesh; };
   const left = mk(-1), right = mk(1);
   const stubs = new THREE.Group(); grp.add(stubs);
-  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 10), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 28), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   const turnF = new THREE.Mesh(tg, pageMat(THREE.FrontSide)), turnB = new THREE.Mesh(tb, pageMat(THREE.BackSide)); turnF.visible = turnB.visible = false; grp.add(turnF, turnB);
   // light on the page in your lap. These stay put over your lap (they're not part of the book), and only reach
   // a short way, so a thrown book flies out of them instead of carrying a glow across the room.
@@ -248,8 +256,8 @@ function shapeTurn(theta) {
   const zb = lerp(F.lift.r, F.lift.l, theta / PI) + .0012, cols = 33, ds = pw / (cols - 1), bend = Math.sin(theta) * .9;
   const xs = [], zs = []; let x = 0, z = zb;
   for (let i = 0; i < cols; i++) { const s = i / (cols - 1); xs.push(x); zs.push(z); const a = theta + bend * s * s * (F.turn && F.turn.dir < 0 ? -1 : 1); x += Math.cos(a) * ds; z += Math.sin(a) * ds; }
-  const sT = lerp(F.lift.r, F.lift.l, theta / PI);
-  for (const g of gs) { const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) { const col = i % cols, s = col / (cols - 1), y = pos.getY(i); pos.setX(i, xs[col]); pos.setZ(i, zs[col] + wave(s, y) + sT * (swell(s, y) - 1)); } pos.needsUpdate = true; g.computeVertexNormals(); }
+  const sT = lerp(F.lift.r, F.lift.l, theta / PI), lies = Math.pow(Math.cos(theta), 2);   // (starts and ends lying just like the page it leaves or lands on)
+  for (const g of gs) { const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) { const col = i % cols, s = col / (cols - 1), y = pos.getY(i); pos.setX(i, xs[col]); pos.setZ(i, zs[col] + arch(s, sT) * lies + wave(s, y) + sT * (swell(s, y) - 1)); } pos.needsUpdate = true; g.computeVertexNormals(); }
 }
 // dir +1: right page flips over to the left (forward). dir -1: left page flips back to the right.
 function beginTurn(dir) {
@@ -520,7 +528,10 @@ function landed(T) {
     // in the puddle: it lies there soaking up water, whichever way up it landed
     const up = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion).y >= 0 ? 1 : -1, x = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), a = Math.atan2(-x.z, x.x);
     F.restQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(up > 0 ? -PI / 2 : PI / 2, 0, 0)));
-    F.soaking = { at: F.time, t: 0, rt: 0, rip: 0, y: (inPuddle(T.b.p.x, T.b.p.z) === GD.puddles[0] ? F.garden.pond.surf : GD.groundY) + (up > 0 ? -.003 : T.b.half.z * 2 - .007) }; F.fireSpot = T.b.p.clone(); F.watch = 'fire'; aimCamera();
+    const deep = inPuddle(T.b.p.x, T.b.p.z) === GD.puddles[0];
+    F.soaking = { at: F.time, t: 0, rt: 0, rip: 0, up, y: GD.groundY + (up > 0 ? -.003 : T.b.half.z * 2 - .007) }; F.fireSpot = T.b.p.clone();
+    if (deep) { F.soaking.from = T.b.p.clone(); F.soaking.to = F.fireSpot = F.garden.pond.rest(T.b.p); }   // it'll go to the bottom, sliding down the bank to where it's level
+    F.watch = 'fire'; aimCamera();
     label(soakLabel(), pullOutWater);
   } else if (F.fetch) F.fetch.phase = 'ground';
   else { F.grounded = { t: F.time }; label('Missed!'); }   // it lies where it fell for a moment, then comes back to you
@@ -584,7 +595,7 @@ function pullOut() {
 // leaving a ragged stub. Let go and it crumples into a paper ball you can flick into the fire.
 const STUB = .065, RSX = 18, RSY = 14, R_BALL = .03;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-function ripBaseZ(a, lift, b = .5) { const y = (b - .5) * BOOK.ph; return lift - Math.min(lift + .001, .007) * Math.exp(-a * 12) + .006 * Math.sin(PI * Math.min(1, a * 1.1)) * (1 - a * .4) + wave(a, y) + (lift - .0009) * (swell(a, y) - 1); }
+function ripBaseZ(a, lift, b = .5) { const y = (b - .5) * BOOK.ph; return lift + .002 * ((F && F.crinkle) || 0) + arch(a, lift) + wave(a, y) + (lift - .0009) * (swell(a, y) - 1); }
 function raggedA(b, s) { return STUB + (Math.sin(b * 37 + s) * .5 + Math.sin(b * 91 + s * 3) * .3 + Math.sin(b * 173 + s * 7) * .2) * .012; }
 const handPos = () => BOOK_POS.clone().add(new THREE.Vector3(.085, .0, .18));
 function tornMap() { try { return (F.hooks.coverInfo && F.hooks.coverInfo().torn) || {}; } catch (e) { return {}; } }
@@ -808,10 +819,10 @@ function stepBalls(dt) {
     else if (b.v) stepBallPhys(b, dt);
     if (b.sog != null) {
       // soaks through, goes grey and slumps flat, then sinks into the puddle
-      b.sog = Math.min(1, b.sog + dt / 2.6); const k = b.sog, mt = m.material;
+      const deep = inPuddle(m.position.x, m.position.z) === GD.puddles[0]; b.sog = Math.min(1, b.sog + dt / (deep ? 4.6 : 2.6)); const k = b.sog, mt = m.material;
       mt.color.copy(F.look.paper).lerp(new THREE.Color(.42, .45, .46), k); mt.emissiveIntensity = F.look.ei * .6 * (1 - k);
       m.scale.set(R_BALL * (1 + k * .35), R_BALL * (1 - k * .7), R_BALL * (1 + k * .35));
-      if (!b.v) m.position.y = GD.groundY + R_BALL * (1 - k * .7) - k * .02;
+      if (!b.v) m.position.y = deep ? F.garden.pond.surf + R_BALL * .4 * (1 - k) - .22 * smooth(.3, 1, k) : GD.groundY + R_BALL * (1 - k * .7) - k * .02;
       if (!b.sr || F.time - b.sr > .9) { b.sr = F.time; F.garden.ripple(m.position.x, m.position.z, .12); }
       if (k >= 1) {
         removeBall(b); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'soggy');
@@ -1001,15 +1012,38 @@ function stepSoak(dt) {
   const g = F.book.grp;
   S.t += dt; S.rt += dt; S.rip += dt;
   F.wetL = Math.min(1, F.wetL + dt / 12); F.crinkle = Math.max(F.crinkle, F.wetL);
+  if (S.to) { sinkBook(S, dt); soakLook(S); return; }
   turnAbout(F.restQ, Math.min(1, dt * 4), true);
   // floats, then slowly sinks as it fills with water
   g.position.y += ((S.y - F.wetL * .012 + Math.sin(F.time * 1.7) * .0015) - g.position.y) * Math.min(1, dt * 3);
   if (S.rip > .8) { S.rip = 0; F.garden.ripple(g.position.x, g.position.z, .25); }
+  soakLook(S);
+}
+function soakLook(S) {
   if (S.rt > .3) { S.rt = 0; if (F.charrer) { charSet(F.burnL, false, 0); F.coverTex.needsUpdate = true; } setWetLook(); if (F.label.textContent !== soakLabel()) label(soakLabel(), pullOutWater); }
+}
+// In the pond: it bobs for a moment, half under, then the water gets into it and down it goes, rocking like a leaf,
+// till it settles on the bottom among the koi
+const _sq = new THREE.Quaternion(), _se = new THREE.Euler();
+function sinkBook(S, dt) {
+  const g = F.book.grp, P = F.garden.pond, k = smooth(1.5, 7.5, S.t), mid = 4 * k * (1 - k), sw = S.t * 1.25;
+  _sq.setFromEuler(_se.set(Math.sin(sw) * .2 * mid + .05 * k, 0, Math.cos(sw * .8) * .16 * mid + Math.sin(S.t * 2.1) * .05 * (1 - k))).multiply(F.restQ); turnAbout(_sq, Math.min(1, dt * 4), true);
+  // its middle: across to where it'll lie, swaying as it goes
+  const T = F.lift.T * swell(.6) + .006, c = _v1.set(BOOK.pw / 2, 0, T / 2).applyQuaternion(g.quaternion), x = lerp(S.from.x, S.to.x, k) + Math.sin(sw) * .035 * mid, z = lerp(S.from.z, S.to.z, k), e = Math.min(1, dt * 5);
+  const y = lerp(P.surf - T * .12 + Math.sin(F.time * 1.9) * .004, S.to.y + T / 2 + .012, k);
+  g.position.x += (x - c.x - g.position.x) * e; g.position.z += (z - c.z - g.position.z) * e; g.position.y += (y - c.y - g.position.y) * e;
+  // rings while it's afloat, then a few bubbles
+  if (S.rip > (k < .1 ? .8 : 1.1) && S.t < 11) { S.rip = 0; F.garden.ripple(x + (Math.random() - .5) * .08 * k, z + (Math.random() - .5) * .08 * k, k < .1 ? .25 : .13); }
+}
+// a little light goes down with a sinking book, so you can see it on the bottom
+function pondLight() {
+  const b = F.book, S = F.soaking && F.soaking.to ? F.soaking : null;
+  if (S) { if (!b.glowAt) b.glowAt = b.glow.position.clone(); b.glow.position.set(S.to.x + .12, GD.groundY + .3, S.to.z + .3); b.glow.intensity = 1.5 * smooth(0, 3, S.t); }
+  else if (b.glowAt) { b.glow.position.copy(b.glowAt); b.glowAt = null; }
 }
 function pullOutWater() {
   if (!F.soaking) return; F.soaking = null; label('');
-  F.hooks.sfx && F.hooks.sfx('splash', .35); F.garden.splash(F.book.grp.position, .35);
+  F.hooks.sfx && F.hooks.sfx('splash', .35); F.garden.splash(F.book.grp.position.clone().setY(GD.groundY), .35);
   flyHome(.85, .45);
   F.hooks.onBookSoak && F.hooks.onBookSoak(F.wetL);
 }
@@ -1019,7 +1053,7 @@ function pullOutWater() {
 // (usually: now and then he hears you perfectly well and ignores you). Every bite leaves its mark, and if you leave
 // him at it long enough, over this visit or many, he eats the whole thing. Paper balls he just brings back, wetter each time.
 const PB = { x0: -6, x1: 6, z0: -12.2, z1: -.78 };
-const CHEW = { shake: .012, chomp: .013, eat: 1 };
+const CHEW = { shake: .02, chomp: .021, tug: .05, eat: 1 };   // (how much of the book goes: a second of shaking, each chomp, a second of tug of war)
 const BALL_DROP = new THREE.Vector3(.42, 0, -1.8);
 const VIEWER = new THREE.Vector3(0, .95, .05);
 const _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _q1 = new THREE.Quaternion();
@@ -1095,7 +1129,7 @@ function petMove(x, y) {
   const d = Math.min(40, Math.hypot(x - px, y - py)); Q.rub = Math.min(1, Q.rub + d / 60); Q.where = where; Q.idle = 0; { const v = Q.D.headPos(_v1.set(0, 0, 0)).project(F.camera), c = F.canvas.getBoundingClientRect(), hx = c.left + (v.x + 1) / 2 * c.width; Q.at = clamp((x - hx) / 60, -1, 1); }   // he pushes his head into your hand, wherever it is
   Q.dist = (Q.dist || 0) + d;
   if (Math.abs(y - py) + Math.abs(x - px) > .5) Q.dir = Math.abs(y - py) > Math.abs(x - px) ? (y < py ? 1 : -1) : (x > px ? 1 : -1);
-  if (Q.dist > 26 && F.time - (Q.scr || 0) > .1) { Q.scr = F.time; F.hooks.sfx && F.hooks.sfx('scratch', clamp(.45 + Q.dist / 120, .45, 1), Q.dir || 1); Q.dist = 0; }
+  if (Q.dist > 30 && F.time - (Q.scr || 0) > .17) { Q.scr = F.time; F.hooks.sfx && F.hooks.sfx('scratch', clamp(.45 + Q.dist / 120, .45, 1), Q.dir || 1); Q.dist = 0; }
   return true;
 }
 function petStep(D, dt, ctl) {
@@ -1216,7 +1250,7 @@ function stepTug(dt, ctl) {
   ctl.act = 'tug'; const ax = Math.sin(L.yaw), az = Math.cos(L.yaw), pull = (Math.sin(J.t * 6.3) * .5 + Math.sin(J.t * 2.3 + 1) * .75 * Math.min(1, J.t)) * dt * .62;
   for (const D of [L, R]) { D.pos.x += ax * pull; D.pos.z += az * pull; }
   const g = tugGap(L, R); R.pos.set(L.pos.x + ax * g, 0, L.pos.z + az * g); R.yaw = L.yaw + PI;
-  F.chewL = Math.min(1, F.chewL + CHEW.shake * dt); J.bt += dt; if (J.bt > .8) { J.bt = 0; addBite(); sfx('tear', .45); D_mouth(L); spawnScraps(_mp, 1); }
+  F.chewL = Math.min(1, F.chewL + CHEW.tug * dt); J.bt += dt; if (J.bt > .5) { J.bt = 0; addBite(); sfx('tear', .45); D_mouth(L); spawnScraps(_mp, 1); }
   if (J.t > J.dur) {
     const s = R.K.reach / (R.K.reach + L.K.reach), won = Math.random() < s, W = won ? R : L, X = won ? L : R;
     X.pos.x += Math.sin(W.yaw) * .1; X.pos.z += Math.cos(W.yaw) * .1; Object.assign(X.ai, { t: 0, dur: 2, pose: 'stand', set: false }); bark(X, .7);
@@ -1556,12 +1590,13 @@ const topLeft = () => { const l = panLimits(); return { x: -l.x, y: l.y }; };
 // lean out over the puddle, from wherever there's a clear view of the book: not from inside a bush, or behind a rock
 const _sp = new THREE.Vector3(), _sv = new THREE.Vector3();
 function soakView() {
-  const P = F.soaking && F.fireSpot ? F.fireSpot : new THREE.Vector3(GD.puddles[0].x, GD.groundY, GD.puddles[0].z), up = new THREE.Vector3(0, 1, 0), tgt = new THREE.Vector3(P.x, GD.groundY + .03, P.z - .05);
+  const P = F.soaking && F.fireSpot ? F.fireSpot : new THREE.Vector3(GD.puddles[0].x, GD.groundY, GD.puddles[0].z), up = new THREE.Vector3(0, 1, 0), tgt = new THREE.Vector3(P.x, GD.groundY + (F.soaking && F.soaking.to ? -.12 : .03), P.z - .05);
   if (F.soaking && F.soaking.view) return { pos: F.soaking.view.clone(), tgt, up };
   const near = nearCols(GD.cols, new THREE.Vector3(P.x, GD.groundY + .8, P.z + .6), 2.2);
   const clear = pos => { for (const dx of [-.12, 0, .12]) for (let t = 0; t < .86; t += .05) { _sp.copy(pos).lerp(tgt, t); _sp.x += dx * t; _sv.set(0, 0, 0); if (collide(_sp, _sv, t < .2 ? .2 : .09, 0, _hitN, near)) return false; } return true; };
   let pos = new THREE.Vector3(P.x, GD.groundY + 2, P.z + .45);   // failing all else, from right above
   for (const [x, y, z] of [[0, 1.15, 1.35], [.6, 1.25, 1.2], [-.6, 1.25, 1.2], [0, 1.6, .9], [.8, 1.6, .6], [-.8, 1.6, .6], [0, 1.9, .6], [1.1, 1.3, .3], [-1.1, 1.3, .3], [.4, 2, .2], [-.4, 2, .2], [0, 1.3, -1.1], [.9, 1.3, -.7], [-.9, 1.3, -.7]]) { const c = new THREE.Vector3(P.x * .97 + x, GD.groundY + y, P.z + z); if (clear(c)) { pos = c; break; } }
+  if (F.soaking && F.soaking.to) pos.lerp(tgt, .24);   // (closer in, to see down through the water)
   if (F.soaking) F.soaking.view = pos.clone();
   return { pos, tgt, up };
 }
@@ -1837,7 +1872,8 @@ function frame(now) {
   const dt = Math.min(.05, gap / 1000); F.last = now; F.time += dt;
   const R = F.room, t = F.time, b = F.book;
   if (F.env === 'rain') {
-    F.garden.update(t, dt, F.camera, F.soaking && F.time - F.soaking.at > 2.2 ? F.book.grp.position : null); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
+    F.garden.update(t, dt, F.camera, F.soaking ? F.soaking.to || (F.time - F.soaking.at > 2.2 ? F.book.grp.position : null) : null); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
+    pondLight();
   } else if (F.env === 'park') {
     b.lamp.intensity = LOOK.park.lamp[1]; b.glow.intensity = LOOK.park.glow[1];
     stepDog(dt); F.park.update(t, dt, F.camera, F.dogs);
@@ -1918,12 +1954,12 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0;
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null; F.fetch = null; F.dj = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
+  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
   for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
-  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 10), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const tg = new THREE.PlaneGeometry(BOOK.pw, BOOK.ph, 32, 28), tb = tg.clone(); const uv = tb.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   F.book.turnF.geometry.dispose(); F.book.turnB.geometry.dispose(); F.book.turnF.geometry = tg; F.book.turnB.geometry = tb;
   rebuildSeq(); sizeBook(); showSpread(spreadOf(info.page || 0));
   F.view.side = info.close ? sideFor(info.page || 0) : 0; F.touches.clear(); F.pinch = null;
