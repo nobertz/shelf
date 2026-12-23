@@ -80,37 +80,38 @@ let pi = 0; const rnd = () => PERM[pi = (pi + 1) % 400];      // the same curls 
 
 /* ---------------- moods ---------------- */
 // mouth: jaw 0-1, mw width, smile -1 to 1, wave (one side up, the other down), wob (quivering), gr lips pulled back, cl teeth clenched together, sq squarer corners
-// eyes: eye size, lid (upper: 0 wide open, 1 shut), low (lower lid), pup pupil size, tw one eye twitching, lx/ly where he looks. brows: by up, ba angry (+) or worried (-), bs one up
+// eyes: two small black dots with a worry line under each. eye how alarmed they look (1 = normal), lid (0 wide open, 1 shut), low (worry lines pushed up), pup dot size,
+// pop his eyes bulge right out, whites and all (only when it's really serious), tw one eye twitching, lx/ly where he looks. brows: by up, ba angry (+) or worried (-), bs one up
 // head hx/hy/hz nod/turn/tilt, fw leaning in, y sinking behind the counter, sway, shake, puff cheeks full of air. hair standing up, tie flying up, gl glasses slipping (-) or hopping (+)
 // sweat, tears, pale (1 as a sheet, -1 beetroot), zoom how close the camera gets
-const REST = { jaw: 0, mw: .055, smile: .1, wave: 0, wob: .15, gr: 0, cl: 0, sq: 0, eye: 1, lid: .24, low: .1, pup: 1, tw: 0, by: .004, ba: -.45, bs: 0, lx: 0, ly: 0, hx: 0, hy: 0, hz: 0, fw: 0, y: 0, sway: 0, shake: .04, puff: 0, hair: 0, tie: 0, gl: 0, sweat: 0, tears: 0, pale: 0, zoom: 0, hands: 'wring' };
+const REST = { jaw: 0, mw: .055, smile: .1, wave: 0, wob: .3, zig: 0, gr: 0, cl: 0, sq: 0, eye: 1, pop: 0, lid: .1, low: .1, pup: 1, tw: 0, by: .004, ba: -.95, bs: 0, lx: 0, ly: 0, hx: 0, hy: 0, hz: 0, fw: 0, y: 0, sway: 0, shake: .04, puff: 0, hair: 0, tie: 0, gl: 0, sweat: 0, tears: 0, pale: 0, zoom: 0, hands: 'wring' };
 const MOOD = {
-  idle: {},
+  idle: { zig: 1, gr: .7, cl: 1, sq: .9, mw: .074, smile: -.1 },
   greet: { smile: .8, by: .012, ba: -.2, hz: .05, mw: .068, hands: 'rest' },
   brace: { gr: .7, cl: 1, sq: .8, mw: .07, eye: 1.12, lid: .1, by: .014, ba: -.8, fw: -.04, hz: .08, sweat: .35, hands: 'chest' },
-  peer: { smile: -.35, wob: .5, lid: .22, low: .28, ba: -.7, by: .006, ly: -.75, hx: .17, fw: .05, gl: -.35, mw: .044, zoom: .35, sweat: .3, hands: 'hold' },
-  poke: { smile: -.4, wob: .5, lid: .18, low: .2, by: .014, ba: -.8, ly: -.95, hx: .26, fw: .07, gl: -.45, mw: .04, zoom: .3, sweat: .3, hands: 'poke' },
+  peer: { smile: -.35, wob: .5, zig: 1, gr: .68, cl: 1, sq: .9, lid: .1, low: .3, ba: -.7, by: .006, ly: -.75, hx: .17, fw: .05, gl: -.35, mw: .066, zoom: .35, sweat: .3, hands: 'hold' },
+  poke: { smile: -.4, wob: .5, zig: 1, gr: .68, cl: 1, sq: .9, lid: .1, low: .2, by: .014, ba: -.8, ly: -.95, hx: .26, fw: .07, gl: -.45, mw: .062, zoom: .3, sweat: .3, hands: 'poke' },
   // the faces he pulls at the damage
   grimace: { gr: 1.25, cl: 1, sq: 1, mw: .102, smile: .3, eye: 1.36, lid: 0, low: 0, pup: .55, by: .03, ba: -.35, fw: .04, hair: .25, sweat: .7, shake: .3, zoom: .9, hands: 'rest' },
   wobble: { jaw: .3, gr: .8, cl: .3, wave: 1, wob: 1, sq: .9, mw: .108, smile: -.15, eye: 1.18, lid: .06, low: .3, pup: .55, tw: 1, by: .022, ba: -.7, bs: .5, hz: .13, hair: .2, sweat: .9, shake: .4, zoom: .9, hands: 'chest' },
   nails: { jaw: .1, gr: .7, cl: .6, sq: .4, mw: .052, eye: 1.5, lid: 0, low: 0, pup: .42, by: .036, ba: -.8, hx: .06, hair: .55, sweat: .8, shake: .8, tie: .2, zoom: .85, hands: 'nails' },
   scream: { jaw: 1, gr: .5, sq: .35, mw: .078, smile: -.2, eye: 1.5, lid: 0, low: 0, pup: .36, by: .045, ba: -.6, hx: -.08, fw: -.03, hair: 1.1, tie: 1, gl: 1, shake: 1, sweat: .5, zoom: .55, hands: 'beside' },
-  wail: { jaw: .66, gr: .5, sq: .75, wave: -.25, wob: 1, mw: .1, smile: -1, eye: 1.02, lid: .5, low: .4, by: .03, ba: -1.25, hx: -.2, hz: -.08, tears: 1, pale: -.3, shake: .35, zoom: .7, hands: 'chest' },
+  wail: { jaw: .66, gr: .5, sq: .75, wave: -.25, wob: 1, mw: .1, smile: -1, eye: 1.02, lid: .3, low: .6, by: .03, ba: -1.25, hx: -.2, hz: -.08, tears: 1, pale: -.3, shake: .35, zoom: .7, hands: 'chest' },
   peek: { gr: .9, cl: 1, sq: .8, mw: .07, eye: 1.42, lid: 0, pup: .5, by: .02, ba: -.8, hz: -.07, hair: .35, shake: .5, zoom: .85, hands: 'peek' },
-  swoon: { jaw: .2, wave: .4, wob: 1, mw: .058, smile: -.4, eye: 1.08, lid: .42, low: .1, pup: .8, ly: 1.5, by: .026, ba: -1, hx: -.16, hz: .2, sway: 1, pale: 1, sweat: .6, zoom: .6, hands: 'swoon' },
+  swoon: { jaw: .2, wave: .4, wob: 1, mw: .058, smile: -.4, eye: 1.08, lid: .42, low: .1, pup: .8, ly: 1.2, by: .026, ba: -1, hx: -.16, hz: .2, sway: 1, pale: 1, sweat: .6, zoom: .6, hands: 'swoon' },
   hide: { mw: .05, gr: .5, cl: 1, eye: 1.45, lid: 0, low: 0, pup: .45, by: .02, ba: -.8, y: -.3, hair: .3, shake: .6, hx: .1, zoom: .55, hands: 'grip' },
   puffed: { mw: .02, smile: -.3, puff: 1, eye: 1.38, lid: 0, low: .15, pup: .5, by: .026, ba: -.3, pale: -1, shake: .7, sweat: 1, hair: .3, zoom: .9, hands: 'rest' },
   faint: { jaw: .15, mw: .045, wave: .3, lid: .6, ly: 1.7, pale: 1, y: -1.02, hz: .5, hands: 'beside' },
   // pulling himself together
   breathe: { mw: .024, smile: 0, puff: .5, lid: .95, low: .3, by: .012, ba: -.5, hx: -.07, sweat: .4, zoom: .4, hands: 'chest' },
-  give: { smile: -.1, wave: .35, wob: .6, lid: .2, low: .2, ly: -.4, hx: .08, sweat: .3, hands: 'take' },
+  give: { smile: -.1, zig: 1, gr: .68, cl: 1, sq: .9, mw: .07, wob: .6, lid: .1, low: .2, ly: -.4, hx: .08, sweat: .3, hands: 'take' },
   proud: { smile: .7, wave: .35, wob: .7, gr: .75, cl: 1, sq: .5, mw: .095, eye: 1.1, lid: .14, low: .3, by: .018, ba: -.5, hx: -.05, hz: .06, sweat: .3, tears: 0, zoom: .15, hands: 'show' },
   thumb: { smile: .5, wave: .8, wob: .8, gr: .85, cl: .75, sq: .8, mw: .104, eye: 1.14, lid: .12, low: .32, pup: .75, tw: .6, by: .02, ba: -.5, bs: .4, hz: .1, sweat: .5, zoom: .4, hands: 'thumb' },
   poked: { smile: -.4, gr: .6, cl: 1, lid: .02, eye: 1.32, by: .034, pup: .6, hx: -.12, fw: -.04, mw: .07, hair: .3, tie: .4, hands: 'beside' },
 };
 const LOOSE = ['idle', 'greet'];
 // the final straw: from a proper fright (0) to a full meltdown (1)
-const shock = s => ({ ...MOOD.scream, jaw: .5 + .55 * s, mw: .07 + .014 * s, eye: 1.36 + .24 * s, pup: .5 - .18 * s, hair: .5 + .75 * s, tie: .5 + .6 * s, tears: s > .8 ? .8 : 0, zoom: .5, hands: s > .6 ? 'hair' : 'beside' });
+const shock = s => ({ ...MOOD.scream, pop: s > .6 ? .75 + .4 * s : 0, jaw: .5 + .55 * s, mw: .07 + .014 * s, eye: 1.36 + .24 * s, pup: .5 - .18 * s, hair: .5 + .75 * s, tie: .5 + .6 * s, tears: s > .8 ? .8 : 0, zoom: .5, hands: s > .6 ? 'hair' : 'beside' });
 
 // where each hand goes, for the hand on the right of the picture (the other is its mirror image). r: fingers point along +y, palm faces +z before turning.
 // c finger curl, s spread, i first finger's own curl, t thumb out, o what the other hand does, h moves with his head, w stays put when he sinks
@@ -175,14 +176,12 @@ export function createDesk(R, H) {
   // a small turned-up nose
   const nose = new THREE.Group(); nose.position.set(0, -.004, .133); face.add(nose);
   { mesh(ball, faceP, 0, .012, 0, nose).scale.set(.016, .026, .017); mesh(ball, skinD, 0, -.006, .014, nose).scale.set(.0235, .0185, .0185); for (const s of [-1, 1]) { mesh(ball, skinD, s * .019, -.01, .004, nose).scale.set(.0125, .0115, .013); mesh(ball, black, s * .0095, -.0175, .0235, nose, false).scale.set(.0045, .0035, .0045); } }
-  // eyes: the ball, an iris and pupil that turn with his gaze, and lids that slide over it
-  const eyes = [], irisM = std(0x6b4a2c, .35, { emissive: 0x1a0f06 }), eyeW = std(0xfffaf2, .22, { emissive: 0x2a2622 }), lidM = std(0xe2a582, .6, { side: THREE.DoubleSide });
+  // eyes: small black dots, each with a worry line under it. The whites sit flat behind them until something is bad enough to make them pop out
+  const eyes = [], eyeW = std(0xfffaf2, .22, { emissive: 0x2a2622 }), bagM = std(0x7c3a2c, .7), hlM = new THREE.MeshBasicMaterial({ color: 0xffffff }), arc = (w, h, r) => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(-w, h, -.002), V(0, -h, .003), V(w, h, -.002)), 16, r, 7);
   for (const s of [-1, 1]) {
-    const g = new THREE.Group(); face.add(g); mesh(ball, eyeW, 0, 0, 0, g, false);
-    const gaze = new THREE.Group(); g.add(gaze); const cap = (r, th, m) => { const c = mesh(new THREE.SphereGeometry(r, 28, 8, 0, 7, 0, th), m, 0, 0, 0, gaze, false); c.rotation.x = Math.PI / 2; return c; };
-    const iris = cap(1.012, .4, irisM), pup = cap(1.02, .25, black), hl = mesh(ball, new THREE.MeshBasicMaterial({ color: 0xffffff }), .2, .27, .965, g, false); hl.scale.setScalar(.1);
-    const up = mesh(new THREE.SphereGeometry(1.07, 28, 12, 0, 7, 0, Math.PI / 2), lidM, 0, 0, 0, g, false), lo = mesh(new THREE.SphereGeometry(1.06, 28, 12, 0, 7, Math.PI / 2, Math.PI / 2), lidM, 0, 0, 0, g, false);
-    eyes.push({ s, g, gaze, iris, pup, up, lo });
+    const g = new THREE.Group(); face.add(g); const white = mesh(ball, eyeW, 0, 0, 0, g, false), dot = new THREE.Group(); g.add(dot); mesh(ball, black, 0, 0, 0, dot, false).scale.set(.0112, .0165, .007); const hl = mesh(ball, hlM, .0033, .0064, .006, dot, false); hl.scale.setScalar(.0027);
+    const shut = mesh(arc(.0185, .004, .0029), black, 0, 0, 0, g, false), bag = mesh(arc(.0185, .0048, .0027), bagM, 0, 0, 0, g, false); shut.visible = false;
+    eyes.push({ s, g, white, dot, shut, bag });
   }
   // small round wire glasses, always a touch too small for him
   const spec = new THREE.Group(); face.add(spec); const rims = [];
@@ -243,7 +242,7 @@ export function createDesk(R, H) {
   const spark = new THREE.Points(spG, new THREE.PointsMaterial({ map: dotTex, color: 0xffe6a0, size: .045, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); spark.frustumCulled = false; spark.visible = false; G.add(spark);
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
-  const tint = [skin, faceP, skinD, lidM].map(m => [m, m.color.clone()]);
+  const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
   const D = { R, G, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   mouth(D); hairPose(D, 0); setMood(D, 'idle'); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
@@ -253,13 +252,13 @@ export function createDesk(R, H) {
 /* ---------------- posing ---------------- */
 export function setMood(D, m, sev) {
   const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : MOOD[m] || {}) }; D.mood = m; D.sev = sev || 0;
-  for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (o.eye > 1.25) { D.blink = 9; D.bl = 0; D.K.eye.d += 5; D.K.hx.d -= 1.2; } else D.blink = Math.min(D.blink, 1.5);
+  for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (o.eye > 1.25) { D.blink = 9; D.bl = 0; D.K.hx.d -= 1.2; if (o.pop) D.K.pop.d += 9; } else D.blink = Math.min(D.blink, 1.5);
 }
 function mouth(D) {
   const { K, mpos, lpos, MC, MR, LN, LR } = D, T = D.time || 0, J = clamp(K.jaw.v, 0, 1.15), gr = clamp(K.gr.v, 0, 1.6), W = Math.max(.014, K.mw.v * (1 - .06 * J)), sml = K.smile.v, open = J * DROP, sq = 2.3 + 3.2 * clamp(K.sq.v, 0, 1), wv = K.wave.v, wb = K.wob.v;
   const Z = (x, y) => frontZ(x, unJaw(y, J)) - (y < MOUTH ? .012 * J * clamp((MOUTH - y) / Math.max(.001, J * DROP), 0, 1) : 0) + .0045 * Math.min(1, J * 4 + gr), th = .0052 + .0014 * Math.min(1, J + gr * .5);
   const arch = u => Math.sqrt(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(u)), sq))), w1 = W / .1;
-  const mid = u => MOUTH + sml * .026 * w1 * (u * u - .35) + wv * .017 * w1 * Math.sin(u * 2.5) + wb * .0022 * Math.sin(u * 8 + T * 21) * (.4 + .6 * w1);
+  const mid = u => MOUTH + sml * .026 * w1 * (u * u - .35) + wv * .017 * w1 * Math.sin(u * 2.5) + clamp(K.zig.v, 0, 1.1) * .0062 * Math.sin(u * 7.4 + .5) * (1 - .35 * u * u) + wb * .0022 * Math.sin(u * 8 + T * 21) * (.4 + .6 * w1);
   const yT = u => mid(u) + (open * .12 + gr * .017) * arch(u) + wv * gr * .006 * Math.sin(u * 5), yB = u => mid(u) - (open * .92 + gr * .021 + .0012) * arch(u) + wv * gr * .006 * Math.sin(u * 5 + .6);
   for (let j = 0; j <= MR; j++) for (let i = 0; i <= MC; i++) { const u = i / MC * 2 - 1, k = (j * (MC + 1) + i) * 3, y = lerp(yT(u), yB(u), j / MR), x = u * W; mpos[k] = x; mpos[k + 1] = y; mpos[k + 2] = Z(x, y) + .0022; }
   const gap = yT(0) - yB(0); D.cave.geometry.attributes.position.needsUpdate = true; D.cave.visible = gap > .004;
@@ -332,17 +331,21 @@ export function deskTick(D, dt, time) {
   const pa = clamp(K.pale.v, -1, 1); if (Math.abs(pa - (D.pa || 0)) > .004 || D.pa == null) { D.pa = pa; pa >= 0 ? TINT.setRGB(lerp(1, .86, pa), lerp(1, 1.12, pa), lerp(1, 1.08, pa)) : TINT.setRGB(1, lerp(1, .5, -pa), lerp(1, .46, -pa)); for (const [m, c] of D.tint) m.color.copy(c).multiply(TINT); }
   for (const e of D.ears) e.g.rotation.z = e.s * (-.2 + .22 * clamp(K.hair.v, 0, 1.2) + Math.sin(time * 28) * .05 * T);
   // eyes
-  const ek = Math.max(0, K.eye.v - 1), lid0 = K.lid.v;
+  const pop = clamp(K.pop.v, 0, 1.35), al = clamp((K.eye.v - 1) / .5, 0, 1.2), ek = al * .12 + pop * .5, lid0 = K.lid.v;
   for (const e of D.eyes) {
-    const tw = e.s > 0 ? clamp(K.tw.v, 0, 1) : 0, r = .0405 * K.eye.v * (1 - tw * .12), jit = tw * (Math.sin(time * 34) > .3 ? .3 : .12), lid = clamp(Math.max(lid0 + jit, D.bl > .5 ? 1 : D.bl * 2 * (1 - lid0) + lid0 * (1 - D.bl)), -.05, 1);
-    e.g.position.set(e.s * (.0605 + ek * .008), EYE + ek * .006, .098 + ek * .008); e.g.scale.setScalar(r);
-    e.gaze.rotation.set(-K.ly.v * .5 + sh2 * .8, K.lx.v * .55 - e.s * .06 + T * Math.sin(time * 41) * .03, 0); const p = clamp(K.pup.v, .25, 1.3), q = .7 + .3 * p; e.pup.scale.set(p, 1, p); e.iris.scale.set(q, 1, q);
-    e.iris.position.z = Math.max(0, Math.sqrt(1 - (q * .394) ** 2) - .932) + .002; e.pup.position.z = Math.max(0, Math.sqrt(1 - (p * .252) ** 2) - .988) + .006 * (1 - p) + .004 + e.iris.position.z * .5;
-    e.up.rotation.set(lerp(-1.32, .3, lid), 0, -e.s * K.ba.v * .22 * (1 - lid)); e.lo.rotation.set(lerp(1.25, .15, clamp(K.low.v + D.bl * .2 + jit * .5, 0, 1)), 0, 0);
+    const tw = e.s > 0 ? clamp(K.tw.v, 0, 1) : 0, jit = tw * (Math.sin(time * 34) > .3 ? .45 : .1), lid = clamp(Math.max(lid0 + jit, D.bl > .5 ? 1 : D.bl * 2 * (1 - lid0) + lid0 * (1 - D.bl)), 0, 1), open = 1 - lid;
+    // the dots never quite keep still
+    const nx = Math.sin(time * 2.3 + Math.sin(time * 1.1) * 2) * .0012 + T * Math.sin(time * 41) * .0012, gx = clamp(K.lx.v, -1.1, 1.1) * .0145 + nx, gy = clamp(K.ly.v, -1.1, 1.25) * .0135 + T * Math.sin(time * 37) * .0009, x = e.s * (.055 + pop * .015), y = EYE + pop * .004;
+    e.g.position.set(x, y, frontZ(x, y)); e.g.rotation.set(0, e.s * .3 * (1 - pop * .7), 0);
+    const R0 = .034 * Math.min(1, pop * 1.6) + .019 * pop; e.white.visible = pop > .04; e.white.scale.set(R0, R0 * 1.06, R0 * (.35 + .95 * pop)); e.white.position.z = -.004 + pop * .006;
+    const p = clamp(K.pup.v, .3, 1.3), ds = lerp(1 + al * .12 + (1 - al) * (p - 1) * .5, .62 + p * .5, Math.min(1, pop)); e.dot.visible = open > .22; e.dot.scale.set(ds * (1 + (1 - open) * .25), ds * Math.max(.2, Math.min(1, open * 1.12)), 1);
+    const zz = pop > .04 ? e.white.position.z + e.white.scale.z * Math.sqrt(Math.max(0, 1 - (gx / R0) ** 2 - (gy / R0) ** 2)) : 0, zf = frontZ(clamp(x + gx, -.13, .13), y + gy) - frontZ(x, y); e.dot.position.set(gx, gy, Math.max(zz, zf + .002));
+    e.shut.visible = open <= .22; e.shut.position.set(0, -.002, Math.max(.004, e.white.visible ? zz + .003 : 0));
+    const lw = clamp(K.low.v + D.bl * .15 + jit * .4, 0, 1), by = -.0262 + lw * .005 - pop * .026 + gy * .25; e.bag.position.set(gx * .3 - e.s * .001, by, frontZ(x, y + by) - frontZ(x, y) + .001); e.bag.rotation.z = -e.s * (.28 + .16 * clamp(-K.ba.v, 0, 1)); e.bag.scale.setScalar(1 + pop * .25 + al * .08);
   }
   // glasses slip down his nose when he peers at something and hop when he's shocked
-  const g = K.gl.v; D.spec.position.set(0, EYE - .001 + ek * .005 + (g > 0 ? g * .013 : g * .034), .143 + ek * .03 + Math.max(0, -g) * .012); D.spec.rotation.set(g < 0 ? -g * .16 : -.02, 0, g > 0 ? Math.sin(time * 30) * .02 * g * T + g * .035 : 0);
-  for (const q of D.rims) { q.g.position.x = q.s * (.0645 + ek * .008); q.g.scale.setScalar(1 + ek * .2); q.g.rotation.y = q.s * .17; } D.bridge.scale.setScalar(.95);
+  const g = K.gl.v; D.spec.position.set(0, EYE - .001 + ek * .005 + (g > 0 ? g * .013 : g * .034), .143 + pop * .024 + Math.max(0, -g) * .012); D.spec.rotation.set(g < 0 ? -g * .16 : -.02, 0, g > 0 ? Math.sin(time * 30) * .02 * g * T + g * .035 : 0);
+  for (const q of D.rims) { q.g.position.x = q.s * (.0645 + ek * .008); q.g.scale.setScalar(1.04 + ek * .3); q.g.rotation.y = q.s * .17; } D.bridge.scale.setScalar(.95);
   for (const b of D.brows) { const up = K.by.v + (b.s > 0 ? K.bs.v * .02 : -K.bs.v * .004) + ek * .016, x = b.s * (.062 + ek * .008), y = EYE + .073 + up; b.m.position.set(x, y, frontZ(x, Math.min(y, .15)) + .008 + ek * .008); b.m.rotation.set(y > .12 ? -.3 : 0, b.s * .4, b.s * (K.ba.v * .42 - .06 + (b.s > 0 ? -K.bs.v * .12 : 0))); }
   hairPose(D, K.hair.v + (K.hair.v > .3 ? Math.sin(time * 31) * .02 * T : 0)); D.face.scale.set(1 - .02 * K.jaw.v + pf * .1, 1 + .015 * K.jaw.v - pf * .02, 1 + pf * .05); D.nose.scale.setScalar(1 + .07 * Math.max(0, Math.sin(time * 9)) * K.sweat.v);
   mouth(D); drips(D, time);
