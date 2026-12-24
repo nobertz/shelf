@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as BM from './bookmodel.js';
-import { GREEN, WALNUT, CREAM, woodMat, floorMat, paint, plank, merge, wainscot, washMat } from './room.js';
+import { MAHOGANY, DARK, PANEL, woodMat, parquetMat, brassMat, plank, merge, around, straight, panelling, PROFILE, bookRows, sconce, flicker, beamMat } from './room.js';
 
 export const HX = 40;              // hoop area offset in the shared scene
 const RIM_Y = 3.05, RIM_R = .2286;
@@ -24,77 +24,59 @@ function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-function backboardTex() {
-  return canvasTex(732, 428, (g, w, h) => {
-    g.fillStyle = '#f3ebda'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#2f4a3d'; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14);
-    g.lineWidth = 11; g.strokeRect(w / 2 - 122, h - 212, 244, 180);
-    g.fillStyle = '#2f4a3d'; g.font = 'italic 600 42px Georgia, serif'; g.textAlign = 'center'; g.fillText('Ex Libris', w / 2, 104);
-  });
+// the gilding on the backboard: borders, corner scrolls, the shooter's square and the bookplate's motto
+function giltTex() {
+  return canvasTex(1464, 856, (g, w, h) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = 'round';
+    g.lineWidth = 20; g.strokeRect(34, 34, w - 68, h - 68); g.lineWidth = 5; g.strokeRect(66, 66, w - 132, h - 132); g.lineWidth = 17; g.strokeRect(w / 2 - 244, h - 424, 488, 344);
+    g.lineWidth = 5; g.strokeRect(w / 2 - 222, h - 402, 444, 300);
+    for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g.save(); g.translate(w / 2, h / 2); g.scale(sx, sy); g.translate(-w / 2 + 92, -h / 2 + 92); g.lineWidth = 6;   // scrolls in the corners
+      for (const f of [0, 1]) { g.save(); if (f) g.transform(0, 1, 1, 0, 0, 0); g.beginPath(); g.moveTo(8, 8); g.bezierCurveTo(60, 4, 120, 10, 150, 40); g.bezierCurveTo(166, 62, 140, 84, 120, 70); g.bezierCurveTo(108, 58, 120, 44, 132, 52); g.stroke(); g.beginPath(); g.moveTo(52, 9); g.bezierCurveTo(70, 34, 60, 52, 44, 50); g.stroke(); g.beginPath(); g.ellipse(176, 20, 24, 8, .25, 0, 7); g.fill(); g.restore(); } g.beginPath(); g.arc(30, 30, 11, 0, 7); g.fill(); g.restore(); }
+    g.font = 'italic 700 84px "New York", Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.fillText('Ex Libris', w / 2, 226);
+    for (const s of [-1, 1]) { g.save(); g.translate(w / 2 + s * 236, 200); g.scale(s, 1); g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(40, -26, 70, 22, 112, 0); g.stroke(); g.beginPath(); g.ellipse(134, 0, 14, 7, 0, 0, 7); g.fill(); g.beginPath(); g.arc(-8, 0, 6, 0, 7); g.fill(); g.restore(); }
+  }, false);
 }
-// the court's paint: a green key, and lines
+// the court's lines, inlaid in brass
 function courtTex() {
   return canvasTex(1536, 1536, (g, w, h) => {
-    g.clearRect(0, 0, w, h); const px = w / 16; // 16 m square, rim at (8, 1.6) m from top-left
-    const X = m => w / 2 + m * px, Z = m => 1.6 * px + m * px;
-    g.fillStyle = '#48695a'; g.fillRect(X(-2.45), Z(-1.6), 4.9 * px, 5.8 * px);
-    g.strokeStyle = '#f7efdf'; g.lineWidth = 5.5;
-    g.beginPath(); g.moveTo(X(-6.7), Z(-1.6)); g.lineTo(X(-6.7), Z(0)); g.arc(X(0), Z(0), 6.7 * px, Math.PI, 0, true); g.lineTo(X(6.7), Z(-1.6)); g.stroke();   // three-point line
-    g.strokeRect(X(-2.45), Z(-1.6), 4.9 * px, 5.8 * px);                                          // key
-    g.beginPath(); g.arc(X(0), Z(4.2), 1.8 * px, 0, Math.PI * 2); g.stroke();                    // free-throw circle
-    g.beginPath(); g.arc(X(0), Z(0), 1.25 * px, 0, Math.PI); g.stroke();
-    g.beginPath(); g.moveTo(X(-8), Z(12.4)); g.lineTo(X(8), Z(12.4)); g.stroke();                 // half court
-    g.beginPath(); g.arc(X(0), Z(12.4), 1.8 * px, 0, Math.PI * 2); g.stroke();
-  });
-}
-// a tidy wall of books, seen from across the room
-function spinesTex() {
-  return canvasTex(512, 1024, (g, w, h) => {
-    g.fillStyle = '#26332c'; g.fillRect(0, 0, w, h); let sd = 9; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    const rows = 7, rh = h / rows, cols = ['#a4553a', '#d8c7a0', '#56766a', '#c99a4e', '#41596a', '#e6dcc6', '#7b3f36', '#8a9a7c', '#33463d'];
-    for (let r = 0; r < rows; r++) {
-      const by = (r + 1) * rh - 13; let x = 10;
-      while (x < w - 34) {
-        const c = cols[rnd() * cols.length | 0], n = 1 + (rnd() * 4 | 0), bw = 13 + rnd() * 17, bh = rh * (.58 + rnd() * .22);
-        for (let k = 0; k < n && x < w - 34; k++) { g.fillStyle = c; g.fillRect(x, by - bh, bw - 1.5, bh); g.fillStyle = 'rgba(255,245,220,.28)'; g.fillRect(x + 3, by - bh + 12, bw - 8, 3); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + bw - 5, by - bh, 3.5, bh); x += bw; }
-        if (rnd() < .16) x += 26 + rnd() * 40;
-      }
-      g.fillStyle = '#8b6243'; g.fillRect(0, by, w, 13); g.fillStyle = 'rgba(255,235,200,.2)'; g.fillRect(0, by, w, 2);
-      const gr = g.createLinearGradient(0, by - rh + 13, 0, by); gr.addColorStop(0, 'rgba(8,14,11,.5)'); gr.addColorStop(.35, 'rgba(8,14,11,0)'); g.fillStyle = gr; g.fillRect(0, by - rh + 13, w, rh - 13);
-    }
-  });
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); const px = w / 16; // 16 m square, rim at (8, 1.6) m from top-left
+    const X = m => w / 2 + m * px, Z = m => 1.6 * px + m * px; g.strokeStyle = '#fff';
+    const all = o => { g.beginPath(); g.moveTo(X(-6.7 - o), Z(-1.6)); g.lineTo(X(-6.7 - o), Z(0)); g.arc(X(0), Z(0), (6.7 + o) * px, Math.PI, 0, true); g.lineTo(X(6.7 + o), Z(-1.6)); g.stroke(); g.strokeRect(X(-2.45 - o), Z(-1.6), (4.9 + o * 2) * px, (5.8 + o) * px); g.beginPath(); g.arc(X(0), Z(4.2), (1.8 - o) * px, 0, 7); g.stroke(); };
+    g.lineWidth = 6.5; all(0); g.lineWidth = 2; all(.1); g.lineWidth = 6.5;
+    g.beginPath(); g.arc(X(0), Z(0), 1.25 * px, 0, Math.PI); g.stroke(); g.beginPath(); g.moveTo(X(-8), Z(12.4)); g.lineTo(X(8), Z(12.4)); g.stroke(); g.beginPath(); g.arc(X(0), Z(12.4), 1.8 * px, 0, 7); g.stroke();
+  }, false);
 }
 
 export function createHoop(R, helpers) {
-  const { dotTex } = helpers;
+  const { dotTex, glowTex } = helpers;
   const H = new THREE.Group(); H.position.set(HX, 0, 0); R.scene.add(H);
-  // floor and its paint
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 20), floorMat(4, 5, 0xd2a873, .34));
-  floor.rotation.x = -Math.PI / 2; floor.position.z = 8.4; floor.receiveShadow = true; H.add(floor);
-  const lines = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshStandardMaterial({ map: courtTex(), transparent: true, roughness: .4 }));
-  lines.rotation.x = -Math.PI / 2; lines.position.set(0, .004, 6.4); lines.receiveShadow = true; H.add(lines);
-  // painted walls with panelling
-  const pt = paint(GREEN), trim = paint(0x46604f, .7), put = (g, m, x = 0, y = 0, z = 0, ry = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.y = ry; q.receiveShadow = true; H.add(q); return q; };
-  put(new THREE.PlaneGeometry(14, 9), pt, 0, 4.5, -1.6); put(wainscot(-7, 7, 0, 1.25, -1.6, 12), trim);
-  for (const sx of [-1, 1]) { put(new THREE.PlaneGeometry(20, 9), pt, sx * 7, 4.5, 8.4, -sx * Math.PI / 2); put(wainscot(-10, 10, 0, 1.25, 0, 16), trim, sx * 7, 0, 8.4, -sx * Math.PI / 2); }
-  // evening light through a tall window behind you, lying across the wall, and a lamp over the hoop
-  const beam = put(new THREE.PlaneGeometry(5.6, 6), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 u; void main(){ vec2 p = u; p.x -= (p.y - .5) * .42; vec2 q = (p - vec2(.27, .12)) / vec2(.46, .76); float s = .012 + .02 * (1. - u.y); vec2 e = smoothstep(vec2(-s), vec2(s), q) * smoothstep(vec2(1. + s), vec2(1. - s), q); vec2 g = abs(fract(q * vec2(3., 4.)) - .5); float bar = smoothstep(.5, .5 - s * 2.4, g.x) * smoothstep(.5, .5 - s * 3., g.y); gl_FragColor = vec4(vec3(1., .74, .46) * e.x * e.y * bar * .16 * (.65 + .35 * u.y), 1.); }` }), .5, 3.5, -1.592); beam.receiveShadow = false;
-  // bookcases let into the wall on either side
-  const caseM = woodMat(WALNUT, .5), bm = new THREE.MeshStandardMaterial({ map: spinesTex(), roughness: .8 });
-  for (const sx of [-1, 1]) {
-    const x = sx * 4.1, w = 2.7, h = 4.9; put(new THREE.PlaneGeometry(w, h), bm, x, h / 2 + .1, -1.42);
-    const f = put(merge([plank(.12, h + .1, .34, 'y', -w / 2, h / 2 + .05, 0), plank(.12, h + .1, .34, 'y', w / 2, h / 2 + .05, 0), plank(w + .3, .16, .42, 'x', 0, h + .16, 0), plank(w + .16, .2, .38, 'x', 0, .1, 0)]), caseM, x, 0, -1.42); f.castShadow = true;
+  const wood = woodMat(MAHOGANY, .38, .65), dark = woodMat(DARK, .42, .55), wallM = woodMat(0x583624, .44, 0), gold = brassMat(0xe0a548, .3), brass = brassMat(0xe2a03c, .24), iron = new THREE.MeshStandardMaterial({ color: 0x2a211b, metalness: .85, roughness: .42, envMap: gold.envMap, envMapIntensity: .9 }), lights = [];
+  brass.emissive.setRGB(.1, .035, .004);
+  const put = (g, m, x = 0, y = 0, z = 0, ry = 0, cast = false) => { const q = g.isObject3D ? g : new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.y = ry; q.castShadow = cast; q.receiveShadow = true; H.add(q); return q; };
+  // herringbone floor, with the court inlaid
+  put(new THREE.PlaneGeometry(16, 20), parquetMat(6, 7.5, 0xb87444, .26), 0, 0, 8.4).rotation.x = -Math.PI / 2;
+  const inlay = map => { const m = brassMat(0xe0a548, .34); m.metalness = .55; m.alphaMap = map; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; return m; };
+  put(new THREE.PlaneGeometry(16, 16), inlay(courtTex()), 0, .004, 6.4).rotation.x = -Math.PI / 2;
+  // panelled walls: a dado, tall panels, a cornice
+  const dado = [[0, 0, 1], [.03, .006], [.045, .025], [.03, .045, 1], [.065, .05], [.07, .07], [.06, .085, 1], [0, .085]], wall = w => merge([panelling(-w / 2, w / 2, 0, 9.5, 0, Math.round(w / 1.2), [[.24, .98], [1.28, 4.5], [4.7, 7.2]], 1.25), straight(PROFILE.base(.9), -w / 2, w / 2, 0, 0), straight(dado, -w / 2, w / 2, 1.08, 0)]);
+  put(wall(4.4), wallM, 0, 0, -1.6); for (const sx of [-1, 1]) { put(new THREE.PlaneGeometry(4.9, 9.5), wallM, sx * 4.6, 4.75, -1.6); put(wall(20), wallM, sx * 7, 0, 8.4, -sx * Math.PI / 2); }
+  for (const [x, a, k] of [[-1.5, .42, .09], [-.3, .4, .07], [1.1, .36, .06]]) { const b = put(new THREE.PlaneGeometry(1.1, 7.5), beamMat(0xffc27a, k), x, 3.6, -.9 + x * .1); b.rotation.z = -a; b.receiveShadow = false; }
+  // tall shelves of old books on either side, and candles between them and the hoop
+  const fr = [], rows = [];
+  for (const sx of [-1, 1]) for (const k of [0, 1]) {
+    const x = sx * (3.35 + k * 2.35), w = 2.2; fr.push(plank(w, 4.7, .05, 'y', x, 2.35, -1.55)); for (const e of [-1, 1]) fr.push(plank(.1, 4.6, .5, 'y', x + e * w / 2, 2.3, -1.3, .012)); for (let i = 0; i <= 9; i++) { const y = .3 + i * .475; fr.push(plank(w - .06, .04, .46, 'x', x, y, -1.31, .008)); if (i < 9) rows.push({ x0: x - w / 2 + .06, x1: x + w / 2 - .06, y: y + .02, z: -1.11, h: .44 }); }
+    const c = around(PROFILE.cornice(.9), w + .12, .52, 4.5, -1.3), b = around(PROFILE.base(1), w + .12, .52, 0, -1.3); c.translate(x, 0, 0); b.translate(x, 0, 0); fr.push(c, b, plank(w + .1, .3, .5, 'x', x, .15, -1.3));
   }
-  // pole, arm, backboard, rim
-  const metal = new THREE.MeshStandardMaterial({ color: 0x34453c, metalness: .2, roughness: .5 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xe0642c, metalness: .1, roughness: .4, emissive: 0x3a1604 });
-  // it hangs off the wall on two arms
-  const arm = new THREE.Mesh(merge([...[-.5, .5].flatMap(x => [plank(.07, .07, 1.2, 'z', x, 3.62, -1), plank(.07, .07, 1.2, 'z', x, 3.16, -1), plank(.16, .8, .05, 'y', x, 3.4, -1.575)])]), metal); arm.castShadow = true; H.add(arm);
-  const bb = new THREE.Mesh(new THREE.BoxGeometry(1.83, 1.07, .05), [metal, metal, metal, metal, new THREE.MeshStandardMaterial({ map: backboardTex(), roughness: .5 }), metal]);
-  bb.position.set(0, 2.9 + .535, -.405); bb.castShadow = true; bb.receiveShadow = true; H.add(bb);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, .011, 10, 40), brass); rim.rotation.x = Math.PI / 2; rim.position.set(0, RIM_Y, 0); H.add(rim);
-  const brk = new THREE.Mesh(new THREE.BoxGeometry(.1, .05, .16), brass); brk.position.set(0, RIM_Y - .02, -.3); H.add(brk);
+  put(merge(fr), dark, 0, 0, 0, 0, true); H.add(bookRows(rows, 7, 1.15));
+  for (const sx of [-1, 1]) { put(sconce(lights, glowTex, 1.9), null, sx * 1.22, 2.42, -1.55, 0, true); put(sconce(lights, glowTex, 1.7), null, sx * 4.52, 3, -1.02); }
+
+  // the backboard: a carved walnut frame round a gilded panel, held off the wall by brass scrolls
+  const BY = 2.9 + .535, F = [], bw = 1.83, bh = 1.07; F.push(plank(bw, bh, .036, 'x', 0, 0, -.008, .004)); for (const e of [-1, 1]) { F.push(plank(.05, bh, .05, 'y', e * (bw / 2 - .012), 0, 0, .016), plank(bw, .05, .05, 'x', 0, e * (bh / 2 - .012), 0, .016)); for (const f of [-1, 1]) { const s = new THREE.SphereGeometry(1, 14, 10); s.scale(.036, .036, .02); s.translate(e * (bw / 2 - .012), f * (bh / 2 - .012), .018); F.push(s); } }
+  const bb = put(merge(F), woodMat(0x7c4527, .36, .6), 0, BY, -.405, 0, true); const gilt = put(new THREE.PlaneGeometry(bw - .05, bh - .05), inlay(giltTex()), 0, BY, -.405 + .0125); gilt.renderOrder = 1;
+  const arms = []; for (const x of [-.5, .5]) { for (const [y0, y1] of [[3.72, 3.76], [3.2, 3.42]]) arms.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[x, y0, -.43], [x, y0 + .03, -.8], [x, y1 - .06, -1.15], [x, y1, -1.58]].map(p => new THREE.Vector3(...p))), 24, .022, 10)); arms.push(plank(.13, .5, .035, 'y', x, 3.6, -1.57, .012)); const sp = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 3.4, q = .16 * (1 - t * .8); sp.push(new THREE.Vector3(x, 3.5 + Math.sin(a) * q, -1.14 + Math.cos(a) * q)); } arms.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sp), 60, .012, 8)); }
+  put(merge(arms), iron, 0, 0, 0, 0, true);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, .0125, 14, 72), brass); rim.rotation.x = Math.PI / 2; rim.position.set(0, RIM_Y, 0); H.add(rim);
+  const brk = new THREE.Mesh(merge([plank(.13, .1, .02, 'x', 0, 0, -.065, .008), plank(.09, .02, .15, 'x', 0, .012, 0, .006), plank(.02, .06, .11, 'y', 0, -.02, -.01, .006)]), brass); brk.position.set(0, RIM_Y - .02, -.3); H.add(brk);
   // net
   const strands = 14, netTop = RIM_R, netBot = .12, netH = .42;
   const pts = [];
@@ -108,7 +90,10 @@ export function createHoop(R, helpers) {
     }
   }
   const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const net = new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .92 }));
+  // knotted cord
+  const net = new THREE.InstancedMesh(new THREE.CylinderGeometry(.0034, .0034, 1, 5), new THREE.MeshStandardMaterial({ color: 0xf3e2bd, roughness: .9, emissive: 0x3a2a14 }), pts.length / 6), nm = new THREE.Matrix4(), va = new THREE.Vector3(), vb = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), nq = new THREE.Quaternion();
+  for (let i = 0; i < pts.length / 6; i++) { va.fromArray(pts, i * 6); vb.fromArray(pts, i * 6 + 3); const l = va.distanceTo(vb); nq.setFromUnitVectors(up, vb.clone().sub(va).normalize()); net.setMatrixAt(i, nm.compose(va.clone().add(vb).multiplyScalar(.5), nq, new THREE.Vector3(1, l, 1))); }
+  netGeo.dispose();
   net.position.set(0, RIM_Y, 0); H.add(net);
 
   // physics (local coordinates)
@@ -135,7 +120,7 @@ export function createHoop(R, helpers) {
   }
 
   const S = {
-    R, H, world, mat: m, acc: 0, net, rim, shots: [], ready: null, readyIdx: 0, spot: 1, score: 0, streak: 0, best: 0, made: 0, att: 0,
+    R, H, lights, world, mat: m, acc: 0, net, rim, shots: [], ready: null, readyIdx: 0, spot: 1, score: 0, streak: 0, best: 0, made: 0, att: 0,
     cam: { p: new THREE.Vector3(), t: new THREE.Vector3() }, camFrom: null, camT: 1, aim: null, swish: 0, flash: 0, sparks: null, dotTex,
   };
   spotPose(S, S.spot, S.cam);
@@ -268,7 +253,7 @@ export function hoopTick(S, dt, cam, cb) {
   }
   // net swish
   if (S.swish > 0) { S.swish = Math.max(0, S.swish - dt * 1.6); const k = S.swish; S.net.scale.set(1 - k * .25, 1 + Math.sin(k * 18) * .12 * k, 1 - k * .25); S.net.rotation.y += dt * k * 6; }
-  if (S.flash > 0) { S.flash = Math.max(0, S.flash - dt * 1.5); S.rim.material.emissive.setRGB(.04 + S.flash * .9, .008 + S.flash * .5, .001 + S.flash * .1); }
+  if (S.flash > 0) { S.flash = Math.max(0, S.flash - dt * 1.5); S.rim.material.emissive.setRGB(.1 + S.flash * .9, .035 + S.flash * .55, .004 + S.flash * .1); }
   if (S.sparks) {
     const sp = S.sparks; sp.t += dt; const a = sp.pts.geometry.attributes.position;
     for (let i = 0; i < a.count; i++) { a.setXYZ(i, a.getX(i) + sp.v[i].x * dt, a.getY(i) + sp.v[i].y * dt, a.getZ(i) + sp.v[i].z * dt); sp.v[i].y -= 3 * dt; }

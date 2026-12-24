@@ -47,8 +47,8 @@ const Stats=(()=>{
   function heroHTML(st){
     const G=goals(),t=sec(key()),m=Math.floor(t/60),left=Math.max(1,Math.ceil((STREAK_SEC-t)/60)),mins=n=>`${n} minute${n===1?'':'s'}`,ks=week(),today=key(),n=sum(ks).n;
     const msg=st.today?(t>=G.min*60?'Daily goal done. Nice work!':`${mins(Math.ceil((G.min*60-t)/60))} to your daily goal`):st.run?`Read ${mins(left)} to keep your streak`:t>0?`${mins(left)} more starts a streak`:'Read 5 minutes to start a streak';
-    return`<section class="hx"><button class="hxs" data-sh="streak" aria-label="${st.run} day streak. See your calendar">${FLAME(st.today,50)}<span><b>${st.run}</b><i>day streak</i></span></button>
-      <button class="hxr" data-st="goals" aria-label="${m} of ${G.min} minutes read today. Change your goals">${ring(t/60/G.min,96,7,`<b>${m}</b><i>of ${G.min} min</i>`)}</button>
+    return`<section class="hx"><h1>${greeting()}</h1><button class="hxs" data-sh="streak" aria-label="${st.run} day streak. See your calendar">${FLAME(st.today,44)}<span><b>${st.run}</b><i>day streak</i></span></button>
+      <button class="hxr" data-st="goals" aria-label="${m} of ${G.min} minutes read today. Change your goals">${ring(t/60/G.min,84,7,`<b>${m}</b><i>of ${G.min} min</i>`)}</button>
       <p>${msg}</p>
       <button class="wk" data-sh="streak" aria-label="This week: ${n} of ${G.days} days. See your calendar">${ks.map(k=>{const s=sec(k),ok=s>=STREAK_SEC,fz=st.frozen.has(k);
       return`<span class="wd${k===today?' now':''}${k>today?' fut':''}${ok?' ok':fz?' fz':''}"><i>${day(k).toLocaleDateString(undefined,{weekday:'narrow'})}</i><em>${ok?I.check:fz?SNOW:''}</em></span>`;}).join('')}</button></section>`;
@@ -138,7 +138,7 @@ const Stats=(()=>{
   }
   function render(v){
     const st=streak(),cur=BOOKS.filter(b=>b.lastOpenedAt&&!b.finished&&b.hasFile&&!isAshes(b)&&!isEaten(b)).sort((a,b)=>b.lastOpenedAt-a.lastOpenedAt)[0]||null;
-    v.innerHTML=`<div class="hdr hhome"><h1 class="big">${greeting()}</h1></div><div class="dashb">${heroHTML(st)}<div class="hgap"></div>${contHTML(cur)}${tilesHTML()}</div>`;
+    v.innerHTML=`<div class="hwin"></div><div class="dashb">${heroHTML(st)}${contHTML(cur)}${tilesHTML()}</div>`;
   }
   const swap=(id,html)=>{const o=document.getElementById(id);if(o)o.replaceWith(el(html));};
   // taps on the Home page; true when it was one of ours
