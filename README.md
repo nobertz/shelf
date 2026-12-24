@@ -42,9 +42,13 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 - **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
 - **Streaks and stats:** Home shows your streak, today's minutes, this week and the book you're in, all on one screen. Tap the streak for a reading calendar, or a tile for reading time, your yearly book goal, records and the chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
 
-## A book's own page
+## Taking a book off the shelf
 
-Tap a book to open its page: the cover, how far you've got, and a big button that opens it where you last read (by the fireplace, say). The other scenes are in the row below; tap one to read there instead. Along the bottom are **Want to Read**, **Collections**, **Finished** and **More** (edit details, share, export notes, reset progress, remove). A damaged book can be taken to Cornelius from here too. Holding a book only picks it up, and letting go puts it back.
+Tap a book and it floats out of the bookcase and hovers in front of you, with its title and settings beside it: **Want to Read**, **Add to Collection**, **Mark as Finished**, **Title & Cover** and **More** (share, export notes, reset progress, remove). A damaged book can be taken to Cornelius from here too.
+
+- **Read This Book** goes on to **Pick a scene**, where you choose where to read it.
+- **Put Back**, or a tap beside the book, sends it back to its place.
+- Holding a book picks it up in your hand, to move it or throw it. Letting go puts it back.
 
 ## Collections and their order
 

@@ -369,36 +369,46 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 #reader.scene [data-r=ink]{display:none}
 #reader.reveal{opacity:0}
 #reader.reveal.in{opacity:1;transition:opacity .35s}
-/* ===== the book's page: tap a book to see it, choose where to read it, and change its settings ===== */
+/* ===== scene picker: tap a book, then choose where to read it ===== */
 #picker{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;padding:calc(var(--st) + 10px) 18px calc(var(--sb) + 76px);background:radial-gradient(ellipse 120% 60% at 50% 0,rgba(94,56,26,.55),transparent 70%),rgba(13,7,4,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:fade .2s}
 #picker.out{opacity:0;transition:opacity .18s;pointer-events:none}
-.pk-h{display:flex;align-items:center;justify-content:space-between;min-height:48px;flex:none}
+.pk-h{display:flex;align-items:center;gap:10px;min-height:48px}
+.pk-h h1{flex:1;min-width:0;margin:0;font:700 28px/1.1 var(--serif);color:var(--parch);letter-spacing:-.2px}
 .pk-h .round{width:40px;height:40px;flex:none;color:var(--gold);background:rgba(40,23,11,.86);border-color:rgba(240,196,106,.28)}
 .pk-theme{flex:none;height:40px;padding:0 15px 0 12px;border-radius:20px;display:flex;align-items:center;gap:7px;font-weight:600;font-size:15px;color:var(--gold);background:rgba(40,23,11,.86);border:1px solid rgba(240,196,106,.28)}
 .pk-theme svg{width:19px;height:19px}
-.pk-m{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;align-self:center;width:calc(100% + 36px);max-width:596px;margin:0 -18px;padding:0 18px}.pk-m::-webkit-scrollbar{display:none}
-.bp-top{display:flex;gap:18px;align-items:center;padding:12px 2px 18px;flex:none}
-.bp-cv{flex:none;width:clamp(84px,30vw,124px);border-radius:4px 7px 7px 4px;overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.06);background:linear-gradient(135deg,#5a2c17,#3a1a0c)}.bp-cv img{display:block;width:100%}.bp-cv.bit{background:none;box-shadow:none}
-.bp-cv .ph{aspect-ratio:1/1.45;display:grid;place-items:center;padding:8px;text-align:center;color:var(--gold);overflow:hidden;font:600 14px/1.25 var(--serif);border:1px solid rgba(240,196,106,.5);margin:6px;width:auto;height:auto;background:none;border-radius:2px}
-.bp-i{flex:1;min-width:0}.bp-t{margin:0;font:700 24px/1.14 var(--serif);color:var(--parch);letter-spacing:-.2px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.bp-a{margin-top:5px;color:var(--ink2);font:italic 500 16px/1.3 var(--serif)}
-.bp-p{margin-top:12px;font-size:14px;font-weight:600;color:var(--gold)}.bp-p span{color:var(--ink2);font-weight:500}.bp-bar{height:4px;margin-top:7px;border-radius:2px;background:rgba(240,196,106,.2);overflow:hidden}.bp-bar i{display:block;height:100%;border-radius:2px;background:var(--gold)}
-.bp-go{flex:none;display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:54px;padding:8px 18px;border-radius:27px;background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;font-size:18px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.45)}.bp-go:active{filter:brightness(.92)}
-.bp-hurt{flex:none;display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;background:rgba(58,34,17,.85);border:1px solid var(--line);color:var(--parch);font-size:15px;text-align:left}.bp-hurt svg{width:20px;height:20px;flex:none;color:var(--gold)}.bp-hurt span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bp-hurt b{flex:none;color:var(--gold);font-weight:600}
-.bp-say{margin:0 2px 16px;color:var(--parch);font:500 17px/1.4 var(--serif)}
-.bp-l{flex:none;margin:20px 2px 10px;color:var(--ink2);font-size:14px;font-weight:600}
-.bp-s{flex:1 0 116px;max-height:216px;display:flex;gap:10px;margin:0 -18px;padding:0 18px 4px;overflow-x:auto;scrollbar-width:none}.bp-s::-webkit-scrollbar{display:none}
-.bp-s .sct{flex:1 0 104px;border-radius:18px}.bp-s.many .sct{flex:0 0 124px}.bp-s .sct .nm{padding:30px 6px 11px;font-size:16px}
-.bp-x{flex:none;display:flex;gap:6px;width:100%;max-width:560px;margin:12px auto 0;padding-top:12px;border-top:1px solid var(--line)}
-.bp-x button{flex:1;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:14px;color:var(--ink2);font-size:12.5px;font-weight:600;white-space:nowrap}.bp-x button svg{width:25px;height:25px;color:var(--gold)}.bp-x button:active{background:rgba(240,196,106,.12)}.bp-x .on{color:var(--gold);background:rgba(240,196,106,.14)}
-@media (max-height:700px){.bp-top{padding:4px 2px 12px}.bp-cv{width:80px}.bp-t{font-size:21px;-webkit-line-clamp:3}.bp-l{margin:12px 2px 8px}.bp-s{flex-basis:96px}}
-.sct{position:relative;border-radius:18px;overflow:hidden;background:#2a180c center/cover no-repeat;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 0 1px rgba(240,196,106,.28);transition:transform .15s}
+.pk-b{margin:2px 0 12px 50px;color:var(--ink2);font:italic 500 15px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-g{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:14px;max-width:620px;max-height:680px;width:100%;margin:0 auto}
+.sct{position:relative;border-radius:24px;overflow:hidden;background:#2a180c center/cover no-repeat;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 0 1px rgba(240,196,106,.28);transition:transform .15s}
 [data-sc=rain].sct{background-position:12% 50%}[data-sc=park].sct{background-position:82% 50%}
 .sct:active{transform:scale(.97)}
 .sct::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(240,196,106,.3)}
+.sct.on::after{box-shadow:inset 0 0 0 3px var(--gold)}
 .sct .nm{position:absolute;left:0;right:0;bottom:0;padding:34px 12px 12px;text-align:center;font:700 18px/1.1 var(--serif);color:#fff4dc;background:linear-gradient(0deg,rgba(10,5,2,.88),rgba(10,5,2,.5) 55%,transparent);text-shadow:0 1px 5px #000}
+.sct .last{position:absolute;top:10px;right:10px;z-index:1;padding:3px 9px;border-radius:10px;background:var(--gold);color:#2a1608;font-size:11px;font-weight:700}
 .sct .pg1{position:absolute;left:50%;top:12%;width:58%;height:100%;transform:translateX(-50%);border-radius:4px 4px 0 0;background:repeating-linear-gradient(180deg,rgba(60,42,24,.55) 0 2px,transparent 2px 11px) 50% 34px/76% 100% no-repeat,#fbf6ea;box-shadow:0 6px 22px rgba(0,0,0,.6)}
 .sct .pg1::before{content:"";position:absolute;left:28%;right:28%;top:16px;height:5px;border-radius:2px;background:rgba(60,42,24,.7)}
+.sct.soon{background:repeating-linear-gradient(135deg,rgba(240,196,106,.07) 0 2px,transparent 2px 13px),rgba(30,17,8,.75);box-shadow:none;display:grid;place-items:center;color:var(--ink2);font:italic 500 17px/1.2 var(--serif)}
+.sct.soon::after{box-shadow:none;border:1.5px dashed rgba(240,196,106,.24)}
+.sct.soon:active{transform:none}
+/* ===== a book taken off the shelf: it hovers on the left (drawn in 3D), with its settings beside it ===== */
+#upb{position:fixed;inset:0;z-index:14;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:calc(var(--st) + 16px) 16px calc(var(--sb) + 86px);animation:upin .3s .22s both}
+@keyframes upin{from{opacity:0;transform:translateY(12px)}}
+#upb.out{opacity:0;transition:opacity .16s;pointer-events:none}
+#upb.flat{background:radial-gradient(ellipse 120% 60% at 50% 0,rgba(94,56,26,.55),transparent 70%),rgba(13,7,4,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:fade .2s}
+body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
+.up-r{display:flex;align-items:center;gap:14px;width:100%;max-width:520px;margin:0 auto}
+.up-s{flex:0 0 42%;aspect-ratio:1/1.5}.up-s .bk{width:100%;border-radius:4px 7px 7px 4px;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.65)}.up-s img{display:block;width:100%}.up-s .ph{width:auto;height:auto;aspect-ratio:1/1.45;display:grid;place-items:center;padding:10px;text-align:center;border-radius:4px 7px 7px 4px;background:linear-gradient(135deg,#5a2c17,#3a1a0c);color:var(--gold);font:600 15px/1.25 var(--serif)}
+.up-i{flex:1;min-width:0}
+.up-t{margin:0 2px;font:700 21px/1.15 var(--serif);color:var(--parch);letter-spacing:-.2px;text-shadow:0 1px 8px #000,0 0 2px #000;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.up-a{margin:4px 2px 0;color:#d9c3a3;font:italic 500 15px/1.25 var(--serif);text-shadow:0 1px 6px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up-p{margin:7px 2px 0;color:var(--gold);font-size:13px;font-weight:600;text-shadow:0 1px 6px #000}.up-p span{color:#d9c3a3;font-weight:500}
+.up-m{margin-top:12px;border-radius:16px;overflow:hidden;background:rgba(38,21,10,.94);border:1px solid var(--line);box-shadow:0 12px 28px rgba(0,0,0,.5)}
+.up-m button{display:flex;align-items:center;gap:10px;width:100%;min-height:45px;padding:0 13px;color:var(--parch);font-size:15px;font-weight:500;text-align:left;white-space:nowrap}.up-m button+button{border-top:1px solid rgba(240,196,106,.14)}.up-m svg{width:21px;height:21px;flex:none;color:var(--gold)}.up-m button:active{background:rgba(240,196,106,.14)}.up-m .on{color:var(--gold)}.up-m .on svg{fill:currentColor}.up-m .fix{color:#2a1608;background:var(--gold);font-weight:600}.up-m .fix svg{color:#2a1608}
+.up-b{display:flex;flex-direction:column;gap:10px;width:100%;max-width:520px;margin:0 auto}
+.up-b button{min-height:52px;border-radius:26px;font-size:18px;font-weight:700}.up-go{background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 6px 18px rgba(0,0,0,.5)}.up-go:active{filter:brightness(.92)}.up-b .up-x{min-height:46px;font-size:16px;font-weight:600;color:var(--gold);background:rgba(38,21,10,.9);border:1px solid rgba(240,196,106,.34)}
+.up-say{width:100%;max-width:520px;margin:0 auto -6px;color:var(--parch);font:500 16px/1.38 var(--serif);text-shadow:0 1px 6px #000}
+@media (max-height:640px){#upb{gap:14px}.up-m button{min-height:40px}.up-t{font-size:19px;-webkit-line-clamp:2}.up-b button{min-height:46px}.up-b{flex-direction:row}.up-b button{flex:1}}
 /* ===== Home (v48): the window up top, then today at a glance and a tile for everything else ===== */
 #view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) 190px,rgba(13,7,4,.55) 340px,rgba(13,7,4,.66))!important}
 #view.dash{padding-bottom:calc(var(--sb) + 80px)!important}
@@ -596,12 +606,12 @@ body.opening3d #mess{display:none}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=53"></script>
-<script src="books.js?v=53"></script>
-<script src="stats.js?v=53"></script>
-<script src="repair.js?v=53"></script>
-<script src="arrange.js?v=53"></script>
-<script src="lib3d.js?v=53" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=54"></script>
+<script src="books.js?v=54"></script>
+<script src="stats.js?v=54"></script>
+<script src="repair.js?v=54"></script>
+<script src="arrange.js?v=54"></script>
+<script src="lib3d.js?v=54" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -631,6 +641,7 @@ const I={
  markup:sv('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 16.8.8-3.3 5.6-6.6 2.4 2-5.6 6.7z"/>',{s:27,w:1.8}),
  find:sv('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',{w:2.2,s:26}),
  bm:sv('<path d="M6.5 3.5h11v17l-5.5-4.2-5.5 4.2z"/>',{s:26,w:2}),
+ star:sv('<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>'),
  bmf:sv('<path d="M6.5 3.5h11v17l-5.5-4.2-5.5 4.2z"/>',{s:26,fill:1}),
  sunS:sv('<circle cx="12" cy="12" r="3"/><path d="M12 5v1M12 18v1M5 12h1M18 12h1M7 7l.7.7M16.3 16.3l.7.7M7 17l.7-.7M16.3 7.7l.7-.7"/>',{s:20}),
  sun:sv('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',{s:26}),
@@ -973,7 +984,7 @@ async function coverFromPage(b,n){
 }
 function editDetails(b){
   let cover=b.cover,coverPage=b.coverPage;
-  const sh=openSheet({title:'Edit Details',left:{label:'Cancel'},right:{label:'Save',bold:true,on:()=>{save();}}});
+  const sh=openSheet({title:'Title & Cover',left:{label:'Cancel'},right:{label:'Save',bold:true,on:()=>{save();}}});
   sh.body.innerHTML=`<div class="form">
     <div class="cvrow"><div class="cv">${cover?`<img src="${cover}">`:''}</div><div class="cvbtns">
       <button class="sbtn" data-a="page">Use a Page as Cover…</button>
@@ -1031,9 +1042,8 @@ async function exportNotes(b){
 function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied'),()=>{download(new Blob([t],{type:'text/plain'}),'notes.txt');});}
 async function resetProgress(b){b.lastPage=0;b.lastOffset=0;b.progress=0;b.finished=false;b.lastOpenedAt=0;await saveBook(b);render();toast('Progress reset');}
 
-// what's behind More on the book's page. The list view's ••• has the main settings as well
+// what's behind More beside a book taken off the shelf. The list view's ••• has the main settings as well
 const moreItems=b=>[
-  {label:'Edit Details…',icon:I.pencil,on:()=>editDetails(b)},
   b.hasFile&&{label:'Share the File',icon:I.share,on:()=>sharePdf(b)},
   {label:'Export Highlights & Notes',icon:I.note,on:()=>exportNotes(b)},
   {label:'Reset Progress',icon:I.undo,on:()=>resetProgress(b)},
@@ -1047,6 +1057,7 @@ function bookMenu(anchor,b){
     {label:'Add to Collection…',icon:I.folder,on:()=>collPicker([b.id])},
     {label:b.finished?'Mark as Still Reading':'Mark as Finished',icon:I.checkc,on:()=>setFinished([b.id],!b.finished)},
     isDamaged(b)&&{label:'Take to Cornelius',icon:I.wrench,on:()=>Repair.bring(b)},
+    {label:'Title & Cover…',icon:I.pencil,on:()=>editDetails(b)},
     'sep',...moreItems(b),
   ],{title:`${b.title}${b.pages?` · ${b.pages} pages`:''}`});
 }
@@ -1117,7 +1128,7 @@ function render(){
     const cols=l3Cols();Lib3D.setBooks(l3Books(BOOKS),{cols,loose:SET.loose||{},...Arrange.layout(SET.coll,cols)});
     requestAnimationFrame(l3Insets);
   }
-  drawPage();
+  drawUp();
   if(!dryQ)dryQ=setTimeout(()=>{dryQ=0;if(!R.open)dryCovers();},6000);
   ensureFx();
 }
@@ -1222,11 +1233,11 @@ function onViewClick(e){
   if(card){
     const id=card.dataset.id;
     if(S.select&&SET.tab==='library'){S.select.has(id)?S.select.delete(id):S.select.add(id);render();return;}
-    pickScene(id,card);
+    takeOut(id,card);
   }
 }
 function onTabClick(e){
-  closePicker();
+  closePicker();putBack(true);
   const tb=e.target.closest('[data-tab]');
   if(tb){SET.tab=tb.dataset.tab;S.select=null;saveSettings();render();$('#view').scrollTop=0;if(SET.tab==='search')setTimeout(()=>$('#q')?.focus(),60);return;}
   const s=e.target.closest('[data-s]');if(!s||!S.select)return;const ids=[...S.select];if(!ids.length)return;
@@ -1242,7 +1253,7 @@ function l3Init(){
   if(L3.tried||!window.Lib3D)return L3.ok;L3.tried=true;
   try{
     Lib3D.init($('#scene'),{assetBase:'assets/',
-      onOpen:id=>pickScene(id),
+      onOpen:id=>takeOut(id),
       onOpenStart:id=>{openBook(id);},
       onOrder:(c,order,loose,slots)=>Arrange.moved(c,order,loose,slots),
       onOffer:id=>{const c=SET.coll,b=book(id);if(b)toast(`“${b.title}” isn’t in ${collName(c)}`,{action:{label:'Add it',on:async()=>{if(!(b.colls||[]).includes(c)){Arrange.put(c,[id],true);b.colls=[...(b.colls||[]),c];await saveBook(b);}render();}}});},
@@ -1264,7 +1275,7 @@ function l3Init(){
 const TOPPLED=['There goes the library','Cornelius heard that','Shelf no more','Timber!'];
 let messIs='';
 function messPill(m){
-  if(m!=null)messIs=m;const on=messIs&&SET.tab==='library'&&L3.want&&!R.open&&!S.select&&!$('#picker:not(.out)');let p=$('#mess');
+  if(m!=null)messIs=m;const on=messIs&&SET.tab==='library'&&L3.want&&!R.open&&!S.select&&!$('#picker:not(.out)')&&!$('#upb:not(.out)');let p=$('#mess');
   if(!on){if(p)p.remove();return;}
   const t=messIs==='wreck'?'Put the bookcase back up':'Put everything back';
   if(p){p.textContent=t;return;}
@@ -1318,49 +1329,71 @@ function switchTab(dir){
   v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dir>0?'slideL':'slideR');
 }
 
-/* ===== the book's page ===== */
-// Tapping a book opens it: what it is, a big button to read it where you last read, the other scenes in a row that scrolls
-// sideways (so more scenes never push the settings down), and the settings along the bottom.
-const SCENES=[['','Normal'],['fire','Fireplace','by the fireplace'],['rain','Zen Garden','in the zen garden'],['park','Park','in the park']];
-let pageId=null;
-function pickScene(id,card){
-  const b=book(id);if(!b||R.open||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#picker')?.remove();pageId=id;
-  const p=el(`<section id="picker" role="dialog" aria-label="${esc(b.title)}"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div><div class="pk-m"></div><div class="bp-x"></div></section>`);
+/* ===== a book taken off the shelf ===== */
+// Tapping a book on the bookcase makes it float out and hover, with its title and settings beside it. It can be read (which
+// goes on to Pick a scene) or put back. From Search and the list there's no bookcase to take it from, so its cover is shown.
+let upId=null,upCard=null;
+function takeOut(id,card){
+  const b=book(id);if(!b||R.open||$('#upb:not(.out)')||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#upb')?.remove();
+  upId=id;upCard=card;const u=el(`<section id="upb" role="dialog" aria-label="${esc(b.title)}"><div class="up-r"><div class="up-s"></div><div class="up-i"></div></div><p class="up-say" hidden></p><div class="up-b"></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
-  const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
-  const read=scene=>{if(scene!=null){SET.scene=scene;saveSettings();}if(SET.scene&&window.Hearth)Hearth.unlock();closePicker();openBookFx(id,card);};
-  p.addEventListener('click',e=>{
-    if(!fresh&&e.detail)return;const b=book(id);if(!b)return;
-    const at=e.target.closest('[data-pk]'),a=at?.dataset.pk,sc=e.target.closest('[data-sc]');
-    if(sc)read(sc.dataset.sc);
-    else if(a==='x')closePicker();
-    else if(a==='theme')toast('Themes are coming soon');
-    else if(a==='read')read(L3.ok?null:'');
+  const born=performance.now();let fresh=false;u.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
+  u.addEventListener('click',e=>{
+    if(!fresh&&e.detail)return;const b=book(id);if(!b)return;const at=e.target.closest('[data-up]'),a=at?.dataset.up;
+    if(!at){if(!e.target.closest('.up-s,.up-i'))putBack();return;}   // (tapping beside it puts it back too)
+    if(a==='read')pickScene(id,card);
     else if(a==='file')openBook(id);
+    else if(a==='back')putBack();
     else if(a==='mend')Repair.bring(b);
     else if(a==='want')toggleWant([id]);
     else if(a==='coll')collPicker([id]);
     else if(a==='fin')setFinished([id],!b.finished);
+    else if(a==='edit')editDetails(b);
     else if(a==='more')openMenu(at,moreItems(b));
   });
-  document.body.append(p);drawPage();messPill();
-  Lib3D.setActive(false);   // the shelf behind it is only a blurred backdrop, so it doesn't need drawing
+  document.body.append(u);drawUp();
+  const out=SET.tab==='library'&&L3.want&&Lib3D.show(id,upRect());u.classList.toggle('flat',!out);if(!out)$('.up-s',u).innerHTML=`<div class="bk">${coverImg(b)}</div>`;
+  document.body.classList.add('upbook');messPill();
 }
-function drawPage(){
-  const p=$('#picker:not(.out)');if(!p)return;const b=book(pageId);if(!b){closePicker();return;}
-  const gone=isAshes(b)||isEaten(b),pct=Math.max(1,Math.round((b.progress||0)*100)),now=SCENES.find(x=>x[0]===(SET.scene||''))||SCENES[0],rest=SCENES.filter(x=>x!==now),m=$('.pk-m',p),sx=$('.bp-s',m)?.scrollLeft||0;
-  const pages=b.pages?`${b.pages} page${b.pages===1?'':'s'}`:'',prog=b.finished?`Finished${pages?` <span>· ${pages}</span>`:''}`:!b.lastOpenedAt?`New${pages?` <span>· ${pages}</span>`:''}`:`${pct}% read${b.pages?` <span>· page ${Math.min(b.pages,(b.lastPage||0)+1)} of ${b.pages}</span>`:''}`;
-  let h=`<div class="bp-top"><div class="bp-cv${b.coverDmg?' bit':''}">${coverImg(b)}</div><div class="bp-i"><h1 class="bp-t">${esc(b.title)}</h1>${b.author&&b.author!=='Unknown Author'?`<div class="bp-a">${esc(b.author)}</div>`:''}<div class="bp-p">${prog}</div>${b.lastOpenedAt&&!b.finished?`<div class="bp-bar"><i style="width:${pct}%"></i></div>`:''}</div></div>`;
-  if(gone)h+=`<p class="bp-say">${isAshes(b)?'This copy burned to ashes, so there’s nothing left to read.':'The dog ate this copy, so there’s nothing left to read.'} Cornelius can put it back together. He won’t be happy about it.</p><button class="bp-go" data-pk="mend">${I.wrench}Take to Cornelius</button>`;
-  else if(!b.hasFile)h+=`<p class="bp-say">The ${FMT_NAME[bookFmt(b)]||'file'} for this book isn’t on your phone. Choose it again to carry on where you were.</p><button class="bp-go" data-pk="file">${I.folder}Choose the File</button>`;
-  else{
-    h+=`<button class="bp-go" data-pk="read">${L3.ok&&now[2]?`Read ${now[2]}`:b.lastOpenedAt&&!b.finished?'Continue Reading':'Read'}</button>`;
-    if(isDamaged(b))h+=`<button class="bp-hurt" data-pk="mend">${I.wrench}<span>${esc(Repair.label(b))}</span><b>Take to Cornelius</b></button>`;
-    if(L3.ok)h+=`<div class="bp-l">Read somewhere else</div><div class="bp-s${rest.length>3?' many':''}">${rest.map(([k,n])=>`<button class="sct" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=53)"`:''}>${k?'':'<span class="pg1"></span>'}<span class="nm">${n}</span></button>`).join('')}</div>`;
-  }
-  m.innerHTML=h;const row=$('.bp-s',m);if(row)row.scrollLeft=sx;
-  const want=(b.colls||[]).includes('want'),mine=COLLS.some(c=>(b.colls||[]).includes(c.id)),x=(k,ic,t,on)=>`<button data-pk="${k}"${on==null?'':` class="${on?'on':''}" aria-pressed="${!!on}"`}>${ic}${t}</button>`;
-  $('.bp-x',p).innerHTML=x('want',want?I.bmf:I.bm,'Want to Read',want)+x('coll',I.folder,'Collections',mine)+x('fin',I.checkc,'Finished',!!b.finished)+x('more',I.more,'More');
+// where the 3D book should hover
+function upRect(){const q=$('#upb .up-s'),w=q.offsetWidth,h=q.offsetHeight;return{x:q.offsetLeft+w/2,y:q.offsetTop+h/2,w,h};}   // (from the layout, as the page may still be sliding in)
+function drawUp(){
+  const u=$('#upb:not(.out)');if(!u)return;const b=book(upId);if(!b){putBack(true);return;}
+  const gone=isAshes(b)||isEaten(b),hurt=isDamaged(b),want=(b.colls||[]).includes('want'),mine=COLLS.some(c=>(b.colls||[]).includes(c.id)),pct=Math.max(1,Math.round((b.progress||0)*100));
+  const p=hurt?esc(Repair.label(b)):b.finished?'Finished':b.lastOpenedAt?`${pct}% read${b.pages?` <span>· p. ${Math.min(b.pages,(b.lastPage||0)+1)} of ${b.pages}</span>`:''}`:`New${b.pages?` <span>· ${b.pages} page${b.pages===1?'':'s'}</span>`:''}`;
+  const row=(k,ic,t,c='')=>`<button data-up="${k}" class="${c}">${ic}${t}</button>`;
+  $('.up-i',u).innerHTML=`<h1 class="up-t">${esc(b.title)}</h1>${b.author&&b.author!=='Unknown Author'?`<div class="up-a">${esc(b.author)}</div>`:''}<div class="up-p">${p}</div><div class="up-m">${hurt&&!gone?row('mend',I.wrench,'Take to Cornelius','fix'):''}${row('want',I.star,'Want to Read',want?'on':'')}${row('coll',I.folder,mine?'Collections':'Add to Collection',mine?'on':'')}${row('fin',I.checkc,b.finished?'Still Reading':'Mark as Finished')}${row('edit',I.pencil,'Title & Cover')}${row('more',I.more,'More')}</div>`;
+  const say=$('.up-say',u);say.hidden=!gone&&b.hasFile;say.textContent=gone?`${isAshes(b)?'It burned to ashes':'The dog ate it'}, so there’s nothing left to read. Cornelius can put it back together. He won’t be happy about it.`:`The ${FMT_NAME[bookFmt(b)]||'file'} for this book isn’t on your phone. Choose it again to carry on where you were.`;
+  $('.up-b',u).innerHTML=`${gone?'<button class="up-go" data-up="mend">Take to Cornelius</button>':b.hasFile?'<button class="up-go" data-up="read">Read This Book</button>':'<button class="up-go" data-up="file">Choose the File</button>'}<button class="up-x" data-up="back">Put Back</button>`;
+  if(u.classList.contains('flat'))$('.up-s',u).innerHTML=`<div class="bk">${coverImg(b)}</div>`;else if(window.Lib3D&&L3.ok)Lib3D.showAt(upRect());
+}
+// `now`: straight back, because something else is about to happen. `keep`: only the settings go, as the book is about to open
+function putBack(now,keep){
+  const u=$('#upb:not(.out)');if(!u)return;u.classList.add('out');setTimeout(()=>u.remove(),170);document.body.classList.remove('upbook');upId=null;
+  if(!keep&&window.Lib3D&&L3.ok)Lib3D.putBack(!!now);messPill();
+}
+addEventListener('resize',()=>setTimeout(()=>{if($('#upb:not(.out):not(.flat)'))Lib3D.showAt(upRect());},80));
+
+/* ===== scene picker ===== */
+const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park']];
+function pickScene(id,card){
+  const b=book(id);if(!b||R.open||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#picker')?.remove();
+  // nothing to choose for a copy that can't be opened, or without the 3D rooms
+  if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
+  const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
+    <div class="pk-b">${esc(b.title)}</div>
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=54)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+  // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
+  const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
+  p.addEventListener('click',e=>{
+    if(!fresh&&e.detail)return;
+    const a=e.target.closest('[data-pk]')?.dataset.pk,sc=e.target.closest('[data-sc]');
+    if(a==='x')closePicker();
+    else if(a==='theme')toast('Themes are coming soon');
+    else if(sc){SET.scene=sc.dataset.sc;saveSettings();if(SET.scene&&window.Hearth)Hearth.unlock();closePicker();putBack(false,true);openBookFx(id,card);}
+  });
+  document.body.append(p);
+  Lib3D.setActive(false);   // the shelf behind it is only a blurred backdrop, so it doesn't need drawing
 }
 function closePicker(){const p=$('#picker');if(!p)return;p.classList.add('out');setTimeout(()=>p.remove(),180);if(!R.open)ensureFx();}
 
@@ -1369,7 +1402,7 @@ async function openBookFx(id,card){
   const b=book(id);if(!b||R.open||document.body.classList.contains('opening3d'))return;
   if(isAshes(b)){ashesPrompt(b);return;}
   if(isEaten(b)){eatenPrompt(b);return;}
-  if(REDUCED||!b.hasFile||!L3.ok){openBook(id);return;}
+  if(REDUCED||!b.hasFile||!L3.ok){if(L3.ok)Lib3D.putBack(true);openBook(id);return;}
   if(!(SET.tab==='library'&&L3.want)){
     // from Home: jump the camera to the shelf first so the book flies out of the bookcase
     SET.tab='library';saveSettings();render();await new Promise(r=>setTimeout(r,720));

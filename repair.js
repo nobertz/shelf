@@ -148,7 +148,7 @@ const Repair=(()=>{
   }
   // from anywhere else in the app: shut the book, go to his desk and hand it over
   async function bring(b){
-    if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();
+    if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();putBack(true);
     SET.tab='repair';saveSettings();window.render();$('#view').scrollTop=0;setTimeout(()=>{if(SET.tab==='repair'&&!R.open)visit(book(b.id));},350);
   }
   return{render,click,scene,leave,visit,bring,insets,label,kinds,severity,script,busy:()=>!!now};

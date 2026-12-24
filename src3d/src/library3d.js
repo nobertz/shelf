@@ -397,7 +397,8 @@ function relayoutShelf() {
 function neededRows() {
   // grows only with the number of books (plus one spare shelf), or to fit a saved spot
   const list = shelfBooks(); let m = -1; for (const b of list) m = Math.max(m, b.slot);
-  const n = list.length + (R.drag ? 1 : 0);
+  if (R.show) m = Math.max(m, R.show.b.slot);
+  const n = list.length + (R.drag || R.show ? 1 : 0);
   return Math.max(5, Math.ceil(n / R.cols) + 1, Math.floor(m / R.cols) + 1);   // (a chip's layout needs one more at most)
 }
 function slotsObj() { const o = {}; for (const b of shelfBooks()) if (b.slot >= 0) o[b.id] = b.slot; return o; }
@@ -670,13 +671,43 @@ function cameraPose(out) {
   return out;
 }
 
+/* ---------------- a book taken off the shelf ---------------- */
+// It pulls forward out of its place and floats to wherever the page wants it (`at`, in screen pixels), then hovers there.
+const SHOW_DIM = .66, SHOW_YAW = .3;
+const camF = new THREE.Vector3(), camR = new THREE.Vector3(), camU = new THREE.Vector3(), showP = new THREE.Vector3(), showM = new THREE.Vector3(), showQ = new THREE.Quaternion();
+function tickShow(dt) {
+  const s = R.show; if (!R.opening) { const to = s ? SHOW_DIM : 0; if (R.dim !== to) { R.dim += (to - R.dim) * (1 - Math.exp(-dt * 7)); if (Math.abs(R.dim - to) < .004) R.dim = to; R.moved = true; } }
+  if (!s) return; s.t += dt;
+  const c = R.camera, r = R.canvas.getBoundingClientRect(), T = Math.tan(c.fov * Math.PI / 360), b = s.b, w = b.wv || b.w, px = Math.min(s.at.h, s.at.w / (w * 1.04) * b.h);
+  const d = s.d = R.dimD = b.h * r.height / (px * 2 * T); c.updateMatrixWorld(); c.matrixWorld.extractBasis(camR, camU, camF);
+  const calm = R.calm ? 0 : 1, y = Math.sin(s.t * 1.5) * .016 * calm;
+  showP.copy(c.position).addScaledVector(camF, -d).addScaledVector(camR, ((s.at.x - r.left) / r.width * 2 - 1) * T * c.aspect * d).addScaledVector(camU, (1 - (s.at.y - r.top) / r.height * 2) * T * d + y);
+  eTmp.set(.03 + Math.sin(s.t * .9) * .012 * calm, SHOW_YAW + Math.sin(s.t * .75) * .05 * calm, 0); showQ.copy(c.quaternion).multiply(qTmp.setFromEuler(eTmp));
+  const k = calm ? clamp(s.t / .8, 0, 1) : 1, g = b.grp; if (k >= 1) { g.position.copy(showP); g.quaternion.copy(showQ); return; }
+  const e = ease(k), q = 1 - e; showM.copy(s.p); showM.z += (showP.z - s.p.z) * .55; showM.y += .12;   // straight out first, then across
+  g.position.set(0, 0, 0).addScaledVector(s.p, q * q).addScaledVector(showM, 2 * q * e).addScaledVector(showP, e * e); g.quaternion.slerpQuaternions(s.q, showQ, e);
+}
+export function show(id, at) {
+  const b = R && R.books.get(id); if (!b || R.opening || R.drag || R.view !== 'room' || Quake.wrecked(R)) return false; if (R.show) putBack(true);
+  if (b.body) { R.world.removeBody(b.body); b.body = null; } b.fallen = false; b.back = null; b.fly = null; b.rest = null; b.state = 'show'; b.hp = b.hv = b.tv = b.zo = b.tw = 0; R.follow = null; R.scrollVel = 0; R.scrollTo = null;
+  R.show = { b, at, t: 0, p: b.grp.position.clone(), q: b.grp.quaternion.clone() }; if (!R.calm && !b.ash && !b.ate) b.coverVel += .22; Quake.notify(R); wake(1600); return true;
+}
+export function showAt(at) { if (R && R.show) { R.show.at = at; wake(); } }
+export function putBack(now) {
+  const s = R && R.show; if (!s) return; R.show = null; const b = s.b, p = b.grp.position.clone(), q = b.grp.quaternion.clone();
+  placeOnShelf(b, b.slot); ensureRows(); relayoutShelf(); b.rest = null;
+  if (now || R.calm) { b.grp.position.copy(b.target); R.dim = 0; } else b.back = { p, q, t: 0 };
+  emitOrder(); wake(1600);
+}
+
 /* ---------------- opening animation ---------------- */
 function startOpen(id) {
   if (R.books.has(id) && Quake.wrecked(R)) Quake.restore(R);
   const b = R.books.get(id); if (!b || R.opening) return Promise.resolve(false);
   if (b.fallen) { b.fallen = false; Quake.notify(R); } b.back = null; b.rest = null;
   return new Promise(res => {
-    R.opening = { b, t0: performance.now(), from: b.grp.position.clone(), fromQ: b.grp.quaternion.clone(), res, fired: false, sparks: [] };
+    if (R.show && R.show.b !== b) putBack(true); R.show = null;   // (it opens from where it's hovering)
+    R.opening = { b, dim0: R.dim, t0: performance.now(), from: b.grp.position.clone(), fromQ: b.grp.quaternion.clone(), res, fired: false, sparks: [] };
     if (b.body) { R.world.removeBody(b.body); b.body = null; }
     b.state = 'opening'; wake();
     burstSparks();
@@ -706,7 +737,7 @@ function tickOpen(now, dt) {
     b.grp.position.lerpVectors(o.from, center, k); b.grp.position.y += Math.sin(k * Math.PI) * .25;
     b.grp.quaternion.slerpQuaternions(o.fromQ, camQ, k);
     b.grp.scale.setScalar(1 + k * .05);
-    R.dim = k * .82;
+    R.dim = lerp(o.dim0, .82, k);
   } else if (t < B) {
     const k = ease((t - A) / (B - A));
     b.grp.position.copy(center).addScaledVector(right, b.w / 2 * k);
@@ -806,7 +837,7 @@ function frame(now) {
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
-  const busy = moving || !!(R.ptr || R.sparks) || wantView !== R.view || R.xf > 0 || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
+  const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
   if (!busy && gap < 30) return;
   R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
   if (moving) R.renderer.shadowMap.needsUpdate = true;
@@ -901,11 +932,11 @@ function frame(now) {
     }
     poseCovers(b);
     // with a chip on, the books that aren't in it stand back a little
-    const dt1 = R.group && !b.inG && b.state === 'shelf' && R.view === 'room' ? 1 : 0; b.dimK = b.dimK || 0;
+    const dt1 = b.state === 'show' ? -.8 : R.group && !b.inG && b.state === 'shelf' && R.view === 'room' ? 1 : 0;   // (and one you've taken out gets more light) b.dimK = b.dimK || 0;
     if (b.dimK !== dt1) { b.dimK += (dt1 - b.dimK) * (1 - Math.exp(-dt * 7)); if (Math.abs(b.dimK - dt1) < .01) b.dimK = dt1; R.moved = true; }
-    const dc = 1 - DIM * b.dimK; if (Math.abs(b.coverMat.color.r - dc) > .001) { b.coverMat.color.setScalar(dc); b.plate.material.opacity = 1 - .6 * b.dimK; }
+    const dc = 1 - DIM * b.dimK; if (Math.abs(b.coverMat.color.r - dc) > .001) { b.coverMat.color.setScalar(dc); b.plate.material.opacity = Math.min(1, 1 - .6 * b.dimK); }
   }
-  tickOpen(now, dt);
+  tickShow(dt); tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
   if (R.view === 'desk' && R.desk) Desk.deskTick(R.desk, dt, R.time);
   // lights follow the view
@@ -935,7 +966,7 @@ function frame(now) {
   if (R.view === 'room') { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
   // dust follows the camera
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (R.view === 'desk' ? 1 : .8) * (1 - R.dim * .7);
-  R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
+  R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || R.dimD || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
   R.canvas.style.opacity = String(1 - Math.max(R.fade, R.xf));
   R.renderer.render(R.scene, R.camera);
 }
@@ -992,7 +1023,7 @@ export function setBooks(list, opts = {}) {
   }
   if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; R.rows = 0; }
   wake();
-  for (const [id, b] of R.books) if (!ids.has(id)) { disposeBook(b); R.books.delete(id); }
+  for (const [id, b] of R.books) if (!ids.has(id)) { if (R.show && R.show.b === b) R.show = null; disposeBook(b); R.books.delete(id); }
   const loose = { ...(opts.loose || {}) };
   for (const info of list) {
     let b = R.books.get(info.id);
