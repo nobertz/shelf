@@ -388,7 +388,7 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 /* ===== Home (v48): the window up top, then today at a glance and a tile for everything else ===== */
 #view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) 190px,rgba(13,7,4,.55) 340px,rgba(13,7,4,.66))!important}
 #view.dash{padding-bottom:calc(var(--sb) + 80px)!important}
-.hwin{height:clamp(84px,calc(100dvh - var(--st) - var(--sb) - 614px),300px)}
+.hwin{height:clamp(84px,calc(100dvh - var(--st) - var(--sb) - 580px),300px)}
 .dashb{display:flex;flex-direction:column;gap:10px;padding:0 14px 10px;max-width:620px;margin:0 auto}
 .dashb button{touch-action:manipulation;text-align:left}
 .hx,.cplaque,.tile{background:var(--panel);border:1px solid var(--line);border-radius:20px;color:var(--parch);box-shadow:0 10px 26px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,220,150,.12)}
@@ -422,7 +422,7 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .cpgo{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 0 16px rgba(240,196,106,.35)}
 .cpgo svg{width:19px;height:19px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tile{position:relative;height:90px;padding:10px 14px;display:flex;flex-direction:column;overflow:hidden}
+.tile{position:relative;height:86px;padding:10px 14px;display:flex;flex-direction:column;overflow:hidden}
 .tile:active,.cplaque:active{filter:brightness(1.25)}
 .tile .tn{font-size:13px;font-weight:600;color:var(--gold)}
 .tile>b{font:700 25px/1.1 var(--serif);color:#fff2d6;margin-top:auto;white-space:nowrap}.tile small,.trio small{font-size:16px;color:var(--ink2);font-weight:600}
@@ -582,11 +582,11 @@ body.opening3d #mess{display:none}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=48"></script>
-<script src="books.js?v=48"></script>
-<script src="stats.js?v=48"></script>
-<script src="repair.js?v=48"></script>
-<script src="lib3d.js?v=48" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=49"></script>
+<script src="books.js?v=49"></script>
+<script src="stats.js?v=49"></script>
+<script src="repair.js?v=49"></script>
+<script src="lib3d.js?v=49" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1291,7 +1291,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=48)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=49)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{

@@ -334,9 +334,9 @@ function buildCase(rows) {
   const cols = R.cols, W = cols * S + .16, top = 0, bottom = -rows * P, dim = { W, D, P, PLANK, SIDE, rows }, on = !R.view || R.view === 'room';
   R.caseW = W; R.caseTop = top; R.caseBottom = bottom; R.floorY = bottom - .33;
   R.caseGroup = new THREE.Group(); R.caseGroup.visible = on; R.caseGroup.matrixAutoUpdate = false; R.scene.add(R.caseGroup);
-  R.flames = []; R.boards = Case.boards(dim, R.tex.glow, R.flames); for (const b of R.boards) R.caseGroup.add(b.mesh);
-  R.tops = Case.toppers(TOP_Y, R.tex.glow, R.flames); for (const t of R.tops) R.caseGroup.add(t.grp);
-  R.roomGroup = Case.surroundings(dim, R.floorY); R.roomGroup.visible = on; R.scene.add(R.roomGroup);
+  R.flames = []; R.boards = Case.boards(dim); for (const b of R.boards) R.caseGroup.add(b.mesh);
+  R.tops = Case.toppers(TOP_Y); for (const t of R.tops) R.caseGroup.add(t.grp);
+  R.roomGroup = Case.surroundings(dim, R.floorY, R.tex.glow, R.flames); R.roomGroup.visible = on; R.scene.add(R.roomGroup);
   for (const sx of [-1, 1]) staticBox(SIDE, rows * P + 24, 4, sx * (W / 2 + SIDE / 2), (top + bottom) / 2, 1.6).userData = { wood: true };
   for (let r = 0; r <= rows; r++) staticBox(W, PLANK, D, 0, top - r * P - PLANK / 2, 0, CASE);
   staticBox(W + SIDE * 2 + .06, .26, D + .16, 0, bottom - .2, .04);
@@ -636,7 +636,7 @@ function fitCamera() {
 }
 function fitRoom(w, h) {
   const fov = R.camera.fov * Math.PI / 180;
-  const wantW = R.caseW + SIDE * 2 + .45;
+  const wantW = R.caseW + SIDE * 2 + .86;   // (room for the candles on the wall)
   R.dist = wantW / (2 * Math.tan(fov / 2) * R.camera.aspect);
   R.visH = 2 * R.dist * Math.tan(fov / 2);
   R.wpp = R.visH / h;
@@ -768,7 +768,7 @@ function ensureDesk() {
 // how each room is lit
 const LIGHT = {
   room: { key: [0xffd8a4, 2.5], sky: 0xffe2b8, ground: 0x3a1c0c, hemi: .72, lamp: 0xff9a40, lamps: [3.2, 3.2], far: 0x0d0704 },
-  nook: { key: [0xffdca0, 2.6], sky: 0xffe2b8, ground: 0x3a1c0c, hemi: .55, lamp: 0xff9a40, lamps: [3.4, 1.6], far: 0x0d0704 },
+  nook: { key: [0xffdca0, 1.15], sky: 0xffe2b8, ground: 0x3a1c0c, hemi: .55, lamp: 0xff9a40, lamps: [7, 1.8], far: 0x0d0704 },
   hoops: { key: [0xffd8a4, 2.4], sky: 0xffe2b8, ground: 0x4a2612, hemi: .7, lamp: 0xff9a40, lamps: [3.4, 3.4], far: 0x0d0704 },
   desk: { key: [0xffd59a, 2], sky: 0xffe2b8, ground: 0x2a1408, hemi: .62, lamp: 0xff9a40, lamp2: 0xff8a30, lamps: [.6, 1.1], far: 0x0d0704 },
 };
@@ -909,13 +909,13 @@ function frame(now) {
   // the light always comes from the same direction, so it (and the shadows) only need moving along now and then
   if (R.keyY == null || Math.abs(cy - R.keyY) > .55 || R.keyV !== 'room') { R.keyY = cy; R.renderer.shadowMap.needsUpdate = true; }
   R.key.position.set(-3.2, R.keyY + 4.5, 4.5); R.key.target.position.set(.3, R.keyY - .6, 0); R.key.target.updateMatrixWorld();
-  R.lampL.position.set(-R.caseW / 2 - .05, cy + 1.2, 1); R.lampR.position.set(R.caseW / 2 + .05, cy - .9, 1);
+  R.lampL.position.set(-R.caseW / 2 - .42, cy + 1.2, .75); R.lampR.position.set(R.caseW / 2 + .42, cy - .9, .75);
   if (Quake.wrecked(R)) { const f = R.floorY; R.keyY = null; R.key.position.set(-4.5, f + 11, 9); R.key.target.position.set(.4, f + 1.5, 3); R.key.target.updateMatrixWorld(); R.lampL.position.set(-2.4, f + 3, 3); R.lampR.position.set(2.4, f + 2.6, 5); }
   }
   R.keyV = R.view;
   const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03, L = LIGHT[R.view] || LIGHT.room;
   R.lampL.intensity = L.lamps[0] * (R.view === 'desk' ? .91 + .1 * flick : flick * 1.1); R.lampR.intensity = L.lamps[1] * (R.view === 'desk' ? 1 : 2.08 - flick * 1.1);
-  if (R.view === 'room') { flicker(R.flames, R.time, clamp(-R.q.v * .5 + R.q.pv * 2, -.6, .6)); if (R.flames.every(f => !f.on)) { R.lampL.intensity *= .55; R.lampR.intensity *= .55; } }
+  if (R.view === 'room') { flicker(R.flames, R.time); if (Case.tellTime(R.tops)) R.moved = true; }
   // dust follows the camera
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (R.view === 'desk' ? 1 : .8) * (1 - R.dim * .7);
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
@@ -953,7 +953,7 @@ export function init(canvas, cb) {
   R.dust = makeDust(120); scene.add(R.dust);
   R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
   R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
-  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, drop: () => { if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } R.follow = null; R.scrollVel = 0; }, toppers: () => Case.toppers(TOP_Y, R.tex.glow, R.flames), settled: () => { R.settled = true; emitOrder(); },
+  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, drop: () => { if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } R.follow = null; R.scrollVel = 0; }, toppers: () => Case.toppers(TOP_Y), settled: () => { R.settled = true; emitOrder(); },
     shelve: (b, slot) => { placeOnShelf(b, slot); ensureRows(); relayoutShelf(); } });
   R.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   reflections(R.renderer); buildCase(4); applyViewSettings();

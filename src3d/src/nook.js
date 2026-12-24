@@ -2,10 +2,10 @@
 // old books, a brass lamp and a spiral staircase. Units are metres.
 import * as THREE from 'three';
 import { rng } from './foliage.js';
-import { MAHOGANY, DARK, PANEL, woodMat, parquetMat, brassMat, cloth, plank, merge, around, straight, follow, archPath, panelling, lathe, PROFILE, candle, flicker, bookRows, washMat, beamMat, rugTex, sconce } from './room.js';
+import { MAHOGANY, DARK, PANEL, woodMat, floorMat, brassMat, cloth, plank, merge, around, straight, follow, archPath, panelling, lathe, PROFILE, bookRows, beamMat, rugTex } from './room.js';
 
 export const NX = -40;
-const WW = 1.62, WH = 3.0, WY = 1.05;   // the window
+const WW = 1.5, WH = 2.55, WY = .96;   // the window
 
 // Leaded glass, drawn pane by pane: a rose at the top, a border of small panes, and shards between them.
 let _glass; function glassTex() {
@@ -35,65 +35,68 @@ let _glass; function glassTex() {
 }
 
 export function createNook(R, H) {
-  const { glowTex } = H, G = new THREE.Group(); G.position.set(NX, 0, 0); R.scene.add(G); const lights = [];
+  const { glowTex } = H, G = new THREE.Group(); G.position.set(NX, 0, 0); R.scene.add(G);
   const add = (geo, mat, x = 0, y = 0, z = 0, cast = true) => { const m = geo.isObject3D ? geo : new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; G.add(m); return m; };
-  const wood = woodMat(MAHOGANY, .4, .6), dark = woodMat(DARK, .45, .5), wallM = woodMat(0x583624, .46, 0), brass = brassMat(), iron = new THREE.MeshStandardMaterial({ color: 0x2a211b, metalness: .85, roughness: .42, envMap: brass.envMap, envMapIntensity: .9 });
+  const wood = woodMat(MAHOGANY, .4, .6), dark = woodMat(DARK, .45, .5), wallM = woodMat(0x442a1d, .55, 0), brass = brassMat(), iron = new THREE.MeshStandardMaterial({ color: 0x2a211b, metalness: .85, roughness: .42, envMap: brass.envMap, envMapIntensity: .9 });
 
   // floor, rug, panelled wall
-  add(new THREE.PlaneGeometry(10, 10), parquetMat(4.6, 4.6), 0, 0, 3, false).rotation.x = -Math.PI / 2;
-  const rug = add(new THREE.CircleGeometry(1.3, 72), new THREE.MeshStandardMaterial({ map: rugTex(), color: 0xc4b2a0, roughness: 1 }), -.1, .008, 1.75, false); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.3, 1, 1);
-  add(panelling(-3, 3, 0, 6.2, -.62, 6, [[4.5, 5.9]], 1), wallM, 0, 0, 0, false);
+  add(new THREE.PlaneGeometry(10, 10), floorMat(3.4, 5, 0x3f2a1d, .6), 0, 0, 3, false).rotation.x = -Math.PI / 2;
+  const rug = add(new THREE.CircleGeometry(1.3, 72), new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 }), -.1, .008, 1.75, false); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.3, 1, 1);
+  add(panelling(-3.6, 3.6, 0, 6.2, -.62, 4, [[4.1, 5.9]], 1.4), wallM, 0, 0, 0, false);
   // the window: glass, bars, and a carved arch round it
   const glass = add(new THREE.PlaneGeometry(WW, WH), new THREE.MeshBasicMaterial({ map: glassTex(), toneMapped: false, fog: false }), 0, WY + WH / 2, -.6, false); glass.receiveShadow = false; const p = glass.geometry.attributes.position; glass.geometry = new THREE.ShapeGeometry((() => { const s = new THREE.Shape(), r = WW / 2; s.moveTo(-r, -WH / 2); s.lineTo(r, -WH / 2); s.lineTo(r, WH / 2 - r); s.absarc(0, WH / 2 - r, r, 0, Math.PI, false); s.lineTo(-r, -WH / 2); return s; })(), 48); const q = glass.geometry.attributes; for (let i = 0; i < q.position.count; i++) q.uv.setXY(i, q.position.getX(i) / WW + .5, q.position.getY(i) / WH + .5);
-  const bars = [plank(.03, WH - WW * .82, .05, 'y', 0, WY + (WH - WW * .82) / 2, -.58, .01)]; for (const y of [.62, 1.24]) bars.push(plank(WW, .026, .045, 'x', 0, WY + y, -.58, .01)); add(merge(bars), iron);
+  const bars = [plank(.03, WH - WW * .82, .05, 'y', 0, WY + (WH - WW * .82) / 2, -.58, .01)]; for (const y of [.52, 1.04]) bars.push(plank(WW, .026, .045, 'x', 0, WY + y, -.58, .01)); add(merge(bars), iron);
   const path = archPath(WW, WH, WY, 48), pr = [[-.012, 0, 1], [-.012, .06, 1], [.012, .085], [.04, .09], [.055, .075, 1], [.075, .075, 1], [.085, .11], [.115, .125], [.145, .11], [.155, .075, 1], [.2, .075, 1], [.21, .1], [.235, .105], [.25, .08], [.25, 0]]; add(follow(pr, path, -.62), wood);
-  const beads = []; for (let i = 0; i < 46; i++) { const a = i / 45 * Math.PI, s = new THREE.SphereGeometry(.0115, 8, 6); s.translate(Math.cos(a) * (WW / 2 + .178), WY + WH - WW / 2 + Math.sin(a) * (WW / 2 + .178), -.542); beads.push(s); } beads.push(plank(.17, .24, .16, 'y', 0, WY + WH + .13, -.55, .03), plank(.22, .04, .2, 'x', 0, WY + WH + .26, -.55, .014)); add(merge(beads), wood);
+  add(merge([plank(.15, .2, .15, 'y', 0, WY + WH + .13, -.55, .03), plank(.2, .035, .19, 'x', 0, WY + WH + .24, -.55, .014)]), wood);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd08a, transparent: true, opacity: .24, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(3.8, 4.8, 1); halo.position.set(0, WY + WH * .55, -.2); G.add(halo);
   // sill and window seat
   add(merge([plank(WW + .72, .05, .44, 'x', 0, WY - .02, -.42, .016), plank(WW + .6, .05, .34, 'x', 0, WY - .07, -.44, .016)]), wood);
   add(merge([plank(2.5, .46, .7, 'x', 0, .25, -.26, .01), plank(2.6, .045, .8, 'x', 0, .5, -.25, .015), panelling(-1.25, 1.25, .06, .46, .092, 4, [[.1, .43]], .8), around(PROFILE.base(.5), 2.5, .7, 0, -.26)]), wood);
-  const velvet = new THREE.MeshPhysicalMaterial({ color: 0x24472a, roughness: .85, sheen: 1, sheenColor: new THREE.Color(0x9cc27a), sheenRoughness: .4 }), cg = new THREE.BoxGeometry(2.44, .16, .72, 72, 2, 22), cp = cg.attributes.position;
-  for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), z = cp.getZ(i), ex = Math.max(0, Math.abs(x) - 1.16) / .06, ez = Math.max(0, Math.abs(z) - .3) / .06; if (cp.getY(i) > .05) { const u = x / .3, v = z / .24, a = Math.abs(Math.sin((u + v) * Math.PI / 1)) * Math.abs(Math.sin((u - v) * Math.PI / 1)); cp.setY(i, .062 + .034 * Math.pow(a, .45) - .03 * Math.min(1, Math.hypot(ex, ez))); } } cg.computeVertexNormals(); add(cg, velvet, 0, .605, -.25);
+  const velvet = new THREE.MeshPhysicalMaterial({ color: 0x24472a, roughness: .85, sheen: 1, sheenColor: new THREE.Color(0x9cc27a), sheenRoughness: .4 }), cg = plank(2.44, .15, .72, 'x', 0, 0, 0, .06); add(cg, velvet, 0, .6, -.25);
   const pillow = (x, col, rz, k = 1, trim = 0xc98a2e) => { const g = new THREE.SphereGeometry(1, 44, 28), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const X = a.getX(i), Y = a.getY(i), t = Math.atan2(Y, X), r = Math.min(1, Math.hypot(X, Y)), e = r * Math.pow(Math.pow(Math.abs(Math.cos(t)), 5) + Math.pow(Math.abs(Math.sin(t)), 5), -.2); a.setXYZ(i, Math.cos(t) * e * .24, Math.sin(t) * e * .225, Math.sign(a.getZ(i)) * .1 * Math.pow(1 - Math.pow(r, 2.6), .7)); } g.computeVertexNormals(); const m = add(g, new THREE.MeshPhysicalMaterial({ color: col, roughness: .85, sheen: 1, sheenColor: new THREE.Color(col).lerp(new THREE.Color(0xffd9a0), .5), sheenRoughness: .45 }), x, .9, -.4); m.rotation.set(-.22, 0, rz); m.scale.setScalar(k);
     for (const s of [-1, 1]) for (const t of [-1, 1]) { const d = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), cloth(trim)); d.position.set(s * .225, t * .21, 0); m.add(d); } };
-  pillow(-.95, 0x2f5a2a, .12); pillow(-.62, 0xa86e22, -.12, .88, 0x6a2418); pillow(.98, 0x7a2418, -.1);
+  pillow(-.9, 0xa86e22, .1, 1, 0x6a2418); pillow(.92, 0x7a2418, -.1);
   const bk = new THREE.Group(), page = cloth(0xeeddb8); for (const s of [-1, 1]) { const m = new THREE.Mesh(plank(.19, .024, .26, 'x', s * .095, .016, 0, .01), page); m.rotation.z = s * -.1; m.castShadow = true; bk.add(m); } bk.add(new THREE.Mesh(plank(.41, .01, .285, 'x'), cloth(0x5a1d14, .5))); bk.position.set(.28, .71, -.1); bk.rotation.y = .4; G.add(bk);
 
   // shelves of old books on either side
   const rows = [], fr = []; for (const s of [-1, 1]) {
-    const x0 = s < 0 ? -2.62 : 1.14, x1 = x0 + 1.48, xm = (x0 + x1) / 2; fr.push(plank(1.52, 4.7, .05, 'y', xm, 2.35, -.6), plank(.07, 4.6, .44, 'y', x0, 2.3, -.36, .01), plank(.07, 4.6, .44, 'y', x1, 2.3, -.36, .01));
+    const x0 = s < 0 ? -2.6 : 1.12, x1 = x0 + 1.48, xm = (x0 + x1) / 2; fr.push(plank(1.52, 4.7, .05, 'y', xm, 2.35, -.6), plank(.07, 4.6, .44, 'y', x0, 2.3, -.36, .01), plank(.07, 4.6, .44, 'y', x1, 2.3, -.36, .01));
     for (let i = 0; i <= 9; i++) { const y = .3 + i * .475; fr.push(plank(1.46, .035, .42, 'x', xm, y, -.37, .008)); if (i < 9) rows.push({ x0: x0 + .04, x1: x1 - .04, y: y + .018, z: -.2, h: .44 }); }
     const c = around(PROFILE.cornice(.7), 1.56, .46, 4.5, -.36); c.translate(xm, 0, 0); const b = around(PROFILE.base(.9), 1.56, .46, 0, -.36); b.translate(xm, 0, 0); fr.push(c, b, plank(1.56, .3, .45, 'x', xm, .15, -.36));
   }
   add(merge(fr), dark); G.add(bookRows(rows, 12));
 
   // floor lamp
-  const lx = -1.05, lz = .55; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.036, .1], [.02, .12], [.0135, .2], [.0135, .74], [.03, .76], [.034, .785], [.02, .81], [.0125, .84], [.0125, 1.44], [.024, 1.46], [.01, 1.5], [0, 1.5]], 36), brass, lx, 0, lz);
+  const lx = -1.36, lz = .5, ly = 1.66; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.02, .12], [.0145, .2], [.0145, .8], [.03, .82], [.034, .845], [.02, .87], [.0135, .9], [.0135, 1.52], [.024, 1.54], [.01, 1.58], [0, 1.58]], 36), brass, lx, 0, lz);
   const sg = new THREE.CylinderGeometry(.13, .255, .32, 96, 6, true), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) { const a = Math.atan2(sp.getZ(i), sp.getX(i)), r = Math.hypot(sp.getX(i), sp.getZ(i)), v = sp.getY(i) / .32 + .5, k = r * (1 + .022 * Math.sin(a * 32)) - .03 * Math.sin(v * Math.PI); sp.setX(i, Math.cos(a) * k); sp.setZ(i, Math.sin(a) * k); } sg.computeVertexNormals();
-  const shade = add(sg, new THREE.MeshStandardMaterial({ color: 0xe8b56a, emissive: 0xff8c2e, emissiveIntensity: .85, side: THREE.DoubleSide, roughness: .9 }), lx, 1.62, lz, false); const rim = add(merge([new THREE.TorusGeometry(.254, .0075, 8, 64), new THREE.TorusGeometry(.13, .006, 8, 48).translate(0, 0, .32)]), brass, lx, 1.46, lz, false); rim.rotation.x = -Math.PI / 2;
-  const fg = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; fg.push(new THREE.CylinderGeometry(.0028, .004, .045, 5).translate(Math.cos(a) * .254, -.028, Math.sin(a) * .254)); } add(merge(fg), cloth(0xc98a2e), lx, 1.46, lz, false);
-  const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa850, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(1.7, 1.7, 1); lampGlow.position.set(lx, 1.6, lz + .06); G.add(lampGlow);
-  // candles on the sill
-  for (const [x, h] of [[-.62, .2], [-.5, .12], [.66, .16]]) { add(lathe([[0, 0], [.042, 0], [.046, .008], [.03, .014], [.02, .02], [0, .02]], 24), brass, x, WY + .005, -.3); const c = candle(lights, glowTex, h, .021, .7); c.position.set(x, WY + .02, -.3); G.add(c); }
+  const shade = add(sg, new THREE.MeshStandardMaterial({ color: 0xe8b56a, emissive: 0xffa24a, emissiveIntensity: 1.5, side: THREE.DoubleSide, roughness: .9 }), lx, ly + .12, lz, false); const rim = add(merge([new THREE.TorusGeometry(.254, .0075, 8, 64), new THREE.TorusGeometry(.13, .006, 8, 48).translate(0, 0, .32)]), brass, lx, ly - .04, lz, false); rim.rotation.x = -Math.PI / 2;
+  const fg = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; fg.push(new THREE.CylinderGeometry(.0028, .004, .045, 5).translate(Math.cos(a) * .254, -.028, Math.sin(a) * .254)); } add(merge(fg), cloth(0xc98a2e), lx, ly - .04, lz, false);
+  const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa850, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(2.3, 2.3, 1); lampGlow.position.set(lx, ly + .1, lz + .06); G.add(lampGlow);
 
-  // the spiral staircase
-  const st = new THREE.Group(); st.position.set(1.15, 0, 1.75); G.add(st); const nS = 24, rise = .19, turn = .32, R0 = .84, steps = [], irons = [new THREE.CylinderGeometry(.042, .042, nS * rise + 1.2, 20).translate(0, (nS * rise + 1.2) / 2, 0)], pts = [];
+  // the spiral staircase: wooden treads round an iron column, tied together by a curved board under their ends, with a
+  // plain iron railing that starts from a post on the floor
+  const st = new THREE.Group(); st.position.set(1.2, 0, .85); G.add(st); const nS = 22, rise = .185, turn = .3, R0 = .58, A0 = 3.3, steps = [], irons = [new THREE.CylinderGeometry(.05, .05, nS * rise + 1, 24).translate(0, (nS * rise + 1) / 2, 0)];
+  const ang = t => A0 + t * turn, at = (t, r, y) => new THREE.Vector3(Math.cos(ang(t)) * r, y, -Math.sin(ang(t)) * r);
   for (let i = 0; i < nS; i++) {
-    const a = 2.3 + i * turn, y = (i + 1) * rise, sh = new THREE.Shape(), w0 = .075, w1 = .2; sh.moveTo(.04, -w0); sh.lineTo(R0, -w1); sh.quadraticCurveTo(R0 + .035, 0, R0, w1); sh.lineTo(.04, w0); sh.lineTo(.04, -w0);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: .028, bevelEnabled: true, bevelSize: .012, bevelThickness: .01, bevelSegments: 2, curveSegments: 6 }); g.rotateX(-Math.PI / 2); g.rotateY(a); g.translate(0, y - .02, 0); const u = g.attributes.uv, P = g.attributes.position; for (let k = 0; k < u.count; k++) { const x = P.getX(k), z = P.getZ(k), c = Math.cos(a), s = Math.sin(a); u.setXY(k, (x * c - z * s) * .25 + i * .37, (x * s + z * c + P.getY(k) - y) * .5 + i * .61); } steps.push(g);
-    irons.push(new THREE.CylinderGeometry(.05, .05, .06, 20).translate(0, y - .02, 0), new THREE.TorusGeometry(.052, .008, 6, 24).rotateX(Math.PI / 2).translate(0, y + .02, 0));
-    const bx = Math.cos(a) * (R0 - .05), bz = -Math.sin(a) * (R0 - .05), prof = [[.014, 0], [.016, .02], [.0075, .04], [.0065, .3], [.013, .34], [.021, .38], [.013, .42], [.0065, .46], [.0065, .86], [.01, .89]]; irons.push(new THREE.LatheGeometry(prof.map(e => new THREE.Vector2(...e)), 10).translate(bx, y, bz)); pts.push(new THREE.Vector3(bx, y + .9, bz));
+    const a = ang(i), y = (i + 1) * rise, w = turn * .56, sh = new THREE.Shape(); sh.moveTo(.045, -.04); sh.lineTo(Math.cos(w) * R0, -Math.sin(w) * R0); sh.absarc(0, 0, R0, -w, w, false); sh.lineTo(.045, .04); sh.lineTo(.045, -.04);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: .03, bevelEnabled: true, bevelSize: .008, bevelThickness: .008, bevelSegments: 2, curveSegments: 8 }); g.rotateX(-Math.PI / 2); g.rotateY(a); g.translate(0, y - .038, 0); const u = g.attributes.uv, P = g.attributes.position, c = Math.cos(a), n = Math.sin(a); for (let k = 0; k < u.count; k++) { const x = P.getX(k), z = P.getZ(k); u.setXY(k, (x * n + z * c) * .25 + i * .37, (x * c - z * n) * .5 + (P.getY(k) - y) + i * .61); } steps.push(g);
+    for (const f of [-.25, .25]) { const q = at(i + f, R0 - .035, 0); irons.push(new THREE.CylinderGeometry(.0075, .0075, .86 + f * rise, 8).translate(q.x, y + (.86 + f * rise) / 2, q.z)); }
   }
-  const sm = new THREE.Mesh(merge(steps), wood); sm.castShadow = sm.receiveShadow = true; st.add(sm); const im = new THREE.Mesh(merge(irons), iron); im.castShadow = true; st.add(im);
-  const rail = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 220, .026, 12, false), ru = rail.attributes.uv; for (let i = 0; i < ru.count; i++) ru.setXY(i, ru.getX(i) * 9, ru.getY(i) * .1); const rm = new THREE.Mesh(rail, woodMat(MAHOGANY, .28, .9)); rm.castShadow = true; st.add(rm); const nb = new THREE.Mesh(new THREE.SphereGeometry(.05, 24, 16), brass); nb.position.copy(pts[0]).add(new THREE.Vector3(0, .045, 0)); nb.castShadow = true; st.add(nb);
+  const helix = (r, dy, t0, t1, n = 150) => Array.from({ length: n + 1 }, (_, i) => { const t = t0 + (t1 - t0) * i / n; return at(t, r, (t + 1) * rise + dy); });
+  // the curved board: a helical band with some thickness to it
+  const band = (r0, r1, y0, y1) => { const n = 160, L = [[r1, y1], [r1, y0], [r0, y0], [r0, y1], [r1, y1]], pos = [], uv = [], idx = []; for (let k = 0; k < 4; k++) { const o = pos.length / 3; for (let i = 0; i <= n; i++) { const t = -.5 + nS * i / n; for (const [r, y] of [L[k], L[k + 1]]) { const p = at(t, r, Math.max(0, (t + 1) * rise + y)); pos.push(p.x, p.y, p.z); uv.push(t * .11, (y + r) * .5); } if (i < n) { const e = o + i * 2; idx.push(e, e + 1, e + 2, e + 1, e + 3, e + 2); } } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+  const stairW = woodMat(MAHOGANY, .4, .5); stairW.side = THREE.DoubleSide; steps.push(band(R0 - .012, R0 + .022, -.2, .035)); const sm = new THREE.Mesh(merge(steps), stairW); sm.castShadow = sm.receiveShadow = true; st.add(sm);
+  const im = new THREE.Mesh(merge(irons), iron); im.castShadow = true; st.add(im);
+  const rail = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix(R0 - .035, .87, -.6, nS)), 260, .024, 12, false), ru = rail.attributes.uv; for (let i = 0; i < ru.count; i++) ru.setXY(i, ru.getX(i) * 8, ru.getY(i) * .1); const rm = new THREE.Mesh(rail, wood); rm.castShadow = true; st.add(rm);
+  const np = at(-.75, R0 - .03, 0), nh = .25 * rise + .92, post = new THREE.Mesh(merge([plank(.09, nh, .09, 'y', 0, nh / 2, 0, .01), plank(.12, .12, .12, 'y', 0, .06, 0, .01), plank(.115, .03, .115, 'x', 0, nh, 0, .01), new THREE.SphereGeometry(.045, 20, 14).translate(0, nh + .05, 0)]), wood); post.position.copy(np); post.rotation.y = ang(-.75); post.castShadow = true; st.add(post);
 
   // light through the window, and its colours on the floor
-  const rays = new THREE.Group(); G.add(rays); [0xffd08a, 0xffe2a8, 0xe6e89a, 0xffb866, 0xffe0a8].forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + (i % 3) * .16, 5.4).translate(0, -2.7, 0), beamMat(c, .09)); m.position.set(-.56 + i * .28, WY + WH * .74 - (i % 2) * .35, -.45); m.rotation.set(-.98 - (i % 3) * .07, (i - 2) * .06, .1 - i * .05); m.renderOrder = 3; rays.add(m); });
-  const pool = add(new THREE.PlaneGeometry(1.7, 2.7), new THREE.MeshBasicMaterial({ map: glassTex(), transparent: true, opacity: .13, depthWrite: false, blending: THREE.AdditiveBlending }), .1, .014, 1.95, false); pool.rotation.x = -Math.PI / 2; pool.rotation.z = .15;
+  const rays = new THREE.Group(); G.add(rays); [0xffd08a, 0xffe2a8, 0xe6e89a, 0xffb866, 0xffe0a8].forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + (i % 3) * .16, 5.4).translate(0, -2.7, 0), beamMat(c, .09)); m.position.set(-.5 + i * .25, WY + WH * .74 - (i % 2) * .35, -.45); m.rotation.set(-.98 - (i % 3) * .07, (i - 2) * .06, .1 - i * .05); m.renderOrder = 3; rays.add(m); });
+  const pool = add(new THREE.PlaneGeometry(1.7, 2.7), new THREE.MeshBasicMaterial({ map: glassTex(), transparent: true, opacity: .05, depthWrite: false, blending: THREE.AdditiveBlending }), .1, .014, 1.95, false); pool.rotation.x = -Math.PI / 2; pool.rotation.z = .15;
 
-  return { G, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(NX + .1, 1.85, 6.2), t: new THREE.Vector3(NX - .02, 1.26, 0) }, lampPos: new THREE.Vector3(NX + lx, 1.62, lz + .1), lamp2: new THREE.Vector3(NX - .1, 1.5, .2) };
+  return { G, rays, halo, lampGlow, shade, pose: { p: new THREE.Vector3(NX + .05, 1.3, 8.6), t: new THREE.Vector3(NX, -.12, -.6) }, lampPos: new THREE.Vector3(NX + lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(NX + .3, 1.6, .7) };
 }
 export function nookTick(N, t) {
-  N.rays.children.forEach((m, i) => { m.material.uniforms.k.value = .085 + Math.sin(t * .35 + i * 1.9) * .03; }); N.halo.material.opacity = .22 + Math.sin(t * .4) * .04; flicker(N.lights, t);
-  const f = .94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012; N.lampGlow.material.opacity = .55 * f; N.shade.material.emissiveIntensity = .85 * f;
+  N.rays.children.forEach((m, i) => { m.material.uniforms.k.value = .085 + Math.sin(t * .35 + i * 1.9) * .03; }); N.halo.material.opacity = .22 + Math.sin(t * .4) * .04;
+  const f = .94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012; N.lampGlow.material.opacity = .8 * f; N.shade.material.emissiveIntensity = 1.5 * f;
 }

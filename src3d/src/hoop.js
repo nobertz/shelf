@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as BM from './bookmodel.js';
-import { MAHOGANY, DARK, PANEL, woodMat, parquetMat, brassMat, plank, merge, around, straight, panelling, PROFILE, bookRows, sconce, flicker, beamMat } from './room.js';
+import { MAHOGANY, DARK, PANEL, woodMat, floorMat, brassMat, plank, merge, around, straight, panelling, PROFILE, bookRows, sconce, flicker, beamMat } from './room.js';
 
 export const HX = 40;              // hoop area offset in the shared scene
 const RIM_Y = 3.05, RIM_R = .2286;
@@ -50,16 +50,16 @@ function courtTex() {
 export function createHoop(R, helpers) {
   const { dotTex, glowTex } = helpers;
   const H = new THREE.Group(); H.position.set(HX, 0, 0); R.scene.add(H);
-  const wood = woodMat(MAHOGANY, .38, .65), dark = woodMat(DARK, .42, .55), wallM = woodMat(0x583624, .44, 0), gold = brassMat(0xe0a548, .3), brass = brassMat(0xe2a03c, .24), iron = new THREE.MeshStandardMaterial({ color: 0x2a211b, metalness: .85, roughness: .42, envMap: gold.envMap, envMapIntensity: .9 }), lights = [];
+  const wood = woodMat(MAHOGANY, .38, .65), dark = woodMat(DARK, .42, .55), wallM = woodMat(0x4a2e20, .5, 0), gold = brassMat(0xe0a548, .3), brass = brassMat(0xe2a03c, .24), iron = new THREE.MeshStandardMaterial({ color: 0x2a211b, metalness: .85, roughness: .42, envMap: gold.envMap, envMapIntensity: .9 }), lights = [];
   brass.emissive.setRGB(.1, .035, .004);
   const put = (g, m, x = 0, y = 0, z = 0, ry = 0, cast = false) => { const q = g.isObject3D ? g : new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.y = ry; q.castShadow = cast; q.receiveShadow = true; H.add(q); return q; };
   // herringbone floor, with the court inlaid
-  put(new THREE.PlaneGeometry(16, 20), parquetMat(6, 7.5, 0xb87444, .26), 0, 0, 8.4).rotation.x = -Math.PI / 2;
+  put(new THREE.PlaneGeometry(16, 20), floorMat(4, 8, 0x8a5a38, .3), 0, 0, 8.4).rotation.x = -Math.PI / 2;
   const inlay = map => { const m = brassMat(0xe0a548, .34); m.metalness = .55; m.alphaMap = map; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; return m; };
   put(new THREE.PlaneGeometry(16, 16), inlay(courtTex()), 0, .004, 6.4).rotation.x = -Math.PI / 2;
   // panelled walls: a dado, tall panels, a cornice
-  const dado = [[0, 0, 1], [.03, .006], [.045, .025], [.03, .045, 1], [.065, .05], [.07, .07], [.06, .085, 1], [0, .085]], wall = w => merge([panelling(-w / 2, w / 2, 0, 9.5, 0, Math.round(w / 1.2), [[.24, .98], [1.28, 4.5], [4.7, 7.2]], 1.25), straight(PROFILE.base(.9), -w / 2, w / 2, 0, 0), straight(dado, -w / 2, w / 2, 1.08, 0)]);
-  put(wall(4.4), wallM, 0, 0, -1.6); for (const sx of [-1, 1]) { put(new THREE.PlaneGeometry(4.9, 9.5), wallM, sx * 4.6, 4.75, -1.6); put(wall(20), wallM, sx * 7, 0, 8.4, -sx * Math.PI / 2); }
+  const dado = [[0, 0, 1], [.03, .006], [.045, .025], [.03, .045, 1], [.065, .05], [.07, .07], [.06, .085, 1], [0, .085]], wall = w => merge([panelling(-w / 2, w / 2, 0, 9.5, 0, Math.round(w / 1.45), [[.24, .98], [1.28, 4.5], [4.7, 7.2]], 1.6), straight(PROFILE.base(.9), -w / 2, w / 2, 0, 0), straight(dado, -w / 2, w / 2, 1.08, 0)]);
+  put(wall(4.4), wallM, 0, 0, -1.6); for (const sx of [-1, 1]) { put(wall(4.35), wallM, sx * 4.375, 0, -1.6); put(wall(20), wallM, sx * 7, 0, 8.4, -sx * Math.PI / 2); }
   for (const [x, a, k] of [[-1.5, .42, .09], [-.3, .4, .07], [1.1, .36, .06]]) { const b = put(new THREE.PlaneGeometry(1.1, 7.5), beamMat(0xffc27a, k), x, 3.6, -.9 + x * .1); b.rotation.z = -a; b.receiveShadow = false; }
   // tall shelves of old books on either side, and candles between them and the hoop
   const fr = [], rows = [];

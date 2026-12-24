@@ -3,7 +3,7 @@
 // comes apart on the way down. Tidying up puts everything back where it was.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { snapped, snuff } from './room.js';
+import { snapped } from './room.js';
 
 const OVER = .2;               // how far it can lean (radians) before it can't come back
 const STIFF = 60, DRAG = 1.4;  // how fast it rocks, and how soon that dies away
@@ -68,20 +68,13 @@ function dropTop(R, t, k = 1, vel, ang) {
   body.position.copy(t.grp.position); body.quaternion.copy(t.grp.quaternion);
   body.velocity.set(...(vel || [rnd() * 1.2, 1.2 + k * .5, 3 + k * .8])); body.angularVelocity.set(...(ang || [3 + Math.random() * 3, rnd() * 2, rnd() * 3]));
   body.addEventListener('collide', e => { let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } if (v < 1.4) return;
-    if (t.breaks && v > 4) { t.smash = true; return; } say(R, t.snd === 'clang' ? 'clang' : 'thump', Math.min(1, v / 11)); });
-  R.world.addBody(body); t.body = body; const f = t.grp.children[0].userData.flame; if (f) snuff(f);
-  for (const u of R.tops) if (u.on === t.kind && !u.body && !u.out && !u.gone && !u.back) dropTop(R, u, k);   // whatever was standing on it comes too
+    if (t.breaks && v > 4) t.smash = true; say(R, t.snd === 'clang' ? 'clang' : 'thump', Math.min(1, v / 11)); });
+  R.world.addBody(body); t.body = body;
 }
-function smash(R, t) {
-  const p = t.grp.position, m = []; t.grp.traverse(o => { if (o.isMesh) m.push(o.material); }); const mat = t.grp.children[0].userData.glass.clone(); mat.opacity = .5; const wood = m[0];
-  for (const s of [-1, 1]) { const g = new THREE.CylinderGeometry(.125, .128, .034, 32), q = new THREE.Mesh(g, wood); q.castShadow = true; q.position.copy(p).add(v3.set(0, s * .25, 0).applyQuaternion(t.grp.quaternion)); R.scene.add(q); R.q.shards.push({ m: q, v: new THREE.Vector3(rnd() * 2, 2.4, rnd() * 2), w: new THREE.Vector3(rnd() * 5, rnd() * 5, rnd() * 5), rest: false, flat: true }); }
-  puff(R, 34, .25, p.y, p.z, .7);
-  for (let i = 0; i < 15; i++) {
-    const g = new THREE.SphereGeometry(.085, 4, 3, i * .42, .32 + Math.random() * .4, .5 + (i % 3) * .6, .35 + Math.random() * .3); g.computeBoundingSphere(); const c = g.boundingSphere.center.clone(); g.translate(-c.x, -c.y, -c.z);
-    const s = new THREE.Mesh(g, mat); s.castShadow = true; s.position.copy(p).add(c); R.scene.add(s);
-    R.q.shards.push({ m: s, v: new THREE.Vector3(c.x * 26 + rnd() * 1.5, 2 + Math.random() * 3.4, c.z * 26 + rnd() * 1.5), w: new THREE.Vector3(rnd() * 12, rnd() * 12, rnd() * 12), rest: false });
-  }
-  if (t.body) R.world.removeBody(t.body); t.body = null; t.gone = true; t.smash = false; t.grp.visible = false; say(R, 'smash', 1);
+function smash(R, t) {   // the glass goes, the clock doesn't
+  t.smash = false; const gl = t.grp.children[0].userData.glass; if (!gl.visible) return; gl.visible = false; gl.getWorldPosition(v3); const at = v3.clone(), mat = gl.material.clone(); mat.opacity = .5; mat.side = THREE.DoubleSide;
+  for (let i = 0; i < 12; i++) { const s = new THREE.Mesh(new THREE.CircleGeometry(.03 + Math.random() * .045, 3 + i % 2), mat); s.position.copy(at); s.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 3, 2 + Math.random() * 3, rnd() * 3), w: new THREE.Vector3(rnd() * 12, rnd() * 12, rnd() * 12), rest: false, flat: true }); }
+  say(R, 'smash', .8);
 }
 // a puff of dust
 function puff(R, n, w, y, z, up) {
@@ -121,7 +114,6 @@ function comeApart(R) {
   const q = R.q, W = q.wreck; R.world.removeBody(W.body); W.phase = 'heap'; W.t = 0; R.caseGroup.updateMatrixWorld(true);
   const w = q.v, F = W.foot;
   // posts, back boards and some of the shelves snap
-  for (const f of R.flames) snuff(f);
   const bits = []; for (const b of R.boards) {
     const n = b.kind === 'post' ? 2 + (Math.random() < .5) : b.kind === 'back' ? 3 : b.kind === 'shelf' ? (Math.random() < .6 ? 2 : 1) : b.kind === 'crown' ? 2 : 1; if (n < 2) { bits.push(b); continue; }
     const up = b.kind === 'post' || b.kind === 'back', L = up ? b.half.y * 2 : b.half.x * 2, cut = [0]; for (let i = 1; i < n; i++) cut.push(clamp((i + rnd() * .3) / n, .15, .85)); cut.push(1);
@@ -221,7 +213,7 @@ function tickWreck(R, W, dt) {
 function tickTops(R, dt) {
   for (const t of R.tops) {
     if (t.hp == null) Object.assign(t, { hp: 0, hv: t.hv || 0, rk: 0, rv: t.rv || 0, slide: t.slide || 0, spin: t.spin || 0 });
-    if (t.smash) { smash(R, t); notify(R); continue; } if (t.gone) continue;
+    if (t.smash) smash(R, t); if (t.gone) continue;
     if (t.body) { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); continue; }
     if (t.back) { t.back.t += dt / .55; const k = clamp(t.back.t, 0, 1), e = smooth(k); t.grp.position.set(lerp(t.back.p.x, t.x, e), lerp(t.back.p.y, t.y, e) + Math.sin(k * Math.PI) * .5, lerp(t.back.p.z, t.z, e)); t.grp.rotation.set(0, 0, 0); if (k >= 1) { t.back = null; t.hv = .8; t.rv = rnd() * .8; say(R, t.kind === 'cup' ? 'clang' : 'tock', .3); } R.moved = true; continue; }
     if (!(R.q.live || t.spin > .01)) continue;
@@ -231,7 +223,7 @@ function tickTops(R, dt) {
   }
 }
 function tickBits(R, dt) {
-  const q = R.q; for (const s of q.shards) { if (s.rest) continue; s.v.y -= 22 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.w.x * dt; s.m.rotation.y += s.w.y * dt; if (s.m.position.y < R.floorY + .03) { s.m.position.y = R.floorY + .03; s.v.y *= -.28; s.v.x *= .6; s.v.z *= .6; s.w.multiplyScalar(.5); if (Math.abs(s.v.y) < .5) { s.rest = true; if (s.flat) s.m.rotation.set(0, 0, 0); } } R.moved = true; }
+  const q = R.q; for (const s of q.shards) { if (s.rest) continue; s.v.y -= 22 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.w.x * dt; s.m.rotation.y += s.w.y * dt; if (s.m.position.y < R.floorY + .03) { s.m.position.y = R.floorY + .03; s.v.y *= -.28; s.v.x *= .6; s.v.z *= .6; s.w.multiplyScalar(.5); if (Math.abs(s.v.y) < .5) { s.rest = true; if (s.flat) s.m.rotation.set(-Math.PI / 2, 0, 0); } } R.moved = true; }
   if (q.dust) { const d = q.dust; d.t += dt; const a = d.pts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const v = d.v[i]; a.setXYZ(i, a.getX(i) + v[0] * dt, a.getY(i) + v[1] * dt, a.getZ(i) + v[2] * dt); v[0] *= 1 - dt; v[1] -= dt * .5; v[2] *= 1 - dt; } a.needsUpdate = true; d.pts.material.opacity = d.o * Math.max(0, 1 - d.t / d.life); if (d.t > d.life) { R.scene.remove(d.pts); d.pts.geometry.dispose(); d.pts.material.dispose(); q.dust = null; } R.moved = true; }
 }
 // where a book on the shelf really is: jumped, twisted, nudged forward, and leaning with the bookcase

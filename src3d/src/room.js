@@ -24,7 +24,7 @@ function grainAt(seed) {
   const warp = lattice(3, 5, seed), broad = lattice(2, 14, seed + 1), fine = lattice(6, 128, seed + 2), pore = lattice(24, 256, seed + 3), cloud = lattice(4, 6, seed + 4);
   return (u, v) => {
     const y = v * 11 + (warp(u * 3, v * 5) - .5) * 3, ring = .5 + .5 * Math.sin(y * 6.283), p = pore(u * 24, v * 256);
-    return clamp(1.04 - .3 * ring * broad(u * 2, v * 14) - .13 * fine(u * 6, v * 128) - .34 * Math.pow(p, 5) - .2 * cloud(u * 4, v * 6), 0, 1);
+    return clamp(1.02 - .2 * ring * broad(u * 2, v * 14) - .09 * fine(u * 6, v * 128) - .2 * Math.pow(p, 5) - .14 * cloud(u * 4, v * 6), 0, 1);
   };
 }
 let _grain, _bump, _parq, _parqB;
@@ -34,15 +34,10 @@ function makeGrain() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4, k = f(x / N, y / N); put(d, i, k, 1); b[i] = b[i + 1] = b[i + 2] = 255 * k; b[i + 3] = 255; }
   _grain = tex(d, N, N); _bump = tex(b, N, N, false);
 }
-// parquet laid in a herringbone; every block is cut from a different bit of the same wood
-function makeParquet() {
-  const N = 512, d = new Uint8Array(N * N * 4), b = new Uint8Array(N * N * 4), f = grainAt(23), r = rng(8), tone = Array.from({ length: 64 }, () => .74 + r() * .3), off = Array.from({ length: 64 }, () => r()), U = 8, L = 4, c = N / U / 2;   // blocks 1 wide and 4 long, 16 cells across
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const X = x / c, Y = y / c, ix = Math.floor(X), iy = Math.floor(Y), m = ((ix - iy) % (L * 2) + L * 2) % (L * 2), hor = m < L; let u, v, id;
-    if (hor) { u = m + (X - ix); v = Y - iy; id = ((ix - m + 160) * 7 + iy * 13) % 64; } else { const k = ((iy - ix) % (L * 2) + L * 2) % (L * 2) - 1, q = clamp(k, 0, L - 1); u = q + (Y - iy); v = X - ix; id = ((iy - q + 160) * 11 + ix * 5) % 64; }
-    let k = f(u / L * .5 + off[id], v * .16 + off[id] * .7) * tone[id]; const e = Math.min(v, 1 - v, u, L - u) * c, gap = e < 1 ? .4 : e < 2 ? .8 : 1; k *= gap;
-    const i = (y * N + x) * 4; put(d, i, k, 1); b[i] = b[i + 1] = b[i + 2] = 255 * k; b[i + 3] = 255;
-  }
+// long plain floorboards along x: eight to a tile, each a slightly different shade, with a thin gap between them
+function makeBoards() {
+  const N = 512, B = 8, bh = N / B, d = new Uint8Array(N * N * 4), b = new Uint8Array(N * N * 4), f = grainAt(23), r = rng(8), tone = [], off = [], cut = []; for (let i = 0; i < B; i++) { tone.push(.88 + r() * .12); off.push(r()); cut.push(Math.floor(r() * N)); }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k0 = Math.floor(y / bh), v = y % bh, gap = v < 1.6 || (x - cut[k0] + N) % N < 1.6 ? .45 : 1, k = (.55 + .45 * f(x / N + off[k0], v / bh * .14 + off[k0] * .7)) * tone[k0] * gap, i = (y * N + x) * 4; put(d, i, k, 1); b[i] = b[i + 1] = b[i + 2] = 255 * k; b[i + 3] = 255; }
   _parq = tex(d, N, N); _parqB = tex(b, N, N, false);
 }
 // what polished things reflect: a dark room with candles about
@@ -55,7 +50,7 @@ export function reflections(renderer) {
 
 /* ---------------- materials ---------------- */
 export function woodMat(color = MAHOGANY, rough = .42, env = .55) { if (!_grain) makeGrain(); return new THREE.MeshStandardMaterial({ map: _grain, bumpMap: _bump, bumpScale: .9, color, roughness: rough, ...(env ? { envMap: _env, envMapIntensity: env } : {}) }); }   // (env 0: no reflections, for big plain areas, which is much cheaper)
-export function parquetMat(sx, sy, color = 0xa8683c, rough = .32) { if (!_parq) makeParquet(); const a = _parq.clone(), b = _parqB.clone(); a.repeat.set(sx, sy); b.repeat.set(sx, sy); a.needsUpdate = b.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: a, bumpMap: b, bumpScale: 1.2, color, roughness: rough, envMap: _env, envMapIntensity: .5 }); }
+export function floorMat(sx, sy, color = 0x5c3f2b, rough = .4) { if (!_parq) makeBoards(); const a = _parq.clone(), b = _parqB.clone(); a.repeat.set(sx, sy); b.repeat.set(sx, sy); a.needsUpdate = b.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: a, bumpMap: b, bumpScale: 1.2, color, roughness: rough, envMap: _env, envMapIntensity: .5 }); }
 export const brassMat = (color = BRASS, rough = .27) => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: rough, envMap: _env, envMapIntensity: 1.25 });
 export const cloth = (c, r = .95) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 
@@ -188,17 +183,10 @@ export function beamMat(color, k = .12) {
     vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'varying vec2 u; uniform vec3 c; uniform float k; void main(){ float x = u.x * 2. - 1.; float a = pow(max(0., 1. - x * x), 2.) * smoothstep(0., .5, u.y) * smoothstep(1., .9, u.y); gl_FragColor = vec4(c * a * k, 1.); }' });
 }
-// a round Persian rug
+// a plain round wool rug: one deep red, a dark border and a thin gold line
 let _rug; export function rugTex() {
-  if (_rug) return _rug; const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), R = N / 2; g.translate(R, R);
-  const disc = (r, f) => { g.beginPath(); g.arc(0, 0, r * R, 0, 7); g.fillStyle = f; g.fill(); }, ringOf = (n, r, f) => { for (let i = 0; i < n; i++) { g.save(); g.rotate(i / n * Math.PI * 2); g.translate(0, -r * R); f(i); g.restore(); } };
-  const petal = (w, h, f, s) => { g.beginPath(); g.moveTo(0, h); g.bezierCurveTo(w, h * .4, w * .8, -h * .6, 0, -h); g.bezierCurveTo(-w * .8, -h * .6, -w, h * .4, 0, h); g.fillStyle = f; g.fill(); if (s) { g.strokeStyle = s; g.lineWidth = 3; g.stroke(); } };
-  const red = '#7d1f1b', deep = '#4c1212', green = '#24483a', navy = '#1e2c46', gold = '#cf9a43', cream = '#e2cfa2';
-  disc(1, gold); disc(.985, deep); ringOf(72, .955, () => petal(10, 15, gold)); disc(.92, gold); disc(.908, green); ringOf(28, .845, i => { petal(26, 30, i % 2 ? red : navy, gold); petal(10, 13, cream); }); ringOf(28, .845, () => { g.rotate(0); }); disc(.782, gold); disc(.77, navy); ringOf(60, .752, () => { g.beginPath(); g.arc(0, 0, 4.5, 0, 7); g.fillStyle = cream; g.fill(); }); disc(.733, gold); disc(.722, red);
-  ringOf(16, .585, i => { petal(44, 62, i % 2 ? green : deep, gold); petal(20, 34, i % 2 ? gold : navy); petal(8, 16, cream); }); ringOf(16, .64, () => { g.rotate(Math.PI / 16); }); for (let i = 0; i < 16; i++) { g.save(); g.rotate((i + .5) / 16 * Math.PI * 2); g.translate(0, -.655 * R); petal(13, 24, gold); g.translate(0, 74); petal(9, 16, cream); g.restore(); }
-  disc(.425, gold); disc(.413, green); ringOf(24, .365, () => petal(13, 22, gold)); disc(.3, gold); disc(.29, deep); ringOf(12, .19, i => { petal(24, 46, i % 2 ? gold : navy, gold); petal(9, 24, cream); }); disc(.085, gold); disc(.07, red); disc(.03, cream);
-  // wear, then the weave
-  g.globalCompositeOperation = 'multiply'; disc(1, '#c9ad8c'); g.globalCompositeOperation = 'source-over'; let sd = 3; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 130; i++) { const a = rn() * 7, q = Math.sqrt(rn()) * R; g.fillStyle = `rgba(${rn() < .6 ? '34,16,8' : '196,158,104'},${.03 + rn() * .06})`; g.beginPath(); g.ellipse(Math.cos(a) * q, Math.sin(a) * q, 20 + rn() * 90, 14 + rn() * 50, rn() * 3, 0, 7); g.fill(); }
-  g.setTransform(1, 0, 0, 1, 0, 0); for (let y = 0; y < N; y += 4) { g.fillStyle = `rgba(0,0,0,${.05 + (y * 7919 % 13) / 160})`; g.fillRect(0, y, N, 2); } for (let x = 0; x < N; x += 4) { g.fillStyle = `rgba(255,225,170,${(x * 7907 % 11) / 260})`; g.fillRect(x, 0, 2, N); }
+  if (_rug) return _rug; const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), R = N / 2, disc = (r, f) => { g.beginPath(); g.arc(R, R, r * R, 0, 7); g.fillStyle = f; g.fill(); };
+  disc(1, '#2c1a14'); disc(.975, '#233a30'); disc(.86, '#b08444'); disc(.842, '#521f1a'); disc(.8, '#5a2620');
+  for (let y = 0; y < N; y += 4) { g.fillStyle = `rgba(0,0,0,${.04 + (y * 7919 % 13) / 200})`; g.fillRect(0, y, N, 2); } for (let x = 0; x < N; x += 4) { g.fillStyle = `rgba(255,225,170,${(x * 7907 % 11) / 420})`; g.fillRect(x, 0, 2, N); }
   _rug = new THREE.CanvasTexture(c); _rug.colorSpace = THREE.SRGBColorSpace; _rug.anisotropy = 8; return _rug;
 }
