@@ -22,7 +22,7 @@ const FRONT_Z = D / 2;  // front edge of shelves
 const HOLD_Z = FRONT_Z + 0.55;
 const LANE_Z = FRONT_Z + 1.0;   // thrown books fly up in front of the bookcase, clear of the shelves
 const TOP_Y = Case.TOP;                // the top of the bookcase, where things stand
-const HEAD = 1.27;                 // room left above the shelves for them
+const HEAD = 1.33;                 // room left above the shelves for them
 const LOOK_UP = 2.4;             // how far above the bookcase the view will follow one
 const CASE = 2;                 // collision group for the shelves themselves
 const TAU = Math.PI * 2;
@@ -328,6 +328,8 @@ function staticBox(w, h, d, x, y, z, group) {
   R.world.addBody(body); R.caseBodies.push(body); return body;
 }
 function buildCase(rows) {
+  // what's on top is kept from one bookcase to the next: something may be in mid-air just now
+  const tops = R.tops || []; for (const t of tops) if (!t.out) t.grp.removeFromParent();
   if (R.caseGroup) { for (const g of [R.caseGroup, R.roomGroup]) { R.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
   for (const b of R.caseBodies) R.world.removeBody(b); R.caseBodies = [];
   R.rows = rows; wake();
@@ -335,13 +337,15 @@ function buildCase(rows) {
   R.caseW = W; R.caseTop = top; R.caseBottom = bottom; R.floorY = bottom - .33;
   R.caseGroup = new THREE.Group(); R.caseGroup.visible = on; R.caseGroup.matrixAutoUpdate = false; R.scene.add(R.caseGroup);
   R.flames = []; R.boards = Case.boards(dim); for (const b of R.boards) R.caseGroup.add(b.mesh);
-  R.tops = Case.toppers(TOP_Y); for (const t of R.tops) R.caseGroup.add(t.grp);
+  R.tops = tops.length ? tops : Case.toppers(TOP_Y); for (const t of R.tops) if (!t.out) R.caseGroup.add(t.grp);
   R.roomGroup = Case.surroundings(dim, R.floorY, R.tex.glow, R.flames); R.roomGroup.visible = on; R.scene.add(R.roomGroup);
   for (const sx of [-1, 1]) staticBox(SIDE, rows * P + 24, 4, sx * (W / 2 + SIDE / 2), (top + bottom) / 2, 1.6).userData = { wood: true };
   for (let r = 0; r <= rows; r++) staticBox(W, PLANK, D, 0, top - r * P - PLANK / 2, 0, CASE);
   staticBox(W + SIDE * 2 + .06, .26, D + .16, 0, bottom - .2, .04);
   // physics bounds: floor, back, front glass, ceiling
   const fb = new CANNON.Body({ mass: 0, material: R.physMat }); fb.addShape(new CANNON.Plane()); fb.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fb.position.set(0, R.floorY, 0); R.world.addBody(fb); R.caseBodies.push(fb);
+  // the floor may have moved: anything lying about has to fall to it, or be lifted onto it
+  for (const e of [...R.tops, ...R.books.values()]) if (e.body && (e.out || e.state === 'loose')) { if (e.body.position.y < R.floorY + .35) e.body.position.y = R.floorY + .45; e.body.wakeUp(); }
   staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, -D / 2 - .12).userData = { wood: true };
   staticBox(W + 8, rows * P + 24, .2, 0, (top + bottom) / 2, LANE_Z + 1.3);
   staticBox(W + 8, .2, 6, 0, top + 11, 0);   // (well out of sight)
@@ -636,7 +640,7 @@ function fitCamera() {
 }
 function fitRoom(w, h) {
   const fov = R.camera.fov * Math.PI / 180;
-  const wantW = R.caseW + SIDE * 2 + .86;   // (room for the candles on the wall)
+  const wantW = R.caseW + SIDE * 2 + .45;
   R.dist = wantW / (2 * Math.tan(fov / 2) * R.camera.aspect);
   R.visH = 2 * R.dist * Math.tan(fov / 2);
   R.wpp = R.visH / h;
@@ -915,7 +919,7 @@ function frame(now) {
   R.keyV = R.view;
   const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03, L = LIGHT[R.view] || LIGHT.room;
   R.lampL.intensity = L.lamps[0] * (R.view === 'desk' ? .91 + .1 * flick : flick * 1.1); R.lampR.intensity = L.lamps[1] * (R.view === 'desk' ? 1 : 2.08 - flick * 1.1);
-  if (R.view === 'room') { flicker(R.flames, R.time); if (Case.tellTime(R.tops)) R.moved = true; }
+  if (R.view === 'room') { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
   // dust follows the camera
   const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (R.view === 'desk' ? 1 : .8) * (1 - R.dim * .7);
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);

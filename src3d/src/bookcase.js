@@ -1,7 +1,7 @@
 // The bookcase: carved mahogany with fluted pilasters, candle sconces and a dentil cornice, built from separate boards so
 // it can come apart (quake.js), the panelled wall behind it, and the old things that stand on top.
 import * as THREE from 'three';
-import { MAHOGANY, DARK, PANEL, BRASS, woodMat, floorMat, brassMat, cloth, plank, merge, around, straight, panelling, lathe, PROFILE, sconce, beamMat, rugTex } from './room.js';
+import { MAHOGANY, DARK, PANEL, BRASS, woodMat, follow, archPath, floorMat, brassMat, cloth, plank, merge, around, straight, panelling, lathe, PROFILE, sconce, beamMat, rugTex } from './room.js';
 
 export const LIP = .165;        // height of a shelf's front edge, where the progress marks go
 export const TOP = .4;          // from the top shelf's ceiling to the top of the cornice
@@ -24,6 +24,8 @@ function pilaster(w, y0, y1, d) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const uv = new Float32Array(pos.length / 3 * 2); for (let i = 0; i < pos.length / 3; i++) { uv[i * 2] = pos[i * 3 + 1] * .25; uv[i * 2 + 1] = pos[i * 3] * .5 + .3; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); L.push(g);
   const ring = (y, o, t) => L.push(plank(w + o * 2, t, d + o * 2, 'x', 0, y, 0, t * .45)); ring(a - .015, .03, .035); ring(a - .06, .02, .05); L.push(plank(w + .03, foot - .08, d + .04, 'y', 0, y0 + (foot - .08) / 2, 0, .006));
   ring(b + .015, .026, .03); L.push(plank(w + .012, cap - .09, d + .03, 'y', 0, b + .03 + (cap - .09) / 2, 0, .006)); ring(y1 - .045, .03, .03); ring(y1 - .014, .045, .034);
+  // a carved rosette on the capital
+  const ry = b + .03 + (cap - .09) / 2, rz = f + .016; for (let i = 0; i < 8; i++) { const q = i / 8 * Math.PI * 2, s = new THREE.SphereGeometry(1, 8, 6); s.scale(.0125, .022, .011); s.rotateZ(-q); s.translate(Math.sin(q) * .028, ry + Math.cos(q) * .028, rz); L.push(s); } const c = new THREE.SphereGeometry(.014, 10, 8); c.translate(0, ry, rz + .005); L.push(c);
   return merge(L);
 }
 const lipProfile = [[0, 0, 1], [.012, 0, 1], [.022, .006], [.026, .014], [.022, .023], [.012, .028, 1], [.012, .136, 1], [.024, .139], [.031, .148], [.03, .157], [.022, LIP, 1], [0, LIP]];
@@ -37,6 +39,9 @@ export function boards(c) {
   const L = [plank(cw + .02, .24, D + .12, 'x', 0, .1, 0, .006), around(PROFILE.cornice(.82), cw + .02, D + .12, .203), plank(cw + .24, .012, D + .34, 'x', 0, TOP - .008, 0, .004)], n = Math.round(cw / .085);
   for (let i = 0; i < n; i++) L.push(plank(.046, .05, .04, 'y', -cw / 2 + (i + .5) * cw / n, .185, D / 2 + .075, .005)); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) L.push(plank(.04, .05, .046, 'y', s * (cw / 2 + .022), .185, D / 2 - .02 - i * .085, .005));
   L.push(plank(cw + .05, .022, D + .15, 'x', 0, .012, 0, .009), plank(cw + .034, .012, D + .134, 'x', 0, .135, 0, .005));
+  // a carved swag either side of a cartouche
+  const cz = D / 2 + .062, ball = (x, y, z, a, b, d) => { const s = new THREE.SphereGeometry(1, 12, 8); s.scale(a, b, d); s.translate(x, y, z); L.push(s); };
+  ball(0, .075, cz, .085, .046, .02); ball(0, .075, cz + .008, .062, .031, .022); for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const t = i / 12, x = s * (.12 + t * .62); ball(x, .098 - Math.sin(t * Math.PI) * .045, cz - .002, .024 - .008 * Math.abs(t - .5), .013 + .008 * Math.sin(t * Math.PI), .012); }
   piece('crown', merge(L.map(g => { g.translate(0, -TOP / 2, 0); return g; })), cw + .3, TOP, D + .4, 0, TOP / 2, 0);
   piece('plinth', merge([plank(cw + .04, .28, D + .13, 'x', 0, 0, 0, .006), around(PROFILE.base(.95), cw + .04, D + .13, -.14)]), cw + .16, .28, D + .24, 0, bottom - .19, .03);
   for (let k = 0; k < 3; k++) {
@@ -54,7 +59,7 @@ export function surroundings(c, floorY, glow, lights) {
   const fl = add(new THREE.PlaneGeometry(w, 24), m.floor, 0, floorY, z + 12); fl.rotation.x = -Math.PI / 2;
   const rug = add(new THREE.CircleGeometry(2.05, 72), m.rug, 0, floorY + .006, 3.1); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.12, 1, 1);
   // candles on the wall, either side of the bookcase
-  for (let y = -.95; y > floorY + 1.6; y -= c.P * 2) for (const s of [-1, 1]) { const q = sconce(lights, glow, 1.9); q.position.set(s * (W / 2 + c.SIDE + .3), y, z + .03); q.renderOrder = 3; G.add(q); }
+  for (let y = -.95; y > floorY + 1.6; y -= c.P * 2) for (const s of [-1, 1]) { const q = sconce(lights, glow, 1.45); q.position.set(s * (W / 2 + c.SIDE + .25), y, z + .03); q.renderOrder = 3; G.add(q); }
   return G;
 }
 
@@ -68,34 +73,56 @@ let _globe; function globeTex() {
   for (const p of L) { g.beginPath(); p.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo']((a + 180) / 360 * w, (90 - b) / 180 * h)); g.closePath(); g.fillStyle = '#7d4a22'; g.fill(); g.strokeStyle = 'rgba(44,20,6,.85)'; g.lineWidth = 2.4; g.stroke(); g.strokeStyle = 'rgba(66,34,12,.28)'; g.lineWidth = 7; g.stroke(); }
   _globe = new THREE.CanvasTexture(c); _globe.colorSpace = THREE.SRGBColorSpace; _globe.anisotropy = 4; return _globe;
 }
-// an ivory dial with Roman numerals
+// the glass under the dial: near black, with a gilt border down each side
+let _door; function doorTex() {
+  if (_door) return _door; const w = 256, h = 422, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#12100f'; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = '#c79a4a';
+  for (const x of [12, w - 12 - 26]) { g.lineWidth = 2.5; g.strokeRect(x, h * .42, 26, h * .5); for (let i = 0; i < 9; i++) { const y = h * .42 + (i + .5) * h * .5 / 9; g.save(); g.translate(x + 13, y); g.rotate(Math.PI / 4); g.fillRect(-6, -6, 12, 12); g.restore(); g.beginPath(); g.arc(x + 13, y + h * .5 / 18, 2.4, 0, 7); g.fill(); } }
+  g.fillStyle = '#d8c79c'; g.fillRect(12, h * .93, w - 24, 18); _door = new THREE.CanvasTexture(c); _door.colorSpace = THREE.SRGBColorSpace; return _door;
+}
+// a white dial with Roman numerals
 let _dial; function clockFace() {
-  if (_dial) return _dial; const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), R = N / 2; g.fillStyle = '#e9d9b2'; g.fillRect(0, 0, N, N); g.translate(R, R); g.strokeStyle = g.fillStyle = '#23150b';
+  if (_dial) return _dial; const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), R = N / 2; g.fillStyle = '#f3ede0'; g.fillRect(0, 0, N, N); g.translate(R, R); g.strokeStyle = g.fillStyle = '#23150b';
   g.lineWidth = 3; for (const q of [.95, .87]) { g.beginPath(); g.arc(0, 0, R * q, 0, 7); g.stroke(); } for (let i = 0; i < 60; i++) { g.save(); g.rotate(i / 60 * Math.PI * 2); g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(0, -R * .87); g.lineTo(0, -R * .95); g.stroke(); g.restore(); }
-  g.font = '700 62px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => { g.save(); g.rotate(i / 12 * Math.PI * 2); g.fillText(t, 0, -R * .69); g.restore(); });
+  g.font = '700 74px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => { g.save(); g.rotate(i / 12 * Math.PI * 2); g.fillText(t, 0, -R * .7); g.restore(); });
   _dial = new THREE.CanvasTexture(c); _dial.colorSpace = THREE.SRGBColorSpace; _dial.anisotropy = 4; return _dial;
 }
-export function tellTime(list) { const h = list.map(t => t.grp.children[0].userData.hands).find(Boolean); if (!h) return false; const d = new Date(), m = d.getMinutes(); if (h.m === m) return false; h.m = m; h[1].rotation.z = -m / 60 * Math.PI * 2; h[0].rotation.z = -((d.getHours() % 12) + m / 60) / 12 * Math.PI * 2; return true; }
+export function tellTime(list, t = 0) { for (const q of list) { const p = q.grp.children[0].userData.pendulum; if (p) p.rotation.z = q.body ? p.rotation.z * .97 : Math.sin(t * 3.6) * .2; }
+  const h = list.map(t => t.grp.children[0].userData.hands).find(Boolean); if (!h) return false; const d = new Date(), m = d.getMinutes(); if (h.m === m) return false; h.m = m; h[1].rotation.z = -m / 60 * Math.PI * 2; h[0].rotation.z = -((d.getHours() % 12) + m / 60) / 12 * Math.PI * 2; return true; }
 // each one: {kind, snd, grp, half (its size), shape, x, mass, breaks?}. The group's origin is the middle of the thing
 export function toppers(y) {
-  const brass = brassMat(), wood = mats().wood, list = [], K = 1.2;
-  const make = (kind, x, y0, w, h, d, o, build) => { y0 *= K; w *= K; h *= K; d *= K; const grp = new THREE.Group(), body = new THREE.Group(); body.position.y = -h / 2; body.scale.setScalar(K); grp.add(body); build(body, (g, m, X = 0, Y = 0, Z = 0) => { const q = g.isObject3D ? g : new THREE.Mesh(g, m); q.position.set(X, Y, Z); q.traverse(e => { if (e.isMesh) e.castShadow = e.receiveShadow = true; }); body.add(q); return q; }); grp.position.set(x, y + y0 + h / 2, .08); list.push({ kind, grp, x, y: y + y0 + h / 2, z: .08, half: new THREE.Vector3(w / 2, h / 2, d / 2), shape: 'box', ...o }); };
+  const brass = brassMat(), wood = mats().wood, list = [];
+  const make = (kind, x, y0, w, h, d, o, build) => { const K = o.k || 1.2; y0 *= K; w *= K; h *= K; d *= K; const grp = new THREE.Group(), body = new THREE.Group(); body.position.y = -h / 2; body.scale.setScalar(K); grp.add(body); build(body, (g, m, X = 0, Y = 0, Z = 0) => { const q = g.isObject3D ? g : new THREE.Mesh(g, m); q.position.set(X, Y, Z); q.traverse(e => { if (e.isMesh) e.castShadow = e.receiveShadow = true; }); body.add(q); return q; }); grp.position.set(x, y + y0 + h / 2, .08); list.push({ kind, grp, x, y: y + y0 + h / 2, z: .08, half: new THREE.Vector3(w / 2, h / 2, d / 2), shape: 'box', ...o }); };
   make('globe', -.92, 0, .5, .68, .5, { shape: 'ball', mass: 1.2, snd: 'thump' }, (b, add) => {
     add(lathe([[0, 0], [.17, 0], [.176, .012], [.17, .028], [.13, .036], [.12, .05], [.05, .062], [.03, .085], [.045, .11], [.03, .135], [.022, .15], [0, .15]]), wood);
     const tilt = new THREE.Group(); tilt.position.y = .405; tilt.rotation.z = -.4; b.add(tilt);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(.222, 48, 32), new THREE.MeshStandardMaterial({ map: globeTex(), roughness: .38, envMap: brass.envMap, envMapIntensity: .5 })); ball.castShadow = true; ball.rotation.y = -1.75; tilt.add(ball); b.userData.ball = ball;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.248, .0095, 10, 64), brass); ring.scale.z = 1.8; ring.castShadow = true; tilt.add(ring); for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(.017, 12, 8), brass); k.position.y = s * .255; tilt.add(k); }
   });
-  // an old bracket clock, showing the real time
-  make('clock', .92, 0, .46, .66, .26, { mass: 1.4, snd: 'clang', breaks: true }, (b, add) => {
-    const f = .1; add(merge([plank(.46, .05, .27, 'x', 0, .045, 0, .012), plank(.42, .03, .24, 'x', 0, .084, 0, .01), plank(.38, .3, .2, 'y', 0, .245, 0, .006)]), wood);
-    const s = new THREE.Shape(); s.moveTo(-.19, 0); s.lineTo(.19, 0); s.absarc(0, 0, .19, 0, Math.PI, false); const g = new THREE.ExtrudeGeometry(s, { depth: .2, bevelEnabled: false, curveSegments: 40 }); g.translate(0, 0, -.1); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * .4, u.getY(i) * .5); add(g, wood, 0, .395);
-    for (const q of [-1, 1]) for (const e of [-1, 1]) add(new THREE.SphereGeometry(.024, 16, 12), brass, q * .19, .02, e * .1);
-    add(lathe([[0, 0], [.03, 0], [.034, .01], [.012, .02], [.01, .03], [.024, .045], [.024, .055], [.008, .075], [0, .08]], 20), brass, 0, .58);
-    const F = clockFace(), face = add(new THREE.CircleGeometry(.142, 48), new THREE.MeshStandardMaterial({ map: F, roughness: .6 }), 0, .39, f + .002); face.castShadow = false; add(new THREE.TorusGeometry(.15, .0125, 12, 56), brass, 0, .39, f + .004);
-    add(merge([plank(.22, .008, .006, 'x', 0, .195, f + .002), plank(.22, .008, .006, 'x', 0, .125, f + .002), plank(.008, .078, .006, 'y', -.107, .16, f + .002), plank(.008, .078, .006, 'y', .107, .16, f + .002)]), brass);
-    const ink = new THREE.MeshStandardMaterial({ color: 0x1a100a, roughness: .5 }), hand = (l, w, z) => { const h = new THREE.Shape(); h.moveTo(-w * .4, -l * .16); h.lineTo(-w, l * .55); h.lineTo(0, l); h.lineTo(w, l * .55); h.lineTo(w * .4, -l * .16); return add(new THREE.ShapeGeometry(h), ink, 0, .39, f + z); }; b.userData.hands = [hand(.08, .0075, .005), hand(.12, .0055, .007)]; add(new THREE.CircleGeometry(.0095, 16), brass, 0, .39, f + .009);
-    const gl = add(new THREE.CircleGeometry(.146, 40), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .1, roughness: .05, metalness: .3, envMap: brass.envMap, envMapIntensity: 1.6, depthWrite: false }), 0, .39, f + .013); gl.castShadow = false; b.userData.glass = gl;
+  // an old carved mantel clock: turned columns, finials, an arched glass door with a pendulum swinging behind it. It tells the real time
+  make('clock', .9, 0, .52, .77, .26, { mass: 1.4, snd: 'clang', breaks: true, k: 1.12 }, (b, add) => {
+    const oak = woodMat(0xb27442, .4, .55), L = [], f = .085, turn = (pts, x, y, z, n = 16) => L.push(lathe(pts, n).translate(x, y, z));
+    // stepped foot, and the case with its low arch
+    L.push(plank(.52, .036, .26, 'x', 0, .018, 0, .007), plank(.48, .028, .235, 'x', 0, .05, 0, .008), plank(.445, .024, .215, 'x', 0, .076, 0, .009));
+    const s = new THREE.Shape(); s.moveTo(-.17, .085); s.lineTo(.17, .085); s.lineTo(.17, .52); s.absellipse(0, .52, .17, .085, 0, Math.PI, false); s.lineTo(-.17, .085);
+    const door = new THREE.Path(); door.moveTo(-.108, .135); door.lineTo(-.108, .385); door.absarc(0, .385, .108, Math.PI, 0, true); door.lineTo(.108, .135); door.lineTo(-.108, .135); s.holes.push(door);
+    const g = new THREE.ExtrudeGeometry(s, { depth: f * 2, bevelEnabled: false, curveSegments: 36 }); g.translate(0, 0, -f); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getY(i) * .3, u.getX(i) * .6 + .2); L.push(g);
+    const top = []; for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI; top.push([Math.cos(a) * .17, .52 + Math.sin(a) * .085, Math.cos(a) * .5, Math.sin(a)]); } L.push(follow([[-.004, f, 1], [-.004, f + .012, 1], [.008, f + .02], [.018, f + .012, 1], [.022, f + .012, 1], [.022, -f]], top));
+    L.push(follow([[-.004, f - .01, 1], [-.002, f + .008], [.008, f + .015], [.018, f + .009, 1], [.02, f, 1]], archPath(.216, .358, .135, 36)), plank(.256, .024, .02, 'x', 0, .127, f + .005, .008));
+    // columns: square blocks with a carved boss, turned between
+    const boss = (x, y, z, k = 1) => { L.push(new THREE.TorusGeometry(.0145 * k, .0045 * k, 8, 20).translate(x, y, z)); const q = new THREE.SphereGeometry(.0085 * k, 12, 8); q.scale(1, 1, .7); L.push(q.translate(x, y, z)); };
+    const spin = (y0, y1) => { const h = y1 - y0, p = [[.012, 0], [.021, .03], [.021, .06], [.013, .09], [.0125, .14], [.0165, .3], [.0175, .46], [.0215, .485], [.0215, .53], [.0165, .555], [.0155, .7], [.0125, .86], [.013, .9], [.021, .93], [.021, .97], [.012, 1]]; return p.map(([r, t]) => [r, y0 + t * h]); };
+    for (const x of [-.205, .205]) for (const z of [-.062, .072]) { for (const y of [.115, .315, .5]) { L.push(plank(.052, .054, .052, 'y', x, y, z, .009)); if (z > 0) boss(x, y, z + .027, 1.15); } turn(spin(.142, .288), x, 0, z); turn(spin(.342, .473), x, 0, z); }
+    const finial = (x, y, k) => turn([[0, 0], [.036, 0], [.038, .006], [.03, .014], [.017, .026], [.01, .036], [.0075, .046], [.0105, .052], [.0075, .058], [.0125, .064], [.0205, .076], [.0205, .086], [.013, .098], [0, .103]].map(([r, t]) => [r * k, t * k]), x, y, 0, 24);
+    for (const q of [-1, 1]) { L.push(plank(.1, .014, .225, 'x', q * .205, .535, .004, .005), plank(.122, .014, .245, 'x', q * .205, .549, .004, .005)); finial(q * .205, .556, .92); }
+    L.push(plank(.064, .088, .06, 'y', 0, .59, f - .012, .006), plank(.086, .013, .08, 'x', 0, .64, f - .02, .005), plank(.082, .012, .07, 'x', 0, .543, f - .012, .005)); boss(0, .592, f + .019, 1.5); turn([[0, 0], [.043, 0], [.045, .007], [.036, .016], [.02, .032], [.011, .044], [.0085, .056], [.012, .062], [.0085, .068], [.015, .076], [.0245, .09], [.0245, .102], [.015, .117], [0, .123]], 0, .646, f - .02, 28);
+    add(merge(L), oak);
+    // behind the door: dark, with gilt stencilling, the dial, and the pendulum
+    const A = new THREE.Shape(); A.moveTo(-.11, .133); A.lineTo(.11, .133); A.lineTo(.11, .385); A.absarc(0, .385, .11, 0, Math.PI, false); A.lineTo(-.11, .133); const ag = new THREE.ShapeGeometry(A, 36), au = ag.attributes.uv; for (let i = 0; i < au.count; i++) au.setXY(i, au.getX(i) / .22 + .5, (au.getY(i) - .133) / .362);
+    const back = add(ag, new THREE.MeshStandardMaterial({ map: doorTex(), roughness: .55 }), 0, 0, f - .034); back.castShadow = false;
+    const pen = new THREE.Group(); pen.position.set(0, .385, f - .026); b.add(pen); const rod = new THREE.Mesh(new THREE.CylinderGeometry(.0022, .0022, .15, 6), brass); rod.position.y = -.075; pen.add(rod); const bobG = new THREE.SphereGeometry(.03, 28, 18); bobG.scale(1, 1, .3); const bob = new THREE.Mesh(bobG, brass); bob.position.y = -.152; pen.add(bob); b.userData.pendulum = pen;
+    const face = add(new THREE.CircleGeometry(.09, 56), new THREE.MeshStandardMaterial({ map: clockFace(), roughness: .5 }), 0, .385, f - .012); face.castShadow = false; add(new THREE.TorusGeometry(.093, .0058, 12, 56), brass, 0, .385, f - .01);
+    const ink = new THREE.MeshStandardMaterial({ color: 0x15100c, roughness: .5 }), hand = (l, w, z) => { const h = new THREE.Shape(); h.moveTo(-w * .5, 0); h.lineTo(-w * .5, l * .55); h.lineTo(-w * 1.5, l * .68); h.lineTo(0, l); h.lineTo(w * 1.5, l * .68); h.lineTo(w * .5, l * .55); h.lineTo(w * .5, 0); return add(new THREE.ShapeGeometry(h), ink, 0, .385, f + z); }; b.userData.hands = [hand(.054, .0055, -.0095), hand(.077, .0042, -.008)]; const hub = new THREE.SphereGeometry(.024, 24, 14); hub.scale(1, 1, .22); add(hub, brass, 0, .385, f - .008);
+    const gl = add(new THREE.ShapeGeometry(A, 36), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .09, roughness: .05, metalness: .3, envMap: brass.envMap, envMapIntensity: 1.6, depthWrite: false }), 0, 0, f + .002); gl.castShadow = false; b.userData.glass = gl;
   });
   return list;
 }

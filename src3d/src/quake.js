@@ -148,7 +148,8 @@ export function pokeHeap(R, ray) {
 }
 
 /* ---------------- tidying up ---------------- */
-function clearTops(R) { for (const t of R.tops || []) { if (t.body) R.world.removeBody(t.body); t.body = null; if (t.out) { R.scene.remove(t.grp); t.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } } for (const s of R.q.shards) { R.scene.remove(s.m); s.m.geometry.dispose(); } R.q.shards = []; }
+function clearTops(R) { for (const t of R.tops || []) { if (t.body) R.world.removeBody(t.body); t.body = null; if (t.out) { R.scene.remove(t.grp); t.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } } for (const s of R.q.shards) { R.scene.remove(s.m); s.m.geometry.dispose(); } R.q.shards = [];
+  for (const t of R.tops || []) if (!t.out) t.grp.removeFromParent(); R.tops = []; }
 export function tidy(R) {
   const q = R.q, W = q.wreck; q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null;
   if (W) {
@@ -163,7 +164,7 @@ function putBack(R) {
   let i = 0; const list = [...R.books.values()].filter(b => b.state === 'loose').sort((a, b) => (a.slot < 0 ? 1e6 : a.slot) - (b.slot < 0 ? 1e6 : b.slot));
   for (const b of list) { const p = b.grp.position.clone(), qn = b.grp.quaternion.clone(), s = b.slot; b.fallen = false; b.slot = -1; H.shelve(b, s); b.back = { p, q: qn, t: -i++ * .06 }; b.grp.visible = true; }
   const old = R.tops.filter(t => t.out || t.gone), from = new Map(old.map(t => [t.kind, t.gone ? null : t.grp.position.clone()]));
-  if (old.length) { const keep = R.tops.filter(t => !old.includes(t)); clearTops(R); const made = H.toppers(); R.tops = keep; for (const t of made) if (from.has(t.kind)) { R.caseGroup.add(t.grp); R.tops.push(t); const p = from.get(t.kind) || new THREE.Vector3(t.x, t.y + 1.6, 1.2); t.back = { p, t: -(i++) * .05 }; } }
+  if (old.length) { const keep = R.tops.filter(t => !old.includes(t)); clearTops(R); const made = H.toppers(); R.tops = keep; for (const t of keep) R.caseGroup.add(t.grp); for (const t of made) if (from.has(t.kind)) { R.caseGroup.add(t.grp); R.tops.push(t); const p = from.get(t.kind) || new THREE.Vector3(t.x, t.y + 1.6, 1.2); t.back = { p, t: -(i++) * .05 }; } }
   if (list.length) say(R, 'whoosh', .6); R.q.live = true; R.q.calm = 3; H.settled(); notify(R); H.wake(2500);
 }
 // straight back to normal, no show: the shelf is needed for something else
