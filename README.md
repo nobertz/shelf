@@ -46,13 +46,13 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 
 Press a chip at the top of the Library and its books fly to the top shelf in the order you gave them, wherever they were, even on the floor. The other books wait below, a little darker. Press it again to put everything back in place, and press **All** for your whole library the way you laid it out. Throwing books about or knocking them down never changes an order.
 
-- **Set the order** by dragging books on the shelf while the chip is on, or hold the chip and pick **Arrange…** for a list. Books you add together go in the order you tapped them.
+- **Set the order** by dragging books on the shelf while the chip is on, or tap **•••** on the chip and pick **Arrange…** for a list. Books you add together go in the order you tapped them.
 - **Want to Read** has an order of its own too, like a queue. Reading, Finished and Not Started go by date.
-- **Rename or delete** a collection by holding its chip.
+- **Rename or delete** a collection, or add books to it, from the same **•••**.
 
 ## Knocking on the bookcase
 
-Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books jump and fall, things slide off the top, and if you keep at it the whole thing goes over. **Put the bookcase back up** returns every book to its spot. **••• → Shake Phone to Shake Shelf** lets you do it by shaking your phone.
+Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books jump and fall, things slide off the top, and if you keep at it the whole thing goes over. **Put the bookcase back up** returns every book to its spot.
 
 ## Repairs
 

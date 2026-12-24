@@ -9,6 +9,7 @@ const OVER = .2;               // how far it can lean (radians) before it can't 
 const STIFF = 60, DRAG = 1.4;  // how fast it rocks, and how soon that dies away
 const KICK = .2;               // what a single tap adds to the rocking
 const BREAK = 1.0;             // how far over it is when it comes apart
+const FOOT = .162, WIDE = .226;   // how far the base sticks out in front of the shelves, and at each side
 const TALL = 6;                // only the shelves in view fall, so a huge library is no harder on the phone
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = (a = -1, b = 1) => a + Math.random() * (b - a);
 const smooth = t => t * t * (3 - 2 * t), back = t => { const c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -27,9 +28,11 @@ export function busy(R) {
   return (R.tops || []).some(t => t.body && t.body.sleepState !== CANNON.Body.SLEEPING || t.back);
 }
 function pose(R) {
-  const q = R.q, fy = R.floorY, fz = H.D / 2 + .1, w = q.wind ? Math.min(1, q.wind.t / 1.1) : 0, tr = w * w * .006;
+  const q = R.q, fy = R.floorY, fz = H.D / 2 + FOOT, w = q.wind ? Math.min(1, q.wind.t / 1.1) : 0, tr = w * w * .006;
   B.makeRotationX(q.th).setPosition(0, fy, fz); M.copy(B).multiply(A.makeTranslation(0, -fy, -fz));
-  B.makeRotationZ(-q.ph + rnd() * tr).setPosition(rnd() * tr * 2, fy, -q.jolt * .05); M.premultiply(B.multiply(A.makeTranslation(0, -fy, 0)));
+  B.makeRotationZ(-q.ph + rnd() * tr).setPosition(rnd() * tr * 2, fy, -q.jolt * .035); M.premultiply(B.multiply(A.makeTranslation(0, -fy, 0)));
+  // it stands on whichever corner is lowest, so no part of the base goes through the floor
+  const e = M.elements, hw = R.caseW / 2 + WIDE; let low = 0; for (const x of [-hw, hw]) for (const z of [-H.D / 2 - .035, fz]) low = Math.min(low, e[1] * x + e[5] * fy + e[9] * z + e[13] - fy); e[13] -= low;
   MQ.setFromRotationMatrix(M);
 }
 
@@ -101,7 +104,7 @@ function topple(R) {
   const fl = new CANNON.Body({ mass: 0, material: R.physMat }); fl.addShape(new CANNON.Plane()); fl.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fl.position.set(0, R.floorY, 0); R.world.addBody(fl); R.caseBodies.push(fl);
   const X = R.caseW / 2 + 1.5; wall(0, R.floorY + 10, -H.D / 2 - .56, 30, 30, 1); wall(-X - .5, R.floorY + 10, 5, 1, 30, 20); wall(X + .5, R.floorY + 10, 5, 1, 30, 20); wall(0, R.floorY + 10, 9.2, 30, 30, 1);
   // until it breaks the bookcase is one moving body, turning about its front feet
-  const F = W.foot = new THREE.Vector3(0, R.floorY, H.D / 2 + .1), body = W.body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: R.physMat });
+  const F = W.foot = new THREE.Vector3(0, R.floorY, H.D / 2 + FOOT), body = W.body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: R.physMat });
   for (const b of R.boards) if (b.kind !== 'back') body.addShape(new CANNON.Box(new CANNON.Vec3(b.half.x, b.half.y, b.half.z)), new CANNON.Vec3(b.at.x - F.x, b.at.y - F.y, b.at.z - F.z));
   body.addShape(new CANNON.Box(new CANNON.Vec3(R.caseW / 2, -R.caseBottom / 2, .1)), new CANNON.Vec3(0, R.caseBottom / 2 - F.y, -H.D / 2 - .1 - F.z));
   body.position.set(F.x, F.y, F.z); R.world.addBody(body);

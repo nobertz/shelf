@@ -52,7 +52,7 @@ export function boards(c) {
 }
 // the wall and floor. These stay put whatever happens to the bookcase
 export function surroundings(c, floorY, glow, lights) {
-  const { W, D } = c, m = mats(), G = new THREE.Group(), z = -D / 2 - .13, top = 4.4, w = W + 8, add = (g, mt, x, y, zz) => { const q = new THREE.Mesh(g, mt); q.position.set(x, y, zz); q.receiveShadow = true; q.renderOrder = 3;   /* drawn after the bookcase, so the part it hides costs nothing */ G.add(q); return q; };
+  const { W, D } = c, m = mats(), G = new THREE.Group(), z = -D / 2 - .23, top = 4.4, w = W + 8, add = (g, mt, x, y, zz) => { const q = new THREE.Mesh(g, mt); q.position.set(x, y, zz); q.receiveShadow = true; q.renderOrder = 3;   /* drawn after the bookcase, so the part it hides costs nothing */ G.add(q); return q; };
   const tiers = [[floorY + .42, floorY + 1.75]]; for (let y = floorY + 2.12; y < top - .5; y += 2.72) tiers.push([y, Math.min(top, y + 2.5)]);
   add(merge([panelling(-w / 2, w / 2, floorY, top + 1, z, 8, tiers, 2), straight(PROFILE.base(1.7), -w / 2, w / 2, floorY, z), straight([[0, 0, 1], [.05, .01], [.08, .04], [.05, .07, 1], [.11, .08], [.12, .11], [.1, .14, 1], [0, .14]], -w / 2, w / 2, floorY + 1.84, z)]), m.wall, 0, 0, 0);
   for (const [x, r, k] of [[-1.1, .5, .035], [.5, .45, .025]]) { const b = add(new THREE.PlaneGeometry(1.1, 7), beamMat(0xffc27a, k * 1.5), x, .6, z + .5 + x * .1); b.rotation.z = -r; b.receiveShadow = false; }

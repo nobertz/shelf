@@ -426,8 +426,7 @@ function onCollide(b, e) {
 function throwLoose(b, v) {
   const k = R.wpp, up = v.vy < 0 && -v.vy > Math.abs(v.vx) * .3, side = v.vx * k * 1.15, speed = Math.hypot(v.vx, v.vy) * k;
   // an ordinary throw stays in view. A really hard one goes up past the top of the screen, and the view goes with it
-  // (unless that's been turned off, in the library's ••• menu)
-  const high = R.followOn !== false && -v.vy > 2600;
+  const high = -v.vy > 2600;
   let vy = -v.vy * k * 1.15 + 2;
   if (vy > 0) {
     // harder flicks go higher, up to a little past the top of the screen
@@ -1033,7 +1032,6 @@ export function gather() {
   if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) R.q.wreck.top = true;
   if (Quake.wrecked(R) || [...R.books.values()].some(b => b.state === 'loose') || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
-export function setFollow(on) { if (R) { R.followOn = on; if (!on) R.follow = null; } }
 export function setInsets(top, bot, hoop) { if (!R) return; R.insetHoop = hoop || 0; R.insetTop = top; R.insetBot = bot; fitCamera(); }
 export function setMode(m, instant) {
   if (!R) return; R.mode = m;
@@ -1056,8 +1054,7 @@ export function bookRect(id) {
   const v = b.grp.position.clone().project(R.camera); const r = R.canvas.getBoundingClientRect();
   return { x: (v.x + 1) / 2 * r.width + r.left, y: (1 - v.y) / 2 * r.height + r.top };
 }
-// knock on the bookcase from outside (shaking the phone), and put everything back
-export function shake(p) { if (R && R.active && R.view === 'room' && R.mode === 'library' && !R.opening && !R.drag) Quake.hit(R, (Math.random() - .5) * 2, R.camera.position.y, p); }
+// put everything back
 export function tidy() { if (R) Quake.tidy(R); }
 export function mess() { return R ? R.q.told : ''; }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
@@ -1093,3 +1090,5 @@ export function _dropAt(id, slot) {
   endHold(200, 400, { vx: 0, vy: 0 });
 }
 export function _bookCloseup(id) { const b = R.books.get(id); R.closeup = b; }
+// test hook: knock on the bookcase
+export function _hit(p, x = (Math.random() - .5) * 2) { Quake.hit(R, x, R.camera.position.y, p); }
