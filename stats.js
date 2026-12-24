@@ -74,7 +74,7 @@ const Stats=(()=>{
       <button data-st="freeze" class="frz${st.freezes?' on':''}">${SNOW}<span><b>${st.freezes} streak freeze${st.freezes===1?'':'s'}</b><i>${st.freezes?'Covers a missed day by itself':`${st.next} more reading day${st.next===1?'':'s'} to earn one`}</i></span></button>`;
   }
   function contHTML(cur){
-    if(!cur)return BOOKS.length?`<div class="cplaque empty" ><div class="cpm"><div class="cpl">Nothing open right now</div><div class="cpt">Pick a book to start your streak</div></div><button class="cpgo" data-gotab="library" aria-label="Go to Library">${I.lib}</button></div>`
+    if(!cur)return BOOKS.length?`<div class="cplaque empty" ><div class="cpm"><div class="cpl">Nothing open right now</div><div class="cpt">Pick a book to start your streak</div></div><button class="cpgo" data-gotab="library" aria-label="Go to the Shelf">${I.lib}</button></div>`
       :`<div class="cplaque empty"><div class="cpm"><div class="cpl">Welcome</div><div class="cpt">Import your first book</div></div><button class="cpgo" data-a="import" aria-label="Import">${I.plus}</button></div>`;
     const pct=Math.max(1,Math.round((cur.progress||0)*100)),tl=timeLeft(cur);
     return`<div class="cplaque" data-id="${cur.id}" data-a="resume"><div class="cpc">${coverImg(cur)}</div><div class="cpm"><div class="cpl">Continue reading</div><div class="cpt">${esc(cur.title)}</div><div class="bar"><i style="width:${pct}%"></i></div><div class="cps">Page ${(cur.lastPage||0)+1} of ${cur.pages}${tl?` · about ${tl} left`:` · ${pct}%`}</div></div><button class="cpgo" data-a="resume" aria-label="Resume reading">${I.play}</button></div>`;

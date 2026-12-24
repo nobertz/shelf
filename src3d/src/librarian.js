@@ -1,10 +1,10 @@
-// The repair desk: a big, round, terribly nervous librarian behind his counter (Repair tab). Units are metres.
+// The repair desk: a big, round, terribly nervous librarian behind his counter (Repair tab). Units are metres (hall.js stands him in the shared room).
 // Every bit of his face and pose is a number on a spring (`K`); a mood just sets where the springs are pulling.
 // What he says and when lives in repair.js: this file only knows how to act it out.
 import * as THREE from 'three';
 import { spinesTex } from './decor.js';
 
-export const DX = 80;
+export const WALL = -.95, WEST = 1.85;            // where his wall is, and how far it goes toward the bookcase (hall.js)
 const TOP = 1.06;                                  // counter top
 const HEAD = new THREE.Vector3(0, 1.61, .015);     // middle of his head when he stands up straight
 const NECK = -.16;                                 // where the head turns, below that
@@ -127,13 +127,13 @@ const HAND = {
 /* ---------------- building him and his desk ---------------- */
 export function createDesk(R, H) {
   const { woodMat, glowTex, dotTex } = H;
-  const G = new THREE.Group(); G.position.set(DX, 0, 0); R.scene.add(G);
+  const G = new THREE.Group(); R.scene.add(G);
   const std = (color, rough = .7, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, ...o });
   const mesh = (g, m, x = 0, y = 0, z = 0, par = G, cast = true) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; par.add(o); return o; };
   const ball = new THREE.SphereGeometry(1, 28, 20), cyl = new THREE.CylinderGeometry(1, 1, 1, 18);
 
   /* the room */
-  mesh(new THREE.PlaneGeometry(7, 5), woodMat(new THREE.Color(0x3a2416), 3, 2, Math.PI / 2, .85), 0, 2, -.95, G, false);
+  mesh(new THREE.PlaneGeometry(10.5, 6.2), woodMat(new THREE.Color(0x3a2416), 4.5, 2.5, Math.PI / 2, .85), 5.25 - WEST, 3.1, WALL, G, false);
   const spines = spinesTex(), caseM = woodMat(new THREE.Color(0x4a2c16), .5, 2, Math.PI / 2);
   for (const x of [-.95, .95]) { mesh(new THREE.BoxGeometry(1.36, 3.4, .3), caseM, x, 1.7, -.8); mesh(new THREE.PlaneGeometry(1.22, 3.2), std(0xffffff, .85, { map: spines }), x, 1.72, -.645, G, false); }
   // his tools, hung up between the bookcases
@@ -239,7 +239,7 @@ export function createDesk(R, H) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const tools = [tool([cyl, oak, 0, 0, 0, .009, .15, .009], [box, steel, 0, .075, 0, .07, .026, .026]), tool([box, oak, 0, -.07, 0, .035, .05, .014], [box, steel, 0, .02, 0, .032, .14, .003]), tool([cyl, std(0xf4f0e2, .35), 0, 0, 0, .02, .07, .02], [new THREE.ConeGeometry(1, 1, 14), std(0xd8542f, .5), 0, .05, 0, .014, .035, .014]), tool([new THREE.TorusGeometry(.03, .011, 10, 26), std(0xd8b25c, .4), 0, 0, 0, 1, 1, 1])];
   const spG = new THREE.BufferGeometry(); spG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
-  const spark = new THREE.Points(spG, new THREE.PointsMaterial({ map: dotTex, color: 0xffe6a0, size: .045, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); spark.frustumCulled = false; spark.visible = false; G.add(spark);
+  const spark = new THREE.Points(spG, new THREE.PointsMaterial({ map: dotTex, color: 0xffe6a0, size: .045 * (H.scale || 1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); spark.frustumCulled = false; spark.visible = false; G.add(spark);
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
@@ -401,7 +401,7 @@ export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1,
 // the camera keeps his head and the counter inside the part of the screen the controls leave free (top and bot are in 0-1 of its height)
 export function deskPose(D, aspect, top, bot, fov) {
   const z = clamp(D.K.zoom.v, 0, 1), yT = lerp(1.97, 1.9, z), yB = lerp(TOP - .13, 1.17, z), free = Math.max(.3, 1 - top - bot), tan = Math.tan(fov * Math.PI / 360), vis = Math.max((yT - yB) / free, lerp(.74, .54, z) / aspect), dist = vis / (2 * tan), cy = yT - vis * (.5 - 0) + vis * top;
-  D.pose.p.set(DX, cy + dist * .17, dist + .1); D.pose.t.set(DX, cy, .1); return D.pose;
+  D.pose.p.set(0, cy + dist * .17, dist + .1); D.pose.t.set(0, cy, .1); return D.pose;
 }
 export const busy = D => D.talk || D.work || !LOOSE.includes(D.mood) || !!D.book || !!D.look || D.st < 1.5 || D.sparkT < 1.3 || D.bl > 0 || D.bits.some(q => q.m.visible && q.v.y);
 export function touchMood(D) { D.st = 0; }

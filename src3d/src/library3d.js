@@ -11,6 +11,7 @@ import * as Case from './bookcase.js';
 import * as Quake from './quake.js';
 import { reflections, flicker } from './room.js';
 import { governor } from './perf.js';
+import * as Hall from './hall.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -95,9 +96,9 @@ function makeDust(n) {
   geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uBox: { value: new THREE.Vector3(6, 7, 4) }, uOrigin: { value: new THREE.Vector3() }, uMap: { value: softDotTex() }, uPx: { value: 1 }, uFocus: { value: 4 }, uAlpha: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uBox: { value: new THREE.Vector3(6, 7, 4) }, uOrigin: { value: new THREE.Vector3() }, uMap: { value: softDotTex() }, uPx: { value: 1 }, uFocus: { value: 4 }, uAlpha: { value: 1 }, uS: { value: 1 } },
     vertexShader: `
-      attribute float seed; uniform float uTime; uniform vec3 uBox; uniform vec3 uOrigin; uniform float uPx; uniform float uFocus;
+      attribute float seed; uniform float uTime; uniform vec3 uBox; uniform vec3 uOrigin; uniform float uPx; uniform float uFocus; uniform float uS;
       varying float vA; varying float vS;
       void main(){
         vec3 p = position * uBox;
@@ -108,7 +109,7 @@ function makeDust(n) {
         vec3 rel = mod(p - uOrigin + uBox*0.5, uBox) - uBox*0.5;   // wrap around camera
         vec3 w = uOrigin + rel;
         vec4 mv = modelViewMatrix * vec4(w, 1.0);
-        float dist = -mv.z;
+        float dist = -mv.z / uS;
         float blur = abs(dist - uFocus);
         vS = blur;
         float tw = 0.55 + 0.45 * sin(uTime * (0.8 + seed * 1.7) + seed * 60.0);
@@ -334,12 +335,12 @@ function buildCase(rows) {
   if (R.caseGroup) { for (const g of [R.caseGroup, R.roomGroup]) { R.scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
   for (const b of R.caseBodies) R.world.removeBody(b); R.caseBodies = [];
   R.rows = rows; wake();
-  const cols = R.cols, W = cols * S + .16, top = 0, bottom = -rows * P, dim = { W, D, P, PLANK, SIDE, rows }, on = !R.view || R.view === 'room';
+  const cols = R.cols, W = cols * S + .16, top = 0, bottom = -rows * P, dim = { W, D, P, PLANK, SIDE, rows };
   R.caseW = W; R.caseTop = top; R.caseBottom = bottom; R.floorY = bottom - .33;
-  R.caseGroup = new THREE.Group(); R.caseGroup.visible = on; R.caseGroup.matrixAutoUpdate = false; R.scene.add(R.caseGroup);
+  R.caseGroup = new THREE.Group(); R.caseGroup.matrixAutoUpdate = false; R.scene.add(R.caseGroup);
   R.flames = []; R.boards = Case.boards(dim); for (const b of R.boards) R.caseGroup.add(b.mesh);
   R.tops = tops.length ? tops : Case.toppers(TOP_Y); for (const t of R.tops) if (!t.out) R.caseGroup.add(t.grp);
-  R.roomGroup = Case.surroundings(dim, R.floorY, R.tex.glow, R.flames); R.roomGroup.visible = on; R.scene.add(R.roomGroup);
+  R.roomGroup = Case.surroundings(dim, R.floorY, Hall.wallHeight(R), R.tex.glow, R.flames); R.scene.add(R.roomGroup); Hall.place(R);
   for (const sx of [-1, 1]) staticBox(SIDE, rows * P + 24, 4, sx * (W / 2 + SIDE / 2), (top + bottom) / 2, 1.6).userData = { wood: true };
   for (let r = 0; r <= rows; r++) staticBox(W, PLANK, D, 0, top - r * P - PLANK / 2, 0, CASE);
   staticBox(W + SIDE * 2 + .06, .26, D + .16, 0, bottom - .2, .04);
@@ -528,6 +529,7 @@ function onMove(e) {
     clearTimeout(p.timer);
     p.mode = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'hswipe' : 'scroll';
   }
+  if (p.mode === 'hswipe') { R.cb.onSlide && R.cb.onSlide(dx - Math.sign(dx) * 9); }
   if (p.mode === 'wind' && Math.hypot(dx, dy) > 44) { p.mode = 'none'; R.q.wind = null; }
   if (p.mode === 'scroll' && !p.homeOnly && !p.heap) {
     R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4);
@@ -564,7 +566,7 @@ function onUp(e) {
   if (p.heap && p.mode !== 'hswipe') return;
   if (p.homeOnly && p.mode !== 'hswipe') return;
   if (p.mode === 'scroll') { R.scrollVel = -v.vy * R.wpp; return; }
-  if (p.mode === 'hswipe') { const dx = e.clientX - p.sx; if (Math.abs(dx) > 60) R.cb.onSwipe && R.cb.onSwipe(dx < 0 ? 1 : -1); return; }
+  if (p.mode === 'hswipe') { const dx = e.clientX - p.sx; R.cb.onSlideEnd && R.cb.onSlideEnd(dx - Math.sign(dx) * 9, e.type === 'pointercancel' ? null : v.vx); return; }
   if (p.mode === 'hold') endHold(e.clientX, e.clientY, v);
 }
 function startHold(p) {
@@ -642,21 +644,14 @@ function updateScrollRange() {
 }
 function fitCamera() {
   const w = R.canvas.clientWidth, h = R.canvas.clientHeight; if (!w || !h) return;
-  R.renderer.setSize(w, h, false); wake();
-  R.camera.aspect = w / h;
-  R.camera.fov = 44; fitRoom(w, h);           // keep the bookcase layout current in every view
-  if (R.view && R.view !== 'room') applyViewSettings();
+  const pr = R.renderer.getPixelRatio(), k = w + '/' + h + '/' + pr; if (R.sized !== k) { R.sized = k; R.renderer.setSize(w, h, false); }
+  R.camera.aspect = w / h; R.camera.updateProjectionMatrix(); fitRoom(w, h);           // (this keeps the bookcase's layout current in every view)
 }
 function fitRoom(w, h) {
-  const fov = R.camera.fov * Math.PI / 180;
-  const wantW = R.caseW + SIDE * 2 + .45;
-  R.dist = wantW / (2 * Math.tan(fov / 2) * R.camera.aspect);
-  R.visH = 2 * R.dist * Math.tan(fov / 2);
+  const tan = Math.tan(R.fov * Math.PI / 360), wantW = R.caseW + SIDE * 2 + .45;
+  R.dist = wantW / (2 * tan * w / h); R.visH = 2 * R.dist * tan;
   R.wpp = R.visH / h;
   R.insetTopW = R.insetTop * R.wpp; R.insetBotW = R.insetBot * R.wpp;
-  R.camera.updateProjectionMatrix();
-  R.scene.fog.near = R.dist + 1.5; R.scene.fog.far = R.dist + 14; R.dust.material.uniforms.uBox.value.set(6, 7, 4);
-  const sc = R.key.shadow.camera; sc.top = R.visH / 2 + .8; sc.bottom = -R.visH / 2 - .8; sc.left = -2.8; sc.right = 2.8; sc.far = 20; sc.updateProjectionMatrix();
   R.dust.material.uniforms.uPx.value = R.renderer.getPixelRatio() * h / 700;
   updateScrollRange(); wake();
 }
@@ -664,10 +659,7 @@ function cameraPose(out) {
   // library pose: straight at the case, top of crown just under the header
   const yTopVisible = R.caseTop + HEAD - R.scroll;
   const cy = yTopVisible + R.insetTopW - R.visH / 2;
-  const lib = { p: new THREE.Vector3(0, cy + .12, FRONT_Z + R.dist), t: new THREE.Vector3(0, cy, 0) };
-  const home = { p: new THREE.Vector3(-.5, R.caseTop - 1.2, FRONT_Z + R.dist + 3.2), t: new THREE.Vector3(.2, R.caseTop - 1.9, 0) };
-  const k = ease(R.modeT);
-  out.p.lerpVectors(home.p, lib.p, k); out.t.lerpVectors(home.t, lib.t, k);
+  out.p.set(0, cy + .12, FRONT_Z + R.dist); out.t.set(0, cy, 0);
   return out;
 }
 
@@ -784,75 +776,76 @@ function resetAfterOpen(id) {
 }
 
 /* ---------------- hoop corner ---------------- */
-// only the corner of the library you're looking at is drawn
-function showView() {
-  if (R.hoop) Hoop.show(R.hoop, R.view === 'hoops'); if (R.nook) R.nook.G.visible = R.view === 'nook'; if (R.desk) R.desk.G.visible = R.view === 'desk'; if (R.caseGroup) R.caseGroup.visible = R.roomGroup.visible = R.view === 'room'; wake();
-}
 // something changed: draw at full speed (and redraw the shadows) for a moment
 function wake(ms = 900) { if (R) R.wake = Math.max(R.wake || 0, performance.now() + ms); }
 function ensureHoop() {
   if (R.hoop) return R.hoop;
   R.hoop = Hoop.createHoop(R, { glowTex: R.tex.glow, dotTex: R.tex.dot });
   if (R.hoopBest) R.hoop.best = R.hoopBest;
-  Hoop.ensureReady(R.hoop);
+  Hoop.ensureReady(R.hoop); Hoop.show(R.hoop, R.view === 'hoops');
   return R.hoop;
 }
 function ensureNook() {
   if (R.nook) return R.nook;
-  R.nook = Nook.createNook(R, { glowTex: R.tex.glow }); R.nook.G.visible = R.view === 'nook'; wake();
+  R.nook = Nook.createNook(R, { glowTex: R.tex.glow }); Hall.fit(R, 'nook'); wake();
   return R.nook;
 }
 // the repair desk and its librarian (librarian.js)
 function ensureDesk() {
   if (R.desk) return R.desk;
-  R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); R.desk.G.visible = R.view === 'desk'; wake();
+  R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot, scale: Hall.K }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); Hall.fit(R, 'desk'); wake();
   return R.desk;
 }
-// how each room is lit
-const LIGHT = {
-  room: { key: [0xffd8a4, 2.5], sky: 0xffe2b8, ground: 0x3a1c0c, hemi: .72, lamp: 0xff9a40, lamps: [3.2, 3.2], far: 0x0d0704 },
-  nook: { key: [0xffdca0, 1.15], sky: 0xffe2b8, ground: 0x3a1c0c, hemi: .55, lamp: 0xff9a40, lamps: [7, 1.8], far: 0x0d0704 },
-  hoops: { key: [0xffd8a4, 2.4], sky: 0xffe2b8, ground: 0x4a2612, hemi: .7, lamp: 0xff9a40, lamps: [3.4, 3.4], far: 0x0d0704 },
-  desk: { key: [0xffd59a, 2], sky: 0xffe2b8, ground: 0x2a1408, hemi: .62, lamp: 0xff9a40, lamp2: 0xff8a30, lamps: [.6, 1.1], far: 0x0d0704 },
+const ensure = v => { if (v === 'nook') ensureNook(); if (v === 'desk') ensureDesk(); if (v === 'hoops') ensureHoop(); };
+const VIEW = { hoops: 'hoops', home: 'nook', repair: 'desk', library: 'room' };
+function goTo(v) { ensure(v); Hall.jump(R, v); if (R.hoop) Hoop.show(R.hoop, v === 'hoops'); R.lit = null; wake(); }
+// where the camera stands for each view, and what it's pointed at
+const POSE = {
+  room(o) { if (R.closeup) { const c = R.closeup.grp.position; o.t.copy(c); o.p.set(c.x - 1.5, c.y + .35, c.z + 2.4); return; } cameraPose(o); Quake.camera(R, o); },
+  nook(o) { const q = ensureNook().pose; o.p.copy(q.p); o.t.copy(q.t); o.p.x += Math.sin(R.time * .11) * .08; o.p.y += Math.sin(R.time * .17) * .04; Hall.world(R, 'nook', o.p); Hall.world(R, 'nook', o.t); },
+  desk(o) { const h = R.canvas.clientHeight || 1, q = Desk.deskPose(ensureDesk(), R.camera.aspect, R.deskIn[0] / h, R.deskIn[1] / h, 34); R.deskP = R.deskP || { p: q.p.clone(), t: q.t.clone() }; const k = 1 - Math.exp(-R.dt * 6); R.deskP.p.lerp(q.p, k); R.deskP.t.lerp(q.t, k); o.p.copy(R.deskP.p); o.t.copy(R.deskP.t); Hall.world(R, 'desk', o.p); Hall.world(R, 'desk', o.t); },
+  hoops(o) { o.p.copy(R.hoop.cam.p); o.t.copy(R.hoop.cam.t); },
 };
-function applyViewSettings() {
-  const sc = R.key.shadow.camera, L = LIGHT[R.view] || LIGHT.room;
-  R.key.color.set(L.key[0]); R.key.intensity = L.key[1]; R.hemi.color.set(L.sky); R.hemi.groundColor.set(L.ground); R.hemi.intensity = L.hemi; R.lampL.color.set(L.lamp); R.lampR.color.set(L.lamp2 || L.lamp); R.scene.background.set(L.far); R.scene.fog.color.set(L.far);
-  if (R.view === 'desk') { R.scene.fog.near = 7; R.scene.fog.far = 24; sc.top = 1.3; sc.bottom = -1.1; sc.left = -1.3; sc.right = 1.3; sc.far = 12; R.camera.fov = 34; R.dust.material.uniforms.uBox.value.set(3, 3, 2.5); sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix(); return; }
-  if (R.view === 'nook') { R.scene.fog.near = 7; R.scene.fog.far = 24; sc.top = 5; sc.bottom = -3; sc.left = -4; sc.right = 4; sc.far = 22; R.camera.fov = 50; R.dust.material.uniforms.uBox.value.set(5, 5, 6); sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix(); return; }
-  if (R.view === 'hoops') { R.scene.fog.near = 16; R.scene.fog.far = 40; sc.top = 6; sc.bottom = -6; sc.left = -7; sc.right = 7; sc.far = 30; R.camera.fov = 58; }
-  else { R.camera.fov = 44; fitCamera(); return; }
-  sc.updateProjectionMatrix(); R.camera.updateProjectionMatrix();
-  R.dust.material.uniforms.uBox.value.set(9, 6, 9);
+// Getting the other parts of the room ready while nothing is going on, one step at a time, so the camera doesn't stumble
+// the first time it goes there: build it, compile its shaders, then draw it once in a corner nobody sees.
+function warmUp(now) {
+  if (R.warmed || now < (R.warmAt || 0) || document.hidden || !R.woodReady) return; if (!R.warmAt) { R.warmAt = now + 900; return; } R.warmAt = now + 160;
+  const W = R.warm = R.warm || Hall.LINE.filter(v => v !== R.view).map(v => ({ v, n: 0 })), q = W[0]; if (!q) { R.warmed = true; return; }
+  if (q.n === 0) { ensure(q.v); q.n = 1; }
+  else if (q.n === 1) { q.n = 2; const G = q.v === 'room' ? R.caseGroup : R[q.v].G; R.renderer.compileAsync(G, R.camera, R.scene).then(() => { q.n = 3; }, () => { q.n = 3; }); }
+  else if (q.n === 3) {
+    const o = Hall.describe(R, q.v, POSE), c = R.warmCam = R.warmCam || R.camera.clone(), r = R.renderer; c.aspect = R.camera.aspect; c.fov = 50; c.updateProjectionMatrix(); c.position.copy(o.p); c.lookAt(o.t);
+    if (R.nook) R.nook.G.visible = true; if (R.desk) R.desk.G.visible = true; R.caseGroup.visible = R.roomGroup.visible = true; const w = R.canvas.clientWidth, h = R.canvas.clientHeight; r.setViewport(0, 0, 2, 2); r.render(R.scene, c); r.setViewport(0, 0, w, h); W.shift(); if (q.v === 'room') R.keyY = null;
+  }
 }
 function hoopEvt(ev) { R.cb.onHoop && R.cb.onHoop(ev, Hoop.hoopStats(R.hoop)); }
 
 /* ---------------- main loop ---------------- */
-const tmpPose = { p: new THREE.Vector3(), t: new THREE.Vector3() };
+const O3 = new THREE.Vector3();
 const tmpV = new THREE.Vector3(), qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler();
 function frame(now) {
   if (!R.active) { R.raf = 0; return; }
   R.raf = requestAnimationFrame(frame);
-  const wantView = R.mode === 'hoops' ? 'hoops' : R.mode === 'home' ? 'nook' : R.mode === 'repair' ? 'desk' : 'room', gap = now - (R.last || now - 34);
+  const wantView = VIEW[R.mode] || 'room', gap = now - (R.last || now - 34);
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
-  const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
-  if (!busy && gap < 30) return;
+  const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || R.slide || R.nudge || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
+  if (!busy && gap < 30) return; if (!busy) warmUp(now);
   R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
-  if (moving) R.renderer.shadowMap.needsUpdate = true;
-  const dt = Math.max(0, Math.min(.05, gap / 1000)); R.last = now;
+  if (moving && !R.pan && !R.slide) R.renderer.shadowMap.needsUpdate = true;   // (on the way, hall.js redraws them once)
+  const dt = R.dt = Math.max(0, Math.min(.05, gap / 1000)); R.last = now;
   const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
   if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
-  // mode transition
-  // switching between the bookcase room and the hoop corner: quick fade through black
-  if (wantView !== R.view) {
-    R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22);
-    if (R.xf >= 1) { if (wantView === 'hoops') ensureHoop(); if (wantView === 'nook') ensureNook(); if (wantView === 'desk') ensureDesk(); R.view = wantView; showView(); applyViewSettings(); }
-  } else if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
-  const goalMode = 1;
-  if (R.modeT !== goalMode) { R.modeT = goalMode > R.modeT ? Math.min(1, R.modeT + dt / .55) : Math.max(0, R.modeT - dt / .55); }
+  // Home, the shelf and the desk are one room, so the camera goes along the wall. Hoops is somewhere else: a quick fade
+  if (wantView !== R.view && (wantView === 'hoops' || R.view === 'hoops' || R.calm)) {
+    R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22); if (R.xf >= 1) goTo(wantView);
+  } else {
+    if (wantView !== R.view) { ensure(wantView); Hall.start(R, wantView, R.panMs, R.panOut); }
+    if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
+  }
+  Hall.step(R, gap);
   if (!isFinite(R.scroll)) R.scroll = 0; if (!isFinite(R.scrollVel)) R.scrollVel = 0;
   // scroll inertia + bounds
   if ((!R.ptr || R.ptr.mode !== 'scroll') && !R.follow) {
@@ -870,16 +863,11 @@ function frame(now) {
     else if (y > h - R.insetBot - edge) R.scroll = clamp(R.scroll + (1 - (h - R.insetBot - y) / edge) * 3.5 * dt, R.scrollMin, R.scrollMax);
     R.drag.goal.copy(worldAt(R.drag.sx, R.drag.sy, HOLD_Z)); updateDrop();
   }
-  // camera
-  if (R.view === 'hoops' && R.hoop) { tmpPose.p.copy(R.hoop.cam.p); tmpPose.t.copy(R.hoop.cam.t); }
-  else if (R.view === 'nook' && R.nook) { ensureNook(); tmpPose.p.copy(R.nook.pose.p); tmpPose.t.copy(R.nook.pose.t); tmpPose.p.x += Math.sin(R.time * .11) * .08; tmpPose.p.y += Math.sin(R.time * .17) * .04; }
-  else if (R.view === 'desk' && R.desk) { const q = Desk.deskPose(R.desk, R.camera.aspect, R.insetTop / ch, R.insetBot / ch, R.camera.fov); R.deskP = R.deskP || { p: q.p.clone(), t: q.t.clone() }; const k = 1 - Math.exp(-dt * 6); R.deskP.p.lerp(q.p, k); R.deskP.t.lerp(q.t, k); tmpPose.p.copy(R.deskP.p); tmpPose.t.copy(R.deskP.t); }
-  else if (R.closeup) { const c = R.closeup.grp.position; tmpPose.t.copy(c); tmpPose.p.set(c.x - 1.5, c.y + .35, c.z + 2.4); }
-  else { cameraPose(tmpPose); Quake.camera(R, tmpPose); }
-  R.camera.position.copy(tmpPose.p);
+  // camera, lights, fog
+  const look = Hall.apply(R, POSE), there = R.at.v;
   // gentle handheld sway for a cinematic feel
   R.camera.position.x += Math.sin(R.time * .23) * .012; R.camera.position.y += Math.sin(R.time * .31) * .008;
-  R.camera.lookAt(tmpPose.t);
+  R.camera.lookAt(look); R.camera.updateMatrixWorld(); Hall.cull(R);
   // on phones with a notch the score sits lower, so tip the view up until the backboard clears it
   if (R.view === 'hoops' && R.hoop && R.insetHoop) { const y = (1 - tmpV.set(Hoop.HX, 4, -.38).applyMatrix4(R.camera.matrixWorldInverse.copy(R.camera.matrixWorld.compose(R.camera.position, R.camera.quaternion, R.camera.scale)).invert()).applyMatrix4(R.camera.projectionMatrix).y) / 2 * ch, d = R.insetHoop + 10 - y; if (d > 0) R.camera.rotateX(Math.min(d, 120) / ch * R.camera.fov * Math.PI / 180); }
   // knocked books
@@ -902,7 +890,7 @@ function frame(now) {
   }
   // physics
   const anyAwake = awake || (quake && (Quake.wrecked(R) || R.tops.some(t => t.body)));
-  if (R.view === 'room') Quake.tick(R, dt);
+  if (R.w.room) Quake.tick(R, dt);
   if (anyAwake || R.drag) { flyBooks(dt); if (Quake.wrecked(R)) R.world.step(1 / 90, dt, 4); else R.world.step(1 / 120, dt, 7); wake(); if (R.drag || [...R.books.values()].some(b => b.state === 'loose' && !b.fallen)) R.settled = false; }
   else if (!R.settled) { R.settled = true; if (!Quake.wrecked(R)) emitOrder(); }
   // books
@@ -932,40 +920,18 @@ function frame(now) {
     }
     poseCovers(b);
     // with a chip on, the books that aren't in it stand back a little
-    const dt1 = b.state === 'show' ? -.8 : R.group && !b.inG && b.state === 'shelf' && R.view === 'room' ? 1 : 0;   // (and one you've taken out gets more light) b.dimK = b.dimK || 0;
+    const dt1 = b.state === 'show' ? -.8 : R.group && !b.inG && b.state === 'shelf' ? 1 : 0;   // (and one you've taken out gets more light)
+    b.dimK = b.dimK || 0;
     if (b.dimK !== dt1) { b.dimK += (dt1 - b.dimK) * (1 - Math.exp(-dt * 7)); if (Math.abs(b.dimK - dt1) < .01) b.dimK = dt1; R.moved = true; }
     const dc = 1 - DIM * b.dimK; if (Math.abs(b.coverMat.color.r - dc) > .001) { b.coverMat.color.setScalar(dc); b.plate.material.opacity = Math.min(1, 1 - .6 * b.dimK); }
   }
   tickShow(dt); tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
-  if (R.view === 'desk' && R.desk) Desk.deskTick(R.desk, dt, R.time);
-  // lights follow the view
-  const cy = R.camera.position.y - .12;
-  if (R.view === 'nook' && R.nook) {
-    const cx = Nook.NX; Nook.nookTick(R.nook, R.time);
-    R.key.position.set(cx - 1.6, 6.5, -4.5); R.key.target.position.set(cx + .6, 0, 2.2); R.key.target.updateMatrixWorld();
-    R.lampL.position.copy(R.nook.lampPos); R.lampR.position.copy(R.nook.lamp2);
-  } else if (R.view === 'desk') {
-    const cx = Desk.DX;
-    R.key.position.set(cx - 1.5, 3.9, 3.4); R.key.target.position.set(cx, 1.3, .1); R.key.target.updateMatrixWorld();
-    R.lampL.position.set(cx + .62, 1.62, .62); R.lampR.position.set(cx - .7, 1.75, -.35);
-  } else if (R.view === 'hoops') {
-    const cx = Hoop.HX;
-    R.key.position.set(cx - 4, 9, 7); R.key.target.position.set(cx, 1.5, 1.5); R.key.target.updateMatrixWorld();
-    R.lampL.position.set(cx - 1.25, 2.75, -1); R.lampR.position.set(cx + 1.25, 2.75, -1);
-  } else {
-  // the light always comes from the same direction, so it (and the shadows) only need moving along now and then
-  if (R.keyY == null || Math.abs(cy - R.keyY) > .55 || R.keyV !== 'room') { R.keyY = cy; R.renderer.shadowMap.needsUpdate = true; }
-  R.key.position.set(-3.2, R.keyY + 4.5, 4.5); R.key.target.position.set(.3, R.keyY - .6, 0); R.key.target.updateMatrixWorld();
-  R.lampL.position.set(-R.caseW / 2 - .42, cy + 1.2, .75); R.lampR.position.set(R.caseW / 2 + .42, cy - .9, .75);
-  if (Quake.wrecked(R)) { const f = R.floorY; R.keyY = null; R.key.position.set(-4.5, f + 11, 9); R.key.target.position.set(.4, f + 1.5, 3); R.key.target.updateMatrixWorld(); R.lampL.position.set(-2.4, f + 3, 3); R.lampR.position.set(2.4, f + 2.6, 5); }
-  }
-  R.keyV = R.view;
-  const flick = .9 + Math.sin(R.time * 7.3) * .04 + Math.sin(R.time * 13.1) * .03 + Math.sin(R.time * 2.1) * .03, L = LIGHT[R.view] || LIGHT.room;
-  R.lampL.intensity = L.lamps[0] * (R.view === 'desk' ? .91 + .1 * flick : flick * 1.1); R.lampR.intensity = L.lamps[1] * (R.view === 'desk' ? 1 : 2.08 - flick * 1.1);
-  if (R.view === 'room') { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
-  // dust follows the camera
-  const u = R.dust.material.uniforms; u.uTime.value = R.time; u.uOrigin.value.set(R.camera.position.x, R.camera.position.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (R.view === 'desk' ? 1 : .8) * (1 - R.dim * .7);
+  if (R.seen.desk || R.view === 'desk') Desk.deskTick(ensureDesk(), dt, R.time);
+  if (R.seen.nook) Nook.nookTick(R.nook, R.time);
+  if (R.seen.room) { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
+  // dust hangs in the air round the camera, at the size of whichever part of the room you're in
+  const u = R.dust.material.uniforms, o = R.mid; R.dust.position.copy(R.place[there] || O3); R.dust.scale.setScalar(o.s); u.uS.value = o.s; u.uBox.value.copy(o.box); u.uTime.value = R.time; tmpV.copy(R.camera.position).sub(R.dust.position).divideScalar(o.s); u.uOrigin.value.set(tmpV.x, tmpV.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (there === 'desk' ? 1 : .8) * (1 - R.dim * .7) * R.at.c;
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || R.dimD || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
   R.canvas.style.opacity = String(1 - Math.max(R.fade, R.xf));
   R.renderer.render(R.scene, R.camera);
@@ -980,13 +946,13 @@ export function init(canvas, cb) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.debug.checkShaderErrors = false;
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d0704);
   scene.fog = new THREE.Fog(0x0d0704, 12, 30);
-  const camera = new THREE.PerspectiveCamera(44, 1, .05, 80);
+  const camera = new THREE.PerspectiveCamera(44, 1, .08, 160);
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, GRAV, 0) });
   world.allowSleep = true; world.broadphase = new CANNON.SAPBroadphase(world);
   const physMat = new CANNON.Material('m'); world.addContactMaterial(new CANNON.ContactMaterial(physMat, physMat, { friction: .45, restitution: .22 }));
   world.defaultContactMaterial.friction = .45;
   R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
-    insetTop: 120, insetBot: 100, mode: 'library', view: 'room', xf: 0, xfading: false, modeT: 1, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true };
+    insetTop: 120, insetBot: 100, deskIn: [70, 240], fov: 44, hoopX: Hoop.HX, mode: 'library', view: 'room', w: Hall.only('room'), nudge: 0, dt: 0, xf: 0, xfading: false, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true };
   R.gov = governor(() => R.renderer.getPixelRatio(), v => { R.renderer.setPixelRatio(v); fitCamera(); }, Math.min(devicePixelRatio || 1, 1.4));
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex() };
   R.bookVisual = bookVisual; R.poseCovers = poseCovers;
@@ -1004,7 +970,7 @@ export function init(canvas, cb) {
   Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, drop: () => { if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } R.follow = null; R.scrollVel = 0; }, toppers: () => Case.toppers(TOP_Y), settled: () => { R.settled = true; emitOrder(); },
     shelve: (b, slot) => { placeOnShelf(b, slot); ensureRows(); relayoutShelf(); } });
   R.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  reflections(R.renderer); buildCase(4); applyViewSettings();
+  Hall.setup(R); reflections(R.renderer); buildCase(4);
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
@@ -1061,12 +1027,17 @@ export function gather() {
   if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) R.q.wreck.top = true;
   if (Quake.wrecked(R) || [...R.books.values()].some(b => b.state === 'loose') || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
-export function setInsets(top, bot, hoop) { if (!R) return; R.insetHoop = hoop || 0; R.insetTop = top; R.insetBot = bot; fitCamera(); }
-export function setMode(m, instant) {
-  if (!R) return; R.mode = m;
-  if (instant) { R.view = m === 'hoops' ? 'hoops' : m === 'home' ? 'nook' : m === 'repair' ? 'desk' : 'room'; if (R.view === 'desk') ensureDesk(); if (R.view === 'hoops') ensureHoop(); if (R.view === 'nook') ensureNook(); showView(); applyViewSettings(); }
-  if (m === 'hoops') ensureHoop();
+// how much of the screen the controls cover, for whichever view is on
+export function setInsets(top, bot, hoop) { if (!R) return; if (R.mode === 'repair') R.deskIn = [top, bot]; else if (R.mode === 'hoops') R.insetHoop = hoop || 0; else if (R.mode === 'library') { R.insetTop = top; R.insetBot = bot; } fitCamera(); }
+// go to another part of the room. The camera takes `ms` to get there (`out`: it's already moving, so it only slows down)
+export function setMode(m, instant, ms, out) {
+  if (!R) return; if (R.mode !== m) { R.panMs = ms || 800; R.panOut = !!out; } R.mode = m;
+  if (instant) goTo(VIEW[m] || 'room'); if (m === 'hoops') ensureHoop();
 }
+// a sideways swipe drags the camera along with your finger; `k` is how much of the screen it has crossed (to the left is minus)
+export function slide(k) { if (R && !R.calm) { Hall.drag(R, k, v => v === 'room' || !!R[v]); wake(300); } }
+export function slideBack(ms) { if (R && R.slide) Hall.start(R, R.view, ms, true); }
+export function where() { return R ? { view: R.view, w: { ...R.w }, pan: !!R.pan, seen: { ...R.seen }, warmed: !!R.warmed } : null; }
 export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }
 export function hoopReset() { if (R && R.hoop) { Hoop.resetGame(R.hoop); hoopEvt({ type: 'reset' }); } }
 export function hoopState() { return R && R.hoop ? Hoop.hoopStats(R.hoop) : null; }
@@ -1089,7 +1060,7 @@ export function mess() { return R ? R.q.told : ''; }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
 export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }
 // the repair desk. `info` is a book like the ones given to setBooks (it doesn't have to be on the shelf)
-export function deskReady() { return !!(R && R.desk && R.view === 'desk' && !R.xf); }
+export function deskReady() { return !!(R && R.desk && R.view === 'desk' && !R.xf && !R.pan); }
 export function deskBook(info, where) {
   if (!R) return; const D = ensureDesk(); if (!info) { Desk.setBook(D, null); return; }
   const b = makeBook(info), heap = !!(b.ash || b.ate), sc = heap ? .4 : .27, hold = new THREE.Group(); R.scene.remove(b.plate); hold.add(b.grp); b.grp.position.set(0, heap ? b.h / 2 * sc : 0, 0); b.grp.quaternion.identity(); b.grp.scale.setScalar(sc);

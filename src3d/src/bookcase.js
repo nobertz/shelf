@@ -1,14 +1,15 @@
 // The bookcase: carved mahogany with fluted pilasters, candle sconces and a dentil cornice, built from separate boards so
 // it can come apart (quake.js), the panelled wall behind it, and the old things that stand on top.
 import * as THREE from 'three';
-import { MAHOGANY, DARK, PANEL, BRASS, woodMat, follow, archPath, floorMat, brassMat, cloth, plank, merge, around, straight, panelling, lathe, PROFILE, sconce, beamMat, rugTex } from './room.js';
+import { MAHOGANY, DARK, PANEL, BRASS, woodMat, follow, archPath, brassMat, cloth, plank, merge, around, straight, panelling, lathe, PROFILE, sconce, beamMat, rugTex } from './room.js';
 
 export const LIP = .165;        // height of a shelf's front edge, where the progress marks go
+export const WALL_Z = -.54;     // the wall behind it, which Home and the Desk share
 export const TOP = .4;          // from the top shelf's ceiling to the top of the cornice
 let M;
 export function mats() {
   if (M) return M;
-  return (M = { wood: woodMat(MAHOGANY, .4, .6), inside: Object.assign(woodMat(0x80502f, .7, 0), { bumpMap: null }), wall: woodMat(0x36221a, .62, 0), floor: floorMat(2.6, 5.2, 0x4a3629, .5), rug: new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 }) });
+  return (M = { wood: woodMat(MAHOGANY, .4, .6), inside: Object.assign(woodMat(0x80502f, .7, 0), { bumpMap: null }), wall: woodMat(0x36221a, .62, 0), rug: new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 }) });
 }
 // the shade inside each bay: dark in the corners and under the shelf above
 function shadeMat(rows, w, x) {
@@ -51,12 +52,11 @@ export function boards(c) {
   return out;
 }
 // the wall and floor. These stay put whatever happens to the bookcase
-export function surroundings(c, floorY, glow, lights) {
-  const { W, D } = c, m = mats(), G = new THREE.Group(), z = -D / 2 - .23, top = 4.4, w = W + 8, add = (g, mt, x, y, zz) => { const q = new THREE.Mesh(g, mt); q.position.set(x, y, zz); q.receiveShadow = true; q.renderOrder = 3;   /* drawn after the bookcase, so the part it hides costs nothing */ G.add(q); return q; };
-  const tiers = [[floorY + .42, floorY + 1.75]]; for (let y = floorY + 2.12; y < top - .5; y += 2.72) tiers.push([y, Math.min(top, y + 2.5)]);
-  add(merge([panelling(-w / 2, w / 2, floorY, top + 1, z, 8, tiers, 2), straight(PROFILE.base(1.7), -w / 2, w / 2, floorY, z), straight([[0, 0, 1], [.05, .01], [.08, .04], [.05, .07, 1], [.11, .08], [.12, .11], [.1, .14, 1], [0, .14]], -w / 2, w / 2, floorY + 1.84, z)]), m.wall, 0, 0, 0);
+export function surroundings(c, floorY, top, glow, lights) {
+  const { W, D } = c, m = mats(), G = new THREE.Group(), z = WALL_Z, w = W + 8, add = (g, mt, x, y, zz) => { const q = new THREE.Mesh(g, mt); q.position.set(x, y, zz); q.receiveShadow = true; q.renderOrder = 3;   /* drawn after the bookcase, so the part it hides costs nothing */ G.add(q); return q; };
+  const tiers = [[floorY + .42, floorY + 1.75]]; for (let y = floorY + 2.12; y < top - 1.5; y += 2.72) tiers.push([y, Math.min(top - 1, y + 2.5)]);
+  add(merge([panelling(-w / 2, w / 2, floorY, top, z, 8, tiers, 2), straight(PROFILE.base(1.7), -w / 2, w / 2, floorY, z), straight([[0, 0, 1], [.05, .01], [.08, .04], [.05, .07, 1], [.11, .08], [.12, .11], [.1, .14, 1], [0, .14]], -w / 2, w / 2, floorY + 1.84, z)]), m.wall, 0, 0, 0);
   for (const [x, r, k] of [[-1.1, .5, .035], [.5, .45, .025]]) { const b = add(new THREE.PlaneGeometry(1.1, 7), beamMat(0xffc27a, k * 1.5), x, .6, z + .5 + x * .1); b.rotation.z = -r; b.receiveShadow = false; }
-  const fl = add(new THREE.PlaneGeometry(w, 24), m.floor, 0, floorY, z + 12); fl.rotation.x = -Math.PI / 2;
   const rug = add(new THREE.CircleGeometry(2.05, 72), m.rug, 0, floorY + .006, 3.1); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.12, 1, 1);
   // candles on the wall, either side of the bookcase
   for (let y = -.95; y > floorY + 1.6; y -= c.P * 2) for (const s of [-1, 1]) { const q = sconce(lights, glow, 1.45); q.position.set(s * (W / 2 + c.SIDE + .25), y, z + .03); q.renderOrder = 3; G.add(q); }

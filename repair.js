@@ -68,7 +68,7 @@ const Repair=(()=>{
   function render(v){
     if(now&&$('#rpDlg'))return;          // he's busy: leave the scene alone
     const l=broken(),key=l.length?'hello':'clean';if(saidFor!==key||!say){say=pick(key);saidFor=key;}
-    v.innerHTML=`<div class="hdr"><h1 class="big">Repair</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p>${l.length?`<div class="rlist">${l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join('')}</div>`:'<p class="rnone">Books you burn, soak, tear or feed to the dog end up here.</p>'}</div>`;
+    v.innerHTML=`<div class="hdr"><h1 class="big">Desk</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p>${l.length?`<div class="rlist">${l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join('')}</div>`:'<p class="rnone">Books you burn, soak, tear or feed to the dog end up here.</p>'}</div>`;
     if(L3.ok&&!now){D('deskMood',l.length?'idle':'greet');}
   }
   // how much of the screen he has to himself
@@ -149,7 +149,7 @@ const Repair=(()=>{
   // from anywhere else in the app: shut the book, go to his desk and hand it over
   async function bring(b){
     if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();putBack(true);
-    SET.tab='repair';saveSettings();window.render();$('#view').scrollTop=0;setTimeout(()=>{if(SET.tab==='repair'&&!R.open)visit(book(b.id));},350);
+    goTab('repair');setTimeout(()=>{if(SET.tab==='repair'&&!R.open)visit(book(b.id));},350);
   }
   return{render,click,scene,leave,visit,bring,insets,label,kinds,severity,script,busy:()=>!!now};
 })();

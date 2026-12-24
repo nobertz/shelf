@@ -124,9 +124,12 @@ svg{display:block}
 .cdot.on{outline:2px solid #fff;outline-offset:2px}
 .sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
-@keyframes slideL{from{opacity:.3;transform:translateX(40px)}}
-@keyframes slideR{from{opacity:.3;transform:translateX(-40px)}}
-#view.slideL{animation:slideL .22s ease-out}#view.slideR{animation:slideR .22s ease-out}
+/* Home, Shelf and Desk are one room: what's on the page slides along with the camera (goTab, slideMove) */
+@keyframes sl{from{transform:translate3d(var(--a),0,0)}to{transform:translate3d(var(--b),0,0)}}
+@keyframes vout{to{opacity:0}}
+#view.sl>*,#view.gview>*{animation:sl var(--ms) var(--ez) both}#view.sl{animation:fade var(--ms) var(--ez) both}#view.gview{animation:vout var(--ms) var(--ez) both}
+#view.gview,#view.gview *{pointer-events:none!important}#view.sl *,#view.gview *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#view.drag>*{transform:translate3d(var(--sx),0,0)}#view.back>*{transform:none;transition:transform .32s cubic-bezier(.33,1,.68,1)}
 .sheet{position:absolute;left:0;right:0;bottom:0;top:calc(var(--st) + 36px);background:#1c1c1e;border-radius:14px 14px 0 0;display:flex;flex-direction:column;animation:up .3s cubic-bezier(.2,.85,.25,1)}
 .sheet.half{top:auto;max-height:82vh}
 @keyframes up{from{transform:translateY(100%)}}
@@ -392,23 +395,24 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .sct.soon::after{box-shadow:none;border:1.5px dashed rgba(240,196,106,.24)}
 .sct.soon:active{transform:none}
 /* ===== a book taken off the shelf: it hovers on the left (drawn in 3D), with its settings beside it ===== */
-#upb{position:fixed;inset:0;z-index:14;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:calc(var(--st) + 16px) 16px calc(var(--sb) + 86px);animation:upin .3s .22s both}
+#upb{position:fixed;inset:0;z-index:14;display:flex;flex-direction:column;gap:14px;padding:calc(var(--st) + 22px) 16px calc(var(--sb) + 78px);animation:upin .3s .22s both}
 @keyframes upin{from{opacity:0;transform:translateY(12px)}}
 #upb.out{opacity:0;transition:opacity .16s;pointer-events:none}
 #upb.flat{background:radial-gradient(ellipse 120% 60% at 50% 0,rgba(94,56,26,.55),transparent 70%),rgba(13,7,4,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:fade .2s}
 body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
-.up-r{display:flex;align-items:center;gap:14px;width:100%;max-width:520px;margin:0 auto}
+.up-h{width:100%;max-width:560px;margin:0 auto;text-align:center}
+.up-r{flex:1;min-height:0;display:flex;align-items:center;gap:14px;width:100%;max-width:520px;margin:0 auto}
 .up-s{flex:0 0 42%;aspect-ratio:1/1.5}.up-s .bk{width:100%;border-radius:4px 7px 7px 4px;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.65)}.up-s img{display:block;width:100%}.up-s .ph{width:auto;height:auto;aspect-ratio:1/1.45;display:grid;place-items:center;padding:10px;text-align:center;border-radius:4px 7px 7px 4px;background:linear-gradient(135deg,#5a2c17,#3a1a0c);color:var(--gold);font:600 15px/1.25 var(--serif)}
-.up-i{flex:1;min-width:0}
-.up-t{margin:0 2px;font:700 21px/1.15 var(--serif);color:var(--parch);letter-spacing:-.2px;text-shadow:0 1px 8px #000,0 0 2px #000;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.up-a{margin:4px 2px 0;color:#d9c3a3;font:italic 500 15px/1.25 var(--serif);text-shadow:0 1px 6px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.up-p{margin:7px 2px 0;color:var(--gold);font-size:13px;font-weight:600;text-shadow:0 1px 6px #000}.up-p span{color:#d9c3a3;font-weight:500}
-.up-m{margin-top:12px;border-radius:16px;overflow:hidden;background:rgba(38,21,10,.94);border:1px solid var(--line);box-shadow:0 12px 28px rgba(0,0,0,.5)}
-.up-m button{display:flex;align-items:center;gap:10px;width:100%;min-height:45px;padding:0 13px;color:var(--parch);font-size:15px;font-weight:500;text-align:left;white-space:nowrap}.up-m button+button{border-top:1px solid rgba(240,196,106,.14)}.up-m svg{width:21px;height:21px;flex:none;color:var(--gold)}.up-m button:active{background:rgba(240,196,106,.14)}.up-m .on{color:var(--gold)}.up-m .on svg{fill:currentColor}.up-m .fix{color:#2a1608;background:var(--gold);font-weight:600}.up-m .fix svg{color:#2a1608}
+.up-i{flex:1;min-width:0;max-height:100%;display:flex}
+.up-t{margin:0;font:700 31px/1.12 var(--serif);color:var(--parch);letter-spacing:-.4px;text-shadow:0 2px 12px #000,0 0 3px #000;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.up-t.long{font-size:25px}
+.up-a{margin-top:5px;color:#e3cfb0;font:italic 500 17px/1.25 var(--serif);text-shadow:0 1px 8px #000,0 0 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up-p{margin-top:6px;color:var(--gold);font-size:14px;font-weight:600;text-shadow:0 1px 8px #000,0 0 2px #000}.up-p span{color:#e3cfb0;font-weight:500}
+.up-m{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:rgba(38,21,10,.94);border:1px solid var(--line);box-shadow:0 12px 28px rgba(0,0,0,.5)}
+.up-m button{flex:0 1 50px;min-height:36px;display:flex;align-items:center;gap:10px;width:100%;padding:0 13px;color:var(--parch);font-size:15px;font-weight:500;text-align:left;white-space:nowrap}.up-m button+button{border-top:1px solid rgba(240,196,106,.14)}.up-m svg{width:21px;height:21px;flex:none;color:var(--gold)}.up-m button:active{background:rgba(240,196,106,.14)}.up-m .on{color:var(--gold)}.up-m .on svg{fill:currentColor}.up-m .fix{color:#2a1608;background:var(--gold);font-weight:600}.up-m .fix svg{color:#2a1608}.up-m .rm1,.up-m .rm1 svg{color:#ff9a86}
 .up-b{display:flex;flex-direction:column;gap:10px;width:100%;max-width:520px;margin:0 auto}
-.up-b button{min-height:52px;border-radius:26px;font-size:18px;font-weight:700}.up-go{background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 6px 18px rgba(0,0,0,.5)}.up-go:active{filter:brightness(.92)}.up-b .up-x{min-height:46px;font-size:16px;font-weight:600;color:var(--gold);background:rgba(38,21,10,.9);border:1px solid rgba(240,196,106,.34)}
-.up-say{width:100%;max-width:520px;margin:0 auto -6px;color:var(--parch);font:500 16px/1.38 var(--serif);text-shadow:0 1px 6px #000}
-@media (max-height:640px){#upb{gap:14px}.up-m button{min-height:40px}.up-t{font-size:19px;-webkit-line-clamp:2}.up-b button{min-height:46px}.up-b{flex-direction:row}.up-b button{flex:1}}
+.up-b button{min-height:54px;border-radius:27px;font-size:18px;font-weight:700}.up-go{background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 6px 18px rgba(0,0,0,.5)}.up-go:active{filter:brightness(.92)}.up-b .up-x{min-height:46px;font-size:16px;font-weight:600;color:var(--gold);background:rgba(38,21,10,.9);border:1px solid rgba(240,196,106,.34)}
+.up-say{width:100%;max-width:520px;margin:0 auto;color:var(--parch);font:500 16px/1.38 var(--serif);text-shadow:0 1px 6px #000}
+@media (max-height:640px){#upb{gap:10px;padding-top:calc(var(--st) + 12px)}.up-t{font-size:23px}.up-b button{min-height:46px}.up-b{flex-direction:row}.up-b button{flex:1}}
 /* ===== Home (v48): the window up top, then today at a glance and a tile for everything else ===== */
 #view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) 190px,rgba(13,7,4,.55) 340px,rgba(13,7,4,.66))!important}
 #view.dash{padding-bottom:calc(var(--sb) + 80px)!important}
@@ -606,12 +610,12 @@ body.opening3d #mess{display:none}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=54"></script>
-<script src="books.js?v=54"></script>
-<script src="stats.js?v=54"></script>
-<script src="repair.js?v=54"></script>
-<script src="arrange.js?v=54"></script>
-<script src="lib3d.js?v=54" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=55"></script>
+<script src="books.js?v=55"></script>
+<script src="stats.js?v=55"></script>
+<script src="repair.js?v=55"></script>
+<script src="arrange.js?v=55"></script>
+<script src="lib3d.js?v=55" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1040,7 +1044,7 @@ async function exportNotes(b){
   else copyText(text);
 }
 function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied'),()=>{download(new Blob([t],{type:'text/plain'}),'notes.txt');});}
-async function resetProgress(b){b.lastPage=0;b.lastOffset=0;b.progress=0;b.finished=false;b.lastOpenedAt=0;await saveBook(b);render();toast('Progress reset');}
+async function resetProgress(b){const was=(({lastPage,lastOffset,progress,finished,lastOpenedAt})=>({lastPage,lastOffset,progress,finished,lastOpenedAt}))(b);b.lastPage=0;b.lastOffset=0;b.progress=0;b.finished=false;b.lastOpenedAt=0;await saveBook(b);render();toast('Progress reset',{action:{label:'Undo',on:async()=>{Object.assign(b,was);await saveBook(b);render();}}});}
 
 // what's behind More beside a book taken off the shelf. The list view's ••• has the main settings as well
 const moreItems=b=>[
@@ -1118,7 +1122,7 @@ async function storageSheet(){
 /* ================= rendering: views ================= */
 function render(){
   l3Init();if(SET.tab!=='repair')Repair.leave();
-  const v=$('#view');
+  const v=$('#view');v.classList.remove('sl');
   if(SET.tab==='home')renderHome(v);else if(SET.tab==='search')renderSearch(v);else if(SET.tab==='hoops')renderHoops(v);else if(SET.tab==='repair')Repair.render(v);else renderLibrary(v);
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
@@ -1139,7 +1143,7 @@ function renderTabbar(){
     nb.innerHTML=`<div class="selfoot" style="position:static;flex:1"><button data-s="coll" ${n?'':'disabled'}>${I.folder}Add to…</button><button data-s="want" ${n?'':'disabled'}>${I.plusc}Want to Read</button><button data-s="fin" ${n?'':'disabled'}>${I.checkc}Finished</button><button class="d" data-s="del" ${n?'':'disabled'}>${I.trash}Remove</button></div>`;
     return;
   }
-  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Library</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.wrench}Repair</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
+  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Shelf</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.wrench}Desk</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
@@ -1155,7 +1159,7 @@ function renderLibrary(v){
   else if(false)body=`<div class="grid">${list.map(b=>`<div class="gcell" data-id="${b.id}"><div class="gcover">${coverImg(b)}</div>${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="gfoot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?'':`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div>`).join('')}</div>`;
   else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(Arrange.editable(SET.coll)?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
   const cs=$('.chips',v),cx=cs?cs.scrollLeft:null;
-  v.innerHTML=`<div class="hdr"><h1 class="big">Library</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`${L3.ok?`<button class="round" data-gotab="hoops" aria-label="Play Hoops">${I.hoop}</button>`:''}<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
+  v.innerHTML=`<div class="hdr"><h1 class="big">Shelf</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`${L3.ok?`<button class="round" data-gotab="hoops" aria-label="Play Hoops">${I.hoop}</button>`:''}<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
    ${sel?`<div class="subhdr"><span>${sel.size} selected${Arrange.editable(SET.coll)&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${sel.size&&sel.size===list.length?'Deselect All':'Select All'}</button></div>`:''}
    ${BOOKS.length?`<div class="chips">${chips}</div>`:''}${body}`;
   // the row of chips stays where you'd scrolled it, with the chosen one in view
@@ -1209,7 +1213,7 @@ function onViewClick(e){
   if(SET.tab==='home'&&Stats.click(t))return;if(SET.tab==='repair'&&Repair.click(t))return;
   const coll=t.closest('[data-coll]');
   if(coll){pressChip(coll.dataset.coll);return;}
-  const gt=t.closest('[data-gotab]');if(gt){SET.tab=gt.dataset.gotab;saveSettings();render();return;}
+  const gt=t.closest('[data-gotab]');if(gt){goTab(gt.dataset.gotab);return;}
   const gc=t.closest('[data-gocoll]');if(gc){SET.tab='library';pressChip(gc.dataset.gocoll);$('#view').scrollTop=0;return;}
   const ao=t.closest('[data-open]');if(ao){openBook(ao.dataset.open,+ao.dataset.page);return;}
   const act=t.closest('[data-a]')?.dataset.a;
@@ -1239,7 +1243,7 @@ function onViewClick(e){
 function onTabClick(e){
   closePicker();putBack(true);
   const tb=e.target.closest('[data-tab]');
-  if(tb){SET.tab=tb.dataset.tab;S.select=null;saveSettings();render();$('#view').scrollTop=0;if(SET.tab==='search')setTimeout(()=>$('#q')?.focus(),60);return;}
+  if(tb){goTab(tb.dataset.tab);if(SET.tab==='search')setTimeout(()=>$('#q')?.focus(),60);return;}
   const s=e.target.closest('[data-s]');if(!s||!S.select)return;const ids=[...S.select];if(!ids.length)return;
   if(s.dataset.s==='coll')collPicker(ids);
   if(s.dataset.s==='want')toggleWant(ids,true).then(()=>toast('Added to Want to Read'));
@@ -1258,7 +1262,8 @@ function l3Init(){
       onOrder:(c,order,loose,slots)=>Arrange.moved(c,order,loose,slots),
       onOffer:id=>{const c=SET.coll,b=book(id);if(b)toast(`“${b.title}” isn’t in ${collName(c)}`,{action:{label:'Add it',on:async()=>{if(!(b.colls||[]).includes(c)){Arrange.put(c,[id],true);b.colls=[...(b.colls||[]),c];await saveBook(b);}render();}}});},
       onHold:on=>{document.body.classList.toggle('holding3d',on);},
-      onSwipe:dir=>switchTab(dir),
+      onSwipe:()=>goTab('library'),   // (out of Hoops)
+      onSlide:dx=>slideMove(dx),onSlideEnd:(dx,v)=>slideEnd(dx,v),
       onHoop:(ev,st)=>hoopHud(ev,st),
       onDesk:ev=>Repair.scene(ev),
       onThump:(k,p)=>{if(!SET.sceneSound||!window.Hearth)return;const s=Hearth.snd;if(k==='knock'&&s.ctx&&!s.ok())setTimeout(()=>s.shelf(k,p),140);else s.shelf(k,p);},   // (the first sound has to wait for the audio to wake up)
@@ -1297,13 +1302,14 @@ function ensureFx(){
   if(lib&&L3.want&&!SET.tipHit){SET.tipHit=1;saveSettings();setTimeout(()=>{if(SET.tab==='library'&&!R.open)toast('New: knock on the bookcase. Hold to hit it harder',{ms:4200});},900);}
   $('#stage').classList.toggle('on',use);
   if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
-  Lib3D.setMode(SET.tab==='hoops'?'hoops':SET.tab==='repair'?'repair':lib&&L3.want?'library':'home');
+  // (Search has no place of its own, so the camera stays where it is)
+  if(SET.tab!=='search'||!L3.moded){Lib3D.setMode(SET.tab==='search'?'library':SET.tab,!L3.moded,L3.ms,L3.out);L3.moded=true;}
   Lib3D.setActive(!document.hidden&&!$('#picker:not(.out)'));
 }
 document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden&&!$('#picker:not(.out)'));});
 function renderHoops(v){
   if(!L3.ok){v.innerHTML=`<div class="hdr"><h1 class="big">Hoops</h1></div><div class="empty-s">Hoops needs 3D graphics, which aren’t available on this device right now.</div>`;return;}
-  v.innerHTML=`<div class="hdr"><div class="hbtns"><button class="round" data-gotab="library" aria-label="Back to Library">${I.back}</button><h1 class="big">Hoops</h1></div><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
+  v.innerHTML=`<div class="hdr"><div class="hbtns"><button class="round" data-gotab="library" aria-label="Back to the Shelf">${I.back}</button><h1 class="big">Hoops</h1></div><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
   <div class="hud"><div class="hs"><b id="hScore">0</b><span>Score</span></div><div class="hs"><b id="hStreak">0</b><span>Streak</span></div><div class="hs"><b id="hBest">${SET.hoopBest||0}</b><span>Best</span></div></div>
   <div class="spotbar"><button data-a="hprev" aria-label="Previous spot">‹</button><span id="hSpot">Free throw</span><button data-a="hnext" aria-label="Next spot">›</button></div>
   <div id="hMsg" class="hmsg"></div><div class="htip">Flick a book upward to shoot · swipe sideways to leave</div>`;
@@ -1323,10 +1329,33 @@ function hoopHud(ev,st){
   if(txt){m.textContent=txt;m.className='hmsg '+cls;void m.offsetWidth;m.classList.add('show');clearTimeout(hMsgT);hMsgT=setTimeout(()=>m.classList.remove('show'),1100);}
   const tip=document.querySelector('.htip');if(tip&&st.att>0)tip.style.opacity='0';
 }
-function switchTab(dir){
-  let n;if(SET.tab==='hoops')n=TAB_ORDER.indexOf('library');else{const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;n=k+dir;if(n<0||n>=TAB_ORDER.length)return;}
-  SET.tab=TAB_ORDER[n];saveSettings();render();const v=$('#view');v.scrollTop=0;
-  v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dir>0?'slideL':'slideR');
+
+/* ===== moving along the wall ===== */
+// Home, the Shelf and the Desk are one room (hall.js), so going from one to the next slides the page along with the camera.
+// A sideways swipe takes both with your finger. Search, Hoops and reduced motion just switch.
+const canSlide=()=>L3.ok&&!REDUCED&&!R.open&&!S.select&&TAB_ORDER.includes(SET.tab);
+let slideT=0;
+function goTab(t,dx=0){
+  const a=TAB_ORDER.indexOf(SET.tab),b=TAB_ORDER.indexOf(t),v=$('#view'),go=canSlide()&&b>=0&&a!==b,W=innerWidth,top=v.scrollTop;let g=null;
+  $('#view.gview')?.remove();clearTimeout(slideT);v.classList.remove('drag','back','sl');
+  L3.out=!!dx;L3.ms=Math.round((dx?340+440*Math.max(0,1-Math.abs(dx)/W):800)*(Math.abs(a-b)>1?1.35:1));
+  if(go){
+    g=v.cloneNode(true);$$('[id]',g).forEach(e=>e.removeAttribute('id'));g.classList.add('gview');g.setAttribute('aria-hidden','true');
+    const s=b>a?1:-1;for(const[e,p,q]of[[g,dx,-s*W],[v,s*W+dx,0]])for(const[k,x]of[['--a',p+'px'],['--b',q+'px'],['--ms',L3.ms+'ms'],['--ez',dx?'cubic-bezier(.33,1,.68,1)':'cubic-bezier(.65,0,.35,1)']])e.style.setProperty(k,x);
+  }
+  SET.tab=t;S.select=null;saveSettings();render();v.scrollTop=0;
+  if(go){v.after(g);g.scrollTop=top;v.classList.add('sl');slideT=setTimeout(()=>{g.remove();v.classList.remove('sl');},L3.ms+80);}
+}
+// dx: how far your finger has gone sideways
+function slideMove(dx){
+  if(!canSlide()||$('#view.gview'))return;const n=TAB_ORDER.indexOf(SET.tab)+(dx<0?1:-1),v=$('#view');
+  v.classList.remove('back','sl');v.classList.add('drag');v.style.setProperty('--sx',(TAB_ORDER[n]?dx:dx*.2)+'px');Lib3D.slide(-dx/innerWidth);
+}
+// vx: how fast it was going when you let go (px/s), or null if the swipe was interrupted
+function slideEnd(dx,vx){
+  const v=$('#view'),k=TAB_ORDER.indexOf(SET.tab),t=k<0||S.select||R.open?null:TAB_ORDER[k+(dx<0?1:-1)],far=canSlide()?innerWidth*.3:50;
+  if(t&&vx!=null&&(Math.abs(dx)>far&&vx*dx>-60*Math.abs(dx)||Math.abs(dx)>22&&Math.abs(vx)>280&&vx*dx>0)){closePicker();putBack(true);goTab(t,v.classList.contains('drag')?dx:0);return;}
+  if(v.classList.contains('drag')){v.classList.remove('drag');v.classList.add('back');setTimeout(()=>v.classList.remove('back'),340);Lib3D.slideBack(320);}
 }
 
 /* ===== a book taken off the shelf ===== */
@@ -1335,12 +1364,12 @@ function switchTab(dir){
 let upId=null,upCard=null;
 function takeOut(id,card){
   const b=book(id);if(!b||R.open||$('#upb:not(.out)')||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#upb')?.remove();
-  upId=id;upCard=card;const u=el(`<section id="upb" role="dialog" aria-label="${esc(b.title)}"><div class="up-r"><div class="up-s"></div><div class="up-i"></div></div><p class="up-say" hidden></p><div class="up-b"></div></section>`);
+  upId=id;upCard=card;const u=el(`<section id="upb" role="dialog" aria-label="${esc(b.title)}"><div class="up-h"></div><div class="up-r"><div class="up-s"></div><div class="up-i"></div></div><p class="up-say" hidden></p><div class="up-b"></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;u.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   u.addEventListener('click',e=>{
     if(!fresh&&e.detail)return;const b=book(id);if(!b)return;const at=e.target.closest('[data-up]'),a=at?.dataset.up;
-    if(!at){if(!e.target.closest('.up-s,.up-i'))putBack();return;}   // (tapping beside it puts it back too)
+    if(!at){if(!e.target.closest('.up-h>*,.up-s,.up-m'))putBack();return;}   // (tapping beside it puts it back too)
     if(a==='read')pickScene(id,card);
     else if(a==='file')openBook(id);
     else if(a==='back')putBack();
@@ -1349,6 +1378,10 @@ function takeOut(id,card){
     else if(a==='coll')collPicker([id]);
     else if(a==='fin')setFinished([id],!b.finished);
     else if(a==='edit')editDetails(b);
+    else if(a==='share')sharePdf(b);
+    else if(a==='notes')exportNotes(b);
+    else if(a==='reset')resetProgress(b);
+    else if(a==='rm')removeBooks([id]);
     else if(a==='more')openMenu(at,moreItems(b));
   });
   document.body.append(u);drawUp();
@@ -1362,9 +1395,14 @@ function drawUp(){
   const gone=isAshes(b)||isEaten(b),hurt=isDamaged(b),want=(b.colls||[]).includes('want'),mine=COLLS.some(c=>(b.colls||[]).includes(c.id)),pct=Math.max(1,Math.round((b.progress||0)*100));
   const p=hurt?esc(Repair.label(b)):b.finished?'Finished':b.lastOpenedAt?`${pct}% read${b.pages?` <span>· p. ${Math.min(b.pages,(b.lastPage||0)+1)} of ${b.pages}</span>`:''}`:`New${b.pages?` <span>· ${b.pages} page${b.pages===1?'':'s'}</span>`:''}`;
   const row=(k,ic,t,c='')=>`<button data-up="${k}" class="${c}">${ic}${t}</button>`;
-  $('.up-i',u).innerHTML=`<h1 class="up-t">${esc(b.title)}</h1>${b.author&&b.author!=='Unknown Author'?`<div class="up-a">${esc(b.author)}</div>`:''}<div class="up-p">${p}</div><div class="up-m">${hurt&&!gone?row('mend',I.wrench,'Take to Cornelius','fix'):''}${row('want',I.star,'Want to Read',want?'on':'')}${row('coll',I.folder,mine?'Collections':'Add to Collection',mine?'on':'')}${row('fin',I.checkc,b.finished?'Still Reading':'Mark as Finished')}${row('edit',I.pencil,'Title & Cover')}${row('more',I.more,'More')}</div>`;
+  $('.up-h',u).innerHTML=`<h1 class="up-t${b.title.length>34?' long':''}">${esc(b.title)}</h1>${b.author&&b.author!=='Unknown Author'?`<div class="up-a">${esc(b.author)}</div>`:''}<div class="up-p">${p}</div>`;
+  const main=[hurt&&!gone&&row('mend',I.wrench,'Take to Cornelius','fix'),row('want',I.star,'Want to Read',want?'on':''),row('coll',I.folder,mine?'Collections':'Add to Collection',mine?'on':''),row('fin',I.checkc,b.finished?'Still Reading':'Mark as Finished'),row('edit',I.pencil,'Title & Cover')].filter(Boolean);
+  const rest=[b.hasFile&&row('share',I.share,'Share the File'),row('notes',I.note,'Export Notes'),(b.lastOpenedAt||b.finished)&&row('reset',I.undo,'Reset Progress'),row('rm',I.trash,'Remove','rm1')].filter(Boolean);
+  $('.up-i',u).innerHTML=`<div class="up-m">${main.join('')}${rest.join('')}</div>`;
   const say=$('.up-say',u);say.hidden=!gone&&b.hasFile;say.textContent=gone?`${isAshes(b)?'It burned to ashes':'The dog ate it'}, so there’s nothing left to read. Cornelius can put it back together. He won’t be happy about it.`:`The ${FMT_NAME[bookFmt(b)]||'file'} for this book isn’t on your phone. Choose it again to carry on where you were.`;
   $('.up-b',u).innerHTML=`${gone?'<button class="up-go" data-up="mend">Take to Cornelius</button>':b.hasFile?'<button class="up-go" data-up="read">Read This Book</button>':'<button class="up-go" data-up="file">Choose the File</button>'}<button class="up-x" data-up="back">Put Back</button>`;
+  // on a short screen the last few go behind More
+  if($('.up-r',u).clientHeight<(main.length+rest.length)*39)$('.up-m',u).innerHTML=main.join('')+row('more',I.more,'More');
   if(u.classList.contains('flat'))$('.up-s',u).innerHTML=`<div class="bk">${coverImg(b)}</div>`;else if(window.Lib3D&&L3.ok)Lib3D.showAt(upRect());
 }
 // `now`: straight back, because something else is about to happen. `keep`: only the settings go, as the book is about to open
@@ -1382,7 +1420,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=54)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=55)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1404,8 +1442,8 @@ async function openBookFx(id,card){
   if(isEaten(b)){eatenPrompt(b);return;}
   if(REDUCED||!b.hasFile||!L3.ok){if(L3.ok)Lib3D.putBack(true);openBook(id);return;}
   if(!(SET.tab==='library'&&L3.want)){
-    // from Home: jump the camera to the shelf first so the book flies out of the bookcase
-    SET.tab='library';saveSettings();render();await new Promise(r=>setTimeout(r,720));
+    // from Home: take the camera to the shelf first so the book flies out of the bookcase
+    goTab('library');await new Promise(r=>setTimeout(r,REDUCED?720:900));
   }
   document.body.classList.add('opening3d');
   const rd=$('#reader');rd.classList.add('reveal');rd.classList.remove('in');
@@ -1422,18 +1460,20 @@ const TAB_ORDER=['home','library','repair'];
 function initTabSwipe(){
   const v=$('#view');let st=null;
   v.addEventListener('touchstart',e=>{
-    if(e.touches.length!==1||S.select||R.open){st=null;return;}
-    const t=e.target;if(t.closest('.chips,.shelf,input,textarea,.handle')){st=null;return;}
-    st={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()};
+    if(st&&st.on)slideEnd(st.dx,null);st=null;if(e.touches.length!==1||S.select||R.open||!TAB_ORDER.includes(SET.tab))return;
+    if(e.target.closest('.chips,.shelf,.rlist,input,textarea,.handle'))return;
+    const c=e.touches[0];st={x:c.clientX,y:c.clientY,on:false,no:false,dx:0,h:[]};
   },{passive:true});
-  v.addEventListener('touchend',e=>{
-    if(!st)return;const c=e.changedTouches[0],dx=c.clientX-st.x,dy=c.clientY-st.y,dt=Date.now()-st.t;st=null;
-    if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.6||dt>700)return;
-    const k=TAB_ORDER.indexOf(SET.tab);if(k<0)return;
-    const n=k+(dx<0?1:-1);if(n<0||n>=TAB_ORDER.length)return;
-    SET.tab=TAB_ORDER[n];saveSettings();render();v.scrollTop=0;
-    v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dx<0?'slideL':'slideR');
-  },{passive:true});
+  v.addEventListener('touchmove',e=>{
+    if(!st||st.no)return;const c=e.touches[0],dx=c.clientX-st.x,dy=c.clientY-st.y;
+    if(!st.on){if(Math.hypot(dx,dy)<9)return;if(Math.abs(dx)<Math.abs(dy)*1.5){st.no=true;return;}st.on=true;}
+    if(e.cancelable)e.preventDefault();st.h.push([c.clientX,e.timeStamp]);if(st.h.length>12)st.h.shift();st.dx=dx-Math.sign(dx)*9;slideMove(st.dx);
+  },{passive:false});
+  const end=e=>{
+    const q=st;st=null;if(!q||!q.on)return;const l=q.h[q.h.length-1],f=q.h.find(p=>l[1]-p[1]<=100);
+    slideEnd(q.dx,e.type==='touchcancel'?null:e.timeStamp-l[1]>90?0:(l[0]-f[0])/Math.max(16,l[1]-f[1])*1000);
+  };
+  v.addEventListener('touchend',end,{passive:true});v.addEventListener('touchcancel',end,{passive:true});
 }
 /* putting a list in order by dragging the handles (the list view, and Arrange) */
 function dragRow(e,view,done){

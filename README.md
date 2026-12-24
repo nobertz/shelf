@@ -52,7 +52,7 @@ Tap a book and it floats out of the bookcase and hovers in front of you, with it
 
 ## Collections and their order
 
-Press a chip at the top of the Library and its books fly to the top shelf in the order you gave them, wherever they were, even on the floor. The other books wait below, a little darker. Press it again to put everything back in place, and press **All** for your whole library the way you laid it out. Throwing books about or knocking them down never changes an order.
+Press a chip at the top of the Shelf and its books fly to the top shelf in the order you gave them, wherever they were, even on the floor. The other books wait below, a little darker. Press it again to put everything back in place, and press **All** for your whole library the way you laid it out. Throwing books about or knocking them down never changes an order.
 
 - **Set the order** by dragging books on the shelf while the chip is on, or tap **•••** on the chip and pick **Arrange…** for a list. Books you add together go in the order you tapped them.
 - **Want to Read** has an order of its own too, like a queue. Reading, Finished and Not Started go by date.
@@ -62,9 +62,13 @@ Press a chip at the top of the Library and its books fly to the top shelf in the
 
 Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books jump and fall, things slide off the top, and if you keep at it the whole thing goes over. **Put the bookcase back up** returns every book to its spot.
 
+## One room
+
+Home, the Shelf and the Desk stand side by side along one wall. Tap a tab and the camera moves there, or swipe sideways and it follows your finger.
+
 ## Repairs
 
-The **Repair** tab is Cornelius the librarian's desk. Tap a damaged book to hand it over: he's a big, gentle, terribly nervous man who goes through the damage bit by bit, pulls a different face at everything he finds, panics (he faints if it's really bad), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+The **Desk** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, terribly nervous man who goes through the damage bit by bit, pulls a different face at everything he finds, panics (he faints if it's really bad), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
 
 ## Fireplace
 

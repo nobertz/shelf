@@ -110,7 +110,6 @@ function topple(R) {
   body.position.set(F.x, F.y, F.z); R.world.addBody(body);
   for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.visible) { b.fallen = true; b.hp = b.hv = b.tv = b.zo = b.tw = 0; b.back = null; H.setLoose(b, null, null); b.body.allowSleep = false; }
   for (const b of R.books.values()) if (b.state === 'loose' && b.body) b.body.wakeUp();
-  R.scene.fog.near = 40; R.scene.fog.far = 90; const c = R.key.shadow.camera; c.left = -6; c.right = 6; c.top = 7; c.bottom = -7; c.far = 26; c.updateProjectionMatrix();
   say(R, 'creak', 1); notify(R); R.cb.onTopple && R.cb.onTopple(); H.wake(8000);
 }
 function comeApart(R) {
@@ -242,7 +241,7 @@ export function place(R, b, dt) {
 // the view: pulls back and up to take in the mess, and jumps when it lands
 export function camera(R, out) {
   const q = R.q; if (q.cam > 0) {
-    const k = smooth(q.cam), need = R.caseW / 2 + 1.25, d = Math.max(9, need / (Math.tan(R.camera.fov * Math.PI / 360) * R.camera.aspect));
+    const k = smooth(q.cam), need = R.caseW / 2 + 1.25, d = Math.max(9, need / (Math.tan(R.fov * Math.PI / 360) * R.camera.aspect));
     out.p.lerp(v3.set(0, R.floorY + .6 + d * .6, 3.6 + d * .8), k); out.t.lerp(v3.set(0, R.floorY + .1, 3.5), k);
   }
   if (q.shake > .01 && !R.calm) { out.p.x += rnd() * q.shake * .12; out.p.y += rnd() * q.shake * .16; out.t.y += rnd() * q.shake * .08; }
