@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { spinesTex } from './decor.js';
 
-export const WALL = -.95, WEST = 1.85;            // where his wall is, and how far it goes toward the bookcase (hall.js)
+export const WALL = -.95, FROM = 2.93;             // where his wall is, and about how far away you stand (hall.js)
 const TOP = 1.06;                                  // counter top
 const HEAD = new THREE.Vector3(0, 1.61, .015);     // middle of his head when he stands up straight
 const NECK = -.16;                                 // where the head turns, below that
@@ -133,7 +133,7 @@ export function createDesk(R, H) {
   const ball = new THREE.SphereGeometry(1, 28, 20), cyl = new THREE.CylinderGeometry(1, 1, 1, 18);
 
   /* the room */
-  mesh(new THREE.PlaneGeometry(10.5, 6.2), woodMat(new THREE.Color(0x3a2416), 4.5, 2.5, Math.PI / 2, .85), 5.25 - WEST, 3.1, WALL, G, false);
+  mesh(new THREE.PlaneGeometry(10.9, 6.2), woodMat(new THREE.Color(0x3a2416), 4.6, 2.5, Math.PI / 2, .85), 2.58, 3.1, WALL, G, false);
   const spines = spinesTex(), caseM = woodMat(new THREE.Color(0x4a2c16), .5, 2, Math.PI / 2);
   for (const x of [-.95, .95]) { mesh(new THREE.BoxGeometry(1.36, 3.4, .3), caseM, x, 1.7, -.8); mesh(new THREE.PlaneGeometry(1.22, 3.2), std(0xffffff, .85, { map: spines }), x, 1.72, -.645, G, false); }
   // his tools, hung up between the bookcases

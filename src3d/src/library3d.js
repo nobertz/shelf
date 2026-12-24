@@ -495,7 +495,7 @@ function onDown(e) {
     Hoop.hoopDown(R.hoop, e.clientX, e.clientY, e.timeStamp); return;
   }
   if (R.active && !R.opening && R.mode === 'home' && R.view === 'nook') {
-    // Home: the room is just scenery; only sideways swipes (to change tabs) are handled
+    // Home: the room is just scenery for now
     R.canvas.setPointerCapture?.(e.pointerId);
     R.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending', book: null, homeOnly: true }; return;
   }
@@ -527,9 +527,9 @@ function onMove(e) {
   const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
   if (p.mode === 'pending' && Math.hypot(dx, dy) > 9) {
     clearTimeout(p.timer);
-    p.mode = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'hswipe' : 'scroll';
+    // up and down scrolls the shelves. Sideways takes hold of the book your finger is on (only the tabs change section)
+    if (Math.abs(dx) <= Math.abs(dy) * 1.4) p.mode = 'scroll'; else { p.mode = 'none'; if (p.book && !p.homeOnly && !p.heap) startHold(p); }
   }
-  if (p.mode === 'hswipe') { R.cb.onSlide && R.cb.onSlide(dx - Math.sign(dx) * 9); }
   if (p.mode === 'wind' && Math.hypot(dx, dy) > 44) { p.mode = 'none'; R.q.wind = null; }
   if (p.mode === 'scroll' && !p.homeOnly && !p.heap) {
     R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4);
@@ -547,8 +547,7 @@ function fingerVel(p, now) {
 }
 function onUp(e) {
   if (R.hptr && R.hptr.id === e.pointerId) {
-    const h = R.hptr; R.hptr = null; const dx = e.clientX - h.sx, dy = e.clientY - h.sy;
-    if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 2) { R.hoop.aim = null; R.cb.onSwipe && R.cb.onSwipe(dx < 0 ? 1 : -1); return; }
+    R.hptr = null;
     Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt, e.timeStamp); return;
   }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
@@ -563,10 +562,8 @@ function onUp(e) {
     return;
   }
   if (p.mode === 'wind') { const t = R.q.wind ? R.q.wind.t : 0; R.q.wind = null; R.cb.onTouchWood && R.cb.onTouchWood(); if (e.type !== 'pointercancel') Quake.hit(R, p.wood.x, p.wood.y, 1.2 + 2 * clamp(t / 1.1, 0, 1)); return; }
-  if (p.heap && p.mode !== 'hswipe') return;
-  if (p.homeOnly && p.mode !== 'hswipe') return;
+  if (p.heap || p.homeOnly) return;
   if (p.mode === 'scroll') { R.scrollVel = -v.vy * R.wpp; return; }
-  if (p.mode === 'hswipe') { const dx = e.clientX - p.sx; R.cb.onSlideEnd && R.cb.onSlideEnd(dx - Math.sign(dx) * 9, e.type === 'pointercancel' ? null : v.vx); return; }
   if (p.mode === 'hold') endHold(e.clientX, e.clientY, v);
 }
 function startHold(p) {
@@ -830,19 +827,19 @@ function frame(now) {
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
-  const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || R.slide || R.nudge || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
+  const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
   if (!busy && gap < 30) return; if (!busy) warmUp(now);
   R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
-  if (moving && !R.pan && !R.slide) R.renderer.shadowMap.needsUpdate = true;   // (on the way, hall.js redraws them once)
+  if (moving && !R.pan) R.renderer.shadowMap.needsUpdate = true;   // (on the way, hall.js redraws them once)
   const dt = R.dt = Math.max(0, Math.min(.05, gap / 1000)); R.last = now;
   const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
   if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
-  // Home, the shelf and the desk are one room, so the camera goes along the wall. Hoops is somewhere else: a quick fade
+  // Home, the shelf and the desk are one room, so the camera turns to face them. Hoops is somewhere else: a quick fade
   if (wantView !== R.view && (wantView === 'hoops' || R.view === 'hoops' || R.calm)) {
     R.xfading = true; R.xf = Math.min(1, R.xf + dt / .22); if (R.xf >= 1) goTo(wantView);
   } else {
-    if (wantView !== R.view) { ensure(wantView); Hall.start(R, wantView, R.panMs, R.panOut); }
+    if (wantView !== R.view) { ensure(wantView); Hall.start(R, wantView, R.panMs); }
     if (R.xf > 0) { R.xf = Math.max(0, R.xf - dt / .3); if (R.xf === 0) R.xfading = false; }
   }
   Hall.step(R, gap);
@@ -864,10 +861,7 @@ function frame(now) {
     R.drag.goal.copy(worldAt(R.drag.sx, R.drag.sy, HOLD_Z)); updateDrop();
   }
   // camera, lights, fog
-  const look = Hall.apply(R, POSE), there = R.at.v;
-  // gentle handheld sway for a cinematic feel
-  R.camera.position.x += Math.sin(R.time * .23) * .012; R.camera.position.y += Math.sin(R.time * .31) * .008;
-  R.camera.lookAt(look); R.camera.updateMatrixWorld(); Hall.cull(R);
+  Hall.apply(R, POSE); const there = R.at.v; R.camera.updateMatrixWorld(); Hall.cull(R);
   // on phones with a notch the score sits lower, so tip the view up until the backboard clears it
   if (R.view === 'hoops' && R.hoop && R.insetHoop) { const y = (1 - tmpV.set(Hoop.HX, 4, -.38).applyMatrix4(R.camera.matrixWorldInverse.copy(R.camera.matrixWorld.compose(R.camera.position, R.camera.quaternion, R.camera.scale)).invert()).applyMatrix4(R.camera.projectionMatrix).y) / 2 * ch, d = R.insetHoop + 10 - y; if (d > 0) R.camera.rotateX(Math.min(d, 120) / ch * R.camera.fov * Math.PI / 180); }
   // knocked books
@@ -929,9 +923,10 @@ function frame(now) {
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
   if (R.seen.desk || R.view === 'desk') Desk.deskTick(ensureDesk(), dt, R.time);
   if (R.seen.nook) Nook.nookTick(R.nook, R.time);
+  if (R.pan) flicker(R.hallLights, R.time);
   if (R.seen.room) { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
   // dust hangs in the air round the camera, at the size of whichever part of the room you're in
-  const u = R.dust.material.uniforms, o = R.mid; R.dust.position.copy(R.place[there] || O3); R.dust.scale.setScalar(o.s); u.uS.value = o.s; u.uBox.value.copy(o.box); u.uTime.value = R.time; tmpV.copy(R.camera.position).sub(R.dust.position).divideScalar(o.s); u.uOrigin.value.set(tmpV.x, tmpV.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (there === 'desk' ? 1 : .8) * (1 - R.dim * .7) * R.at.c;
+  const u = R.dust.material.uniforms, o = R.mid; R.dust.position.copy(R.place[there] || O3); R.dust.scale.setScalar(o.s); R.dust.rotation.y = R.dustY; u.uS.value = o.s; u.uBox.value.copy(o.box); u.uTime.value = R.time; tmpV.copy(R.camera.position).sub(R.dust.position).divideScalar(o.s).applyAxisAngle(R.camera.up, -R.dustY); u.uOrigin.value.set(tmpV.x, tmpV.y - .3, FRONT_Z + 1.2); u.uFocus.value = R.dist * .55; u.uAlpha.value = (there === 'desk' ? 1 : .8) * (1 - R.dim * .7) * R.at.c;
   R.dimPlane.material.opacity = R.dim; R.dimPlane.position.copy(R.camera.position).add(new THREE.Vector3(0, 0, -((R.opening && R.opening.od) || R.dimD || 3) - .5).applyQuaternion(R.camera.quaternion)); R.dimPlane.quaternion.copy(R.camera.quaternion);
   R.canvas.style.opacity = String(1 - Math.max(R.fade, R.xf));
   R.renderer.render(R.scene, R.camera);
@@ -952,7 +947,7 @@ export function init(canvas, cb) {
   const physMat = new CANNON.Material('m'); world.addContactMaterial(new CANNON.ContactMaterial(physMat, physMat, { friction: .45, restitution: .22 }));
   world.defaultContactMaterial.friction = .45;
   R = { canvas, renderer, scene, camera, world, physMat, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
-    insetTop: 120, insetBot: 100, deskIn: [70, 240], fov: 44, hoopX: Hoop.HX, mode: 'library', view: 'room', w: Hall.only('room'), nudge: 0, dt: 0, xf: 0, xfading: false, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true };
+    insetTop: 120, insetBot: 100, deskIn: [70, 240], fov: 44, hoopX: Hoop.HX, mode: 'library', view: 'room', w: Hall.only('room'), dt: 0, xf: 0, xfading: false, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true };
   R.gov = governor(() => R.renderer.getPixelRatio(), v => { R.renderer.setPixelRatio(v); fitCamera(); }, Math.min(devicePixelRatio || 1, 1.4));
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex() };
   R.bookVisual = bookVisual; R.poseCovers = poseCovers;
@@ -1029,14 +1024,11 @@ export function gather() {
 }
 // how much of the screen the controls cover, for whichever view is on
 export function setInsets(top, bot, hoop) { if (!R) return; if (R.mode === 'repair') R.deskIn = [top, bot]; else if (R.mode === 'hoops') R.insetHoop = hoop || 0; else if (R.mode === 'library') { R.insetTop = top; R.insetBot = bot; } fitCamera(); }
-// go to another part of the room. The camera takes `ms` to get there (`out`: it's already moving, so it only slows down)
-export function setMode(m, instant, ms, out) {
-  if (!R) return; if (R.mode !== m) { R.panMs = ms || 800; R.panOut = !!out; } R.mode = m;
+// turn to another part of the room (in `ms`)
+export function setMode(m, instant, ms) {
+  if (!R) return; if (R.mode !== m) R.panMs = ms; R.mode = m;
   if (instant) goTo(VIEW[m] || 'room'); if (m === 'hoops') ensureHoop();
 }
-// a sideways swipe drags the camera along with your finger; `k` is how much of the screen it has crossed (to the left is minus)
-export function slide(k) { if (R && !R.calm) { Hall.drag(R, k, v => v === 'room' || !!R[v]); wake(300); } }
-export function slideBack(ms) { if (R && R.slide) Hall.start(R, R.view, ms, true); }
 export function where() { return R ? { view: R.view, w: { ...R.w }, pan: !!R.pan, seen: { ...R.seen }, warmed: !!R.warmed } : null; }
 export function hoopSpot(dir) { if (R && R.hoop) { Hoop.setSpot(R.hoop, R.hoop.spot + dir); hoopEvt({ type: 'spot' }); } }
 export function hoopReset() { if (R && R.hoop) { Hoop.resetGame(R.hoop); hoopEvt({ type: 'reset' }); } }

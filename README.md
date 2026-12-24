@@ -64,7 +64,7 @@ Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books 
 
 ## One room
 
-Home, the Shelf and the Desk stand side by side along one wall. Tap a tab and the camera moves there, or swipe sideways and it follows your finger.
+You stand in the middle of the library: the Shelf is in front of you, Home's window is to the left and Cornelius's desk is to the right. Tap a tab to turn that way.
 
 ## Repairs
 

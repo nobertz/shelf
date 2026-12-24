@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng } from './foliage.js';
 import { MAHOGANY, DARK, PANEL, woodMat, brassMat, cloth, plank, merge, around, straight, follow, archPath, panelling, lathe, PROFILE, candle, flicker, bookRows, beamMat, rugTex } from './room.js';
 
-export const WALL = -.62, EAST = 2.87;   // where its wall is, and how far it goes toward the bookcase (hall.js)
+export const WALL = -.62, EAST = 2.87, FROM = 8.2;   // where its wall is, how far it goes to the corner by the bookcase, and how far away you stand (hall.js)
 const WW = 1.62, WH = 2.75, WY = .96;   // the window
 
 // Leaded glass, drawn pane by pane: a rose at the top, a border of small panes, and shards between them.
@@ -97,7 +97,7 @@ export function createNook(R, H) {
   const rays = new THREE.Group(); G.add(rays); [0xffd08a, 0xffe2a8, 0xe6e89a, 0xffb866, 0xffe0a8].forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + (i % 3) * .16, 5.4).translate(0, -2.7, 0), beamMat(c, .09)); m.position.set(-.5 + i * .25, WY + WH * .74 - (i % 2) * .35, -.45); m.rotation.set(-.98 - (i % 3) * .07, (i - 2) * .06, .1 - i * .05); m.renderOrder = 3; rays.add(m); });
   const pool = add(new THREE.PlaneGeometry(1.7, 2.7), new THREE.MeshBasicMaterial({ map: glassTex(), transparent: true, opacity: .05, depthWrite: false, blending: THREE.AdditiveBlending }), .1, .014, 1.95, false); pool.rotation.x = -Math.PI / 2; pool.rotation.z = .15;
 
-  return { G, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, 8.2), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(.3, 1.6, .7) };
+  return { G, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(.3, 1.6, .7) };
 }
 export function nookTick(N, t) {
   N.rays.children.forEach((m, i) => { m.material.uniforms.k.value = .085 + Math.sin(t * .35 + i * 1.9) * .03; }); flicker(N.lights, t); N.halo.material.opacity = .22 + Math.sin(t * .4) * .04;

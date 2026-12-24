@@ -124,12 +124,11 @@ svg{display:block}
 .cdot.on{outline:2px solid #fff;outline-offset:2px}
 .sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
-/* Home, Shelf and Desk are one room: what's on the page slides along with the camera (goTab, slideMove) */
+/* Home, Shelf and Desk are one room: what's on the page slides along with the camera (goTab) */
 @keyframes sl{from{transform:translate3d(var(--a),0,0)}to{transform:translate3d(var(--b),0,0)}}
 @keyframes vout{to{opacity:0}}
-#view.sl>*,#view.gview>*{animation:sl var(--ms) var(--ez) both}#view.sl{animation:fade var(--ms) var(--ez) both}#view.gview{animation:vout var(--ms) var(--ez) both}
+#view.sl>*,#view.gview>*{animation:sl var(--ms) cubic-bezier(.65,0,.35,1) both}#view.sl{animation:fade var(--ms) cubic-bezier(.65,0,.35,1) both}#view.gview{animation:vout var(--ms) cubic-bezier(.65,0,.35,1) both}
 #view.gview,#view.gview *{pointer-events:none!important}#view.sl *,#view.gview *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-#view.drag>*{transform:translate3d(var(--sx),0,0)}#view.back>*{transform:none;transition:transform .32s cubic-bezier(.33,1,.68,1)}
 .sheet{position:absolute;left:0;right:0;bottom:0;top:calc(var(--st) + 36px);background:#1c1c1e;border-radius:14px 14px 0 0;display:flex;flex-direction:column;animation:up .3s cubic-bezier(.2,.85,.25,1)}
 .sheet.half{top:auto;max-height:82vh}
 @keyframes up{from{transform:translateY(100%)}}
@@ -610,12 +609,12 @@ body.opening3d #mess{display:none}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=55"></script>
-<script src="books.js?v=55"></script>
-<script src="stats.js?v=55"></script>
-<script src="repair.js?v=55"></script>
-<script src="arrange.js?v=55"></script>
-<script src="lib3d.js?v=55" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=56"></script>
+<script src="books.js?v=56"></script>
+<script src="stats.js?v=56"></script>
+<script src="repair.js?v=56"></script>
+<script src="arrange.js?v=56"></script>
+<script src="lib3d.js?v=56" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1262,8 +1261,6 @@ function l3Init(){
       onOrder:(c,order,loose,slots)=>Arrange.moved(c,order,loose,slots),
       onOffer:id=>{const c=SET.coll,b=book(id);if(b)toast(`“${b.title}” isn’t in ${collName(c)}`,{action:{label:'Add it',on:async()=>{if(!(b.colls||[]).includes(c)){Arrange.put(c,[id],true);b.colls=[...(b.colls||[]),c];await saveBook(b);}render();}}});},
       onHold:on=>{document.body.classList.toggle('holding3d',on);},
-      onSwipe:()=>goTab('library'),   // (out of Hoops)
-      onSlide:dx=>slideMove(dx),onSlideEnd:(dx,v)=>slideEnd(dx,v),
       onHoop:(ev,st)=>hoopHud(ev,st),
       onDesk:ev=>Repair.scene(ev),
       onThump:(k,p)=>{if(!SET.sceneSound||!window.Hearth)return;const s=Hearth.snd;if(k==='knock'&&s.ctx&&!s.ok())setTimeout(()=>s.shelf(k,p),140);else s.shelf(k,p);},   // (the first sound has to wait for the audio to wake up)
@@ -1303,7 +1300,7 @@ function ensureFx(){
   $('#stage').classList.toggle('on',use);
   if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
   // (Search has no place of its own, so the camera stays where it is)
-  if(SET.tab!=='search'||!L3.moded){Lib3D.setMode(SET.tab==='search'?'library':SET.tab,!L3.moded,L3.ms,L3.out);L3.moded=true;}
+  if(SET.tab!=='search'||!L3.moded){Lib3D.setMode(SET.tab==='search'?'library':SET.tab,!L3.moded,L3.ms);L3.moded=true;}
   Lib3D.setActive(!document.hidden&&!$('#picker:not(.out)'));
 }
 document.addEventListener('visibilitychange',()=>{if(L3.ok&&!R.open)Lib3D.setActive(!document.hidden&&!$('#picker:not(.out)'));});
@@ -1312,7 +1309,7 @@ function renderHoops(v){
   v.innerHTML=`<div class="hdr"><div class="hbtns"><button class="round" data-gotab="library" aria-label="Back to the Shelf">${I.back}</button><h1 class="big">Hoops</h1></div><div class="hbtns"><button class="round" data-a="hreset" aria-label="New game">${I.reset}</button></div></div>
   <div class="hud"><div class="hs"><b id="hScore">0</b><span>Score</span></div><div class="hs"><b id="hStreak">0</b><span>Streak</span></div><div class="hs"><b id="hBest">${SET.hoopBest||0}</b><span>Best</span></div></div>
   <div class="spotbar"><button data-a="hprev" aria-label="Previous spot">‹</button><span id="hSpot">Free throw</span><button data-a="hnext" aria-label="Next spot">›</button></div>
-  <div id="hMsg" class="hmsg"></div><div class="htip">Flick a book upward to shoot · swipe sideways to leave</div>`;
+  <div id="hMsg" class="hmsg"></div><div class="htip">Flick a book upward to shoot</div>`;
   setTimeout(()=>hoopHud({type:'init'},Lib3D.hoopState()),60);
 }
 let hMsgT=0;
@@ -1330,32 +1327,22 @@ function hoopHud(ev,st){
   const tip=document.querySelector('.htip');if(tip&&st.att>0)tip.style.opacity='0';
 }
 
-/* ===== moving along the wall ===== */
-// Home, the Shelf and the Desk are one room (hall.js), so going from one to the next slides the page along with the camera.
-// A sideways swipe takes both with your finger. Search, Hoops and reduced motion just switch.
+/* ===== turning to face another part of the room ===== */
+// You stand in the middle of one room (hall.js): the Shelf is north, Home west and the Desk east. Going from one to the next
+// turns the camera, and the page slides along with it. Only the tabs change section:
+// swiping used to as well, but it got in the way of moving things about (user, Dec 24). Search, Hoops and reduced motion just switch.
 const canSlide=()=>L3.ok&&!REDUCED&&!R.open&&!S.select&&TAB_ORDER.includes(SET.tab);
 let slideT=0;
-function goTab(t,dx=0){
+function goTab(t){
   const a=TAB_ORDER.indexOf(SET.tab),b=TAB_ORDER.indexOf(t),v=$('#view'),go=canSlide()&&b>=0&&a!==b,W=innerWidth,top=v.scrollTop;let g=null;
-  $('#view.gview')?.remove();clearTimeout(slideT);v.classList.remove('drag','back','sl');
-  L3.out=!!dx;L3.ms=Math.round((dx?340+440*Math.max(0,1-Math.abs(dx)/W):800)*(Math.abs(a-b)>1?1.35:1));
+  $('#view.gview')?.remove();clearTimeout(slideT);v.classList.remove('sl');
+  L3.ms=go?(Math.abs(a-b)>1?1230:850):0;
   if(go){
     g=v.cloneNode(true);$$('[id]',g).forEach(e=>e.removeAttribute('id'));g.classList.add('gview');g.setAttribute('aria-hidden','true');
-    const s=b>a?1:-1;for(const[e,p,q]of[[g,dx,-s*W],[v,s*W+dx,0]])for(const[k,x]of[['--a',p+'px'],['--b',q+'px'],['--ms',L3.ms+'ms'],['--ez',dx?'cubic-bezier(.33,1,.68,1)':'cubic-bezier(.65,0,.35,1)']])e.style.setProperty(k,x);
+    const s=b>a?1:-1;for(const[e,p,q]of[[g,0,-s*W],[v,s*W,0]])for(const[k,x]of[['--a',p+'px'],['--b',q+'px'],['--ms',L3.ms+'ms']])e.style.setProperty(k,x);
   }
   SET.tab=t;S.select=null;saveSettings();render();v.scrollTop=0;
   if(go){v.after(g);g.scrollTop=top;v.classList.add('sl');slideT=setTimeout(()=>{g.remove();v.classList.remove('sl');},L3.ms+80);}
-}
-// dx: how far your finger has gone sideways
-function slideMove(dx){
-  if(!canSlide()||$('#view.gview'))return;const n=TAB_ORDER.indexOf(SET.tab)+(dx<0?1:-1),v=$('#view');
-  v.classList.remove('back','sl');v.classList.add('drag');v.style.setProperty('--sx',(TAB_ORDER[n]?dx:dx*.2)+'px');Lib3D.slide(-dx/innerWidth);
-}
-// vx: how fast it was going when you let go (px/s), or null if the swipe was interrupted
-function slideEnd(dx,vx){
-  const v=$('#view'),k=TAB_ORDER.indexOf(SET.tab),t=k<0||S.select||R.open?null:TAB_ORDER[k+(dx<0?1:-1)],far=canSlide()?innerWidth*.3:50;
-  if(t&&vx!=null&&(Math.abs(dx)>far&&vx*dx>-60*Math.abs(dx)||Math.abs(dx)>22&&Math.abs(vx)>280&&vx*dx>0)){closePicker();putBack(true);goTab(t,v.classList.contains('drag')?dx:0);return;}
-  if(v.classList.contains('drag')){v.classList.remove('drag');v.classList.add('back');setTimeout(()=>v.classList.remove('back'),340);Lib3D.slideBack(320);}
 }
 
 /* ===== a book taken off the shelf ===== */
@@ -1420,7 +1407,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=55)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=56)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1455,26 +1442,8 @@ async function openBookFx(id,card){
   if(!R.open)render();
 }
 
-/* swipe left/right between the tabs (Hoops isn't one: it's a room off the Library, so a swipe there goes back) */
+// the order they stand in, from west to east
 const TAB_ORDER=['home','library','repair'];
-function initTabSwipe(){
-  const v=$('#view');let st=null;
-  v.addEventListener('touchstart',e=>{
-    if(st&&st.on)slideEnd(st.dx,null);st=null;if(e.touches.length!==1||S.select||R.open||!TAB_ORDER.includes(SET.tab))return;
-    if(e.target.closest('.chips,.shelf,.rlist,input,textarea,.handle'))return;
-    const c=e.touches[0];st={x:c.clientX,y:c.clientY,on:false,no:false,dx:0,h:[]};
-  },{passive:true});
-  v.addEventListener('touchmove',e=>{
-    if(!st||st.no)return;const c=e.touches[0],dx=c.clientX-st.x,dy=c.clientY-st.y;
-    if(!st.on){if(Math.hypot(dx,dy)<9)return;if(Math.abs(dx)<Math.abs(dy)*1.5){st.no=true;return;}st.on=true;}
-    if(e.cancelable)e.preventDefault();st.h.push([c.clientX,e.timeStamp]);if(st.h.length>12)st.h.shift();st.dx=dx-Math.sign(dx)*9;slideMove(st.dx);
-  },{passive:false});
-  const end=e=>{
-    const q=st;st=null;if(!q||!q.on)return;const l=q.h[q.h.length-1],f=q.h.find(p=>l[1]-p[1]<=100);
-    slideEnd(q.dx,e.type==='touchcancel'?null:e.timeStamp-l[1]>90?0:(l[0]-f[0])/Math.max(16,l[1]-f[1])*1000);
-  };
-  v.addEventListener('touchend',end,{passive:true});v.addEventListener('touchcancel',end,{passive:true});
-}
 /* putting a list in order by dragging the handles (the list view, and Arrange) */
 function dragRow(e,view,done){
   const h=e.target.closest('.handle');if(!h)return;
@@ -2381,7 +2350,6 @@ function applyDmgReader(){}
   $('#view').addEventListener('click',onViewClick);
   $('#view').addEventListener('pointerdown',onViewPointerDown);
   $('#tabbar').addEventListener('click',onTabClick);
-  initTabSwipe();
   await DB.open();await loadSettings();await reloadBooks();await Stats.load();
   if(SET.tab==='search'||SET.tab==='hoops')SET.tab='library';
   if(!SET.libTheme){SET.view='shelf';SET.libTheme=1;saveSettings();}
