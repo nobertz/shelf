@@ -1,0 +1,94 @@
+// Picking up anything (v58). Books have their own code in library3d.js; this looks after everything else that can be held
+// and thrown: the pillows and the open book at Home, what stands on Cornelius's counter, and (through quake.js) the globe,
+// the clock and the broken boards. It also holds the solid shapes of Home and the Desk, so thrown things land properly.
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import * as Hall from './hall.js';
+import * as Quake from './quake.js';
+
+const K = Hall.K, G = 26, SOLID = 4, PANE = 8;   // collision groups: things in the room, and the invisible sides that keep it all in view
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a = -1, b = 1) => a + Math.random() * (b - a), V = (x, y, z) => new THREE.Vector3(x, y, z);
+const v3 = V(0, 0, 0), q4 = new THREE.Quaternion(), s3 = V(1, 1, 1);
+const say = (R, kind, k = 1) => R.cb.onThump && R.cb.onThump(kind, k);
+export const ALL = 1 | 2 | SOLID | PANE;
+
+/* ---------------- what there is ---------------- */
+export const list = R => R.things || [];
+export const awake = R => list(R).some(t => t.state === 'back' || t.body && t.body.sleepState !== CANNON.Body.SLEEPING);
+// which part of the room something is in
+export const areaOf = p => p.x < -6.2 ? 'nook' : p.x > 6.2 ? 'desk' : 'room';
+
+/* ---------------- letting go ---------------- */
+export function loosen(R, t, vel, ang) {   // it's in the scene by now (see `take`)
+  if (t.body) R.world.removeBody(t.body); const h = t.half, body = new CANNON.Body({ mass: t.mass, material: R.physMat, linearDamping: t.soft ? .2 : .06, angularDamping: t.soft ? .45 : .2, allowSleep: true, sleepSpeedLimit: .3, sleepTimeLimit: .5, collisionFilterMask: ALL });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(h.x, h.y, h.z))); body.position.copy(t.grp.position); body.quaternion.copy(t.grp.quaternion); if (vel) body.velocity.copy(vel); if (ang) body.angularVelocity.copy(ang);
+  body.addEventListener('collide', e => bump(R, t, e, t.snd, t.soft ? .35 : 1)); R.world.addBody(body); t.body = body; t.state = 'loose'; return body;
+}
+export function take(R, t) { if (t.body) { R.world.removeBody(t.body); t.body = null; } if (t.grp.parent !== R.scene) R.scene.attach(t.grp); t.state = 'held'; t.back = null; }
+// something you threw has hit something
+export function bump(R, t, e, snd, k = 1) {
+  let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } const u = e.body.userData || {}, now = R.time; if (v < 1.6) return;
+  if (u.man && v > 3 && now - (R.ouch || -9) > .8) { R.ouch = now; R.cb.onDesk && R.cb.onDesk('bonk'); }
+  if (u.wood && v > 5) R.knock.push({ x: e.target.position.x, y: e.target.position.y, soft: clamp((v - 4) / 10, .2, 1) * k });
+  if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; say(R, 'glass', Math.min(1, v / 26)); if (R.nook) R.nook.hit = 1; return; }
+  if (now - (t.said || -9) < .07) return; t.said = now; say(R, snd, Math.min(1, v / 14) * k);
+}
+export function poke(R, t) {   // just a tap: it hops
+  if (t.ring) { say(R, 'ding', 1); R.cb.onDesk && R.cb.onDesk('bell'); }
+  if (t.state === 'home') { t.hop = { v: 3.6, y: 0, r: rnd() * 2.2 }; if (!t.ring) say(R, t.snd === 'clang' ? 'tock' : t.snd, .3); return; }
+  if (t.body) { t.body.wakeUp(); t.body.velocity.set(rnd(), 6, rnd()); t.body.angularVelocity.set(rnd() * 5, rnd() * 5, rnd() * 5); }
+}
+
+/* ---------------- back where it belongs ---------------- */
+function rest(R, t) { if (t.body) { R.world.removeBody(t.body); t.body = null; } t.parent.add(t.grp); t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); t.grp.scale.setScalar(1); t.state = 'home'; t.back = t.hop = null; }
+export function sendHome(R, t, wait = 0) { if (t.state === 'home' || t.state === 'back') return; if (t.body) { R.world.removeBody(t.body); t.body = null; } t.state = 'back'; t.back = { p: t.grp.position.clone(), q: t.grp.quaternion.clone(), t: -wait }; }
+export function tidy(R, which = () => true) { let i = 0; for (const t of list(R)) if (t.state === 'loose' && which(t)) sendHome(R, t, i++ * .06); return i; }
+export const out = R => list(R).filter(t => t.state === 'loose').length;
+export function tick(R, dt) {
+  for (const t of list(R)) {
+    if (t.state === 'loose') { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); if (t.body.position.y < R.floorY - 3) sendHome(R, t); else if (t.body.sleepState !== CANNON.Body.SLEEPING) R.moved = true; }
+    else if (t.state === 'back') { R.moved = true; t.back.t += dt / .6; const k = clamp(t.back.t, 0, 1), e = k * k * (3 - 2 * k); t.parent.updateWorldMatrix(true, false); v3.copy(t.at).applyMatrix4(t.parent.matrixWorld); t.parent.getWorldQuaternion(q4).multiply(t.turn); t.grp.position.lerpVectors(t.back.p, v3, e); t.grp.position.y += Math.sin(k * Math.PI) * 1.6; t.grp.quaternion.slerpQuaternions(t.back.q, q4, e); if (k >= 1) { rest(R, t); say(R, t.soft ? 'thump' : 'tock', .22); } }
+    else if (t.hop) { const h = t.hop; R.moved = true; h.v -= G * dt; h.y += h.v * dt; if (h.y <= 0) { if (h.v < -1.4) { h.y = 0; h.v *= -.35; } else { t.hop = null; t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); continue; } } t.grp.position.copy(t.at); t.grp.position.y += h.y / K; t.grp.quaternion.copy(t.turn).multiply(q4.setFromAxisAngle(s3.set(0, 0, 1), Math.sin(h.y * 2) * h.r * .12)); }
+  }
+}
+// Cornelius keeps his own counter tidy: once you've turned away, what's his and still over there is back in place
+export function deskAway(R) { for (const t of list(R)) if (t.area === 'desk' && t.state === 'loose' && areaOf(t.grp.position) === 'desk') rest(R, t); }
+// anything that drops behind his counter gets tossed back over it
+export function tossBack(R, body, o, dt) {
+  const l = local(R, 'desk', v3.copy(body.position)); if (l.y > TOP - .12 || l.z > .2) { o.lost = 0; return false; } o.lost = (o.lost || 0) + dt; if (o.lost < 1) return false; o.lost = 0;
+  body.position.copy(Hall.world(R, 'desk', v3.set(rnd(-.2, .2), .92, .0))); const f = Hall.world(R, 'desk', v3.set(rnd(-.12, .12), 2.55, .62)).sub(Hall.world(R, 'desk', V(0, 0, 0))); body.velocity.set(f.x, 11.2, f.z); body.angularVelocity.set(rnd() * 4, rnd() * 4, rnd() * 4); body.collisionFilterMask = PANE; o.pass = .5; body.wakeUp(); say(R, 'whoosh', 1); return true;
+}
+const TOP = 1.06;
+export const local = (R, v, p) => p.sub(R.place[v]).applyAxisAngle(s3.set(0, 1, 0), v === 'nook' ? -Math.PI / 2 : Math.PI / 2).divideScalar(K);
+
+/* ---------------- the solid parts of Home and the Desk ---------------- */
+export function solids(R) {
+  const asp = R.camera.aspect || .46, id = [R.floorY, R.caseW, asp.toFixed(3)].join(); if (R.solidId === id) return; R.solidId = id; for (const b of R.solidBodies || []) R.world.removeBody(b); const L = R.solidBodies = [];
+  const add = (shape, p, q, group, data) => { const b = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: R.physMat, collisionFilterGroup: group }); b.addShape(shape); b.position.copy(p); if (q) b.quaternion.copy(q); b.userData = data || {}; R.world.addBody(b); L.push(b); return b; };
+  const box = (v, x, y, z, w, h, d, data, group = SOLID) => add(new CANNON.Box(new CANNON.Vec3(w / 2 * K, h / 2 * K, d / 2 * K)), Hall.world(R, v, V(x, y, z)), q4.setFromAxisAngle(s3.set(0, 1, 0), Hall.TURN[v]), group, data);
+  const post = (v, x, y0, y1, z, r) => box(v, x, (y0 + y1) / 2, z, r * 1.7, y1 - y0, r * 1.7);
+  // Home: the wall, the window in it, the seat and sill, the shelves, the lamp and the staircase
+  box('nook', 0, 3.1, -.87, 12, 8, .5); box('nook', 0, .96 + 1.375, -.7, 1.62, 2.75, .4, { glass: true }); box('nook', 0, .34, -.25, 2.6, .68, .78); box('nook', 0, .92, -.42, 2.3, .09, .44);
+  box('nook', -1.86, 2.4, -.4, 1.56, 4.8, .5); box('nook', 1.86, 2.4, -.4, 1.56, 4.8, .5); post('nook', -1.36, 0, 1.75, .5, .05); box('nook', -1.36, 1.95, .5, .42, .34, .42); post('nook', 1.2, 0, 5, .85, .12);
+  for (let i = 0; i < 9; i++) { const a = 3.3 + i * .6; box('nook', 1.2 + Math.cos(a) * .33, (i * 2 + 1) * .185, .85 - Math.sin(a) * .33, .4, .06, .4); }
+  // the Desk: the wall, his shelves, the counter, and him
+  box('desk', 0, 3.1, -1.2, 12, 8, .5); box('desk', -.95, 1.7, -.85, 1.36, 3.4, .5); box('desk', .95, 1.7, -.85, 1.36, 3.4, .5); box('desk', 0, TOP / 2, .44, 3.4, TOP, .6);
+  add(new CANNON.Sphere(.19 * K), Hall.world(R, 'desk', V(0, 1.62, .0)), null, SOLID, { man: true }); add(new CANNON.Sphere(.29 * K), Hall.world(R, 'desk', V(0, 1.16, -.12)), null, SOLID, { man: true });
+  // the edges of what you can see, so nothing rolls out of sight
+  for (const [v, fov, lim, near, len] of [['nook', 50, 15, 12, 40], ['desk', 34, 17, 5, 18]]) {
+    const a = Math.min(lim * Math.PI / 180, Math.atan(Math.tan(fov * Math.PI / 360) * asp) * .97), c = R.place[v], out = v === 'nook' ? -1 : 1, Y = R.floorY + 14;
+    for (const s of [-1, 1]) { const dx = Math.cos(a) * out, dz = Math.sin(a) * s, m = near * .6 + len / 2; add(new CANNON.Box(new CANNON.Vec3(len / 2, 16, .5)), V(dx * m - 0, Y, c.z + dz * m + s * .5), q4.setFromAxisAngle(s3.set(0, 1, 0), Math.atan2(-dz, dx)), PANE); }
+    const x = v === 'nook' ? -near : Hall.world(R, 'desk', V(0, 0, .76)).x; add(new CANNON.Box(new CANNON.Vec3(.5, 16, 7)), V(x - out * .5, Y, c.z), null, PANE);
+  }
+}
+
+/* ---------------- throwing into the room ---------------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitR = new CANNON.RaycastResult(), A = new CANNON.Vec3(), B = new CANNON.Vec3();
+// It goes where your finger was heading: the flick's direction picks a spot, and its speed decides how fast it gets there
+export function aim(R, from, x, y, v) {
+  const r = R.canvas.getBoundingClientRect(), sp = Math.hypot(v.vx, v.vy), X = clamp(x + v.vx * .13, r.left + 14, r.right - 14), Y = clamp(y + v.vy * .13, r.top + 20, r.bottom);
+  ndc.set((X - r.left) / r.width * 2 - 1, -(Y - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, R.camera); const o = ray.ray.origin, d = ray.ray.direction; A.copy(o); B.set(o.x + d.x * 60, o.y + d.y * 60, o.z + d.z * 60);
+  hitR.reset(); const hit = R.world.raycastClosest(A, B, { collisionFilterMask: SOLID, skipBackfaces: true }, hitR) && hitR.hasHit, to = hit ? v3.copy(hitR.hitPointWorld) : v3.copy(o).addScaledVector(d, 30);
+  const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
+}
+export const spin = (R, s = 1) => { const c = R.camera, a = v3.set(-1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(2 + s * 5); return new CANNON.Vec3(a.x + rnd() * 2, rnd() * 2.5, a.z + rnd() * 2); };

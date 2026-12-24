@@ -46,6 +46,9 @@ const Repair=(()=>{
     calm:['In through the nose… out through the… okay. Okay. I can fix this.','Happy thoughts. Dust jackets. Bookmarks. Okay. Give it here.','I’m calm. I’m calm. Where’s my glue? WHERE’S MY GLUE? I’m calm.'],
     work:['(nervous hammering)','(something is being glued)','(was that a saw?)','(whispering “it’s okay, it’s okay”)','(a very long piece of tape)','(sneezing)','(hammering, then “ow”)'],
     done:['There! It’s okay. It’s okay! We’re all okay. Aren’t we?','All better! Please, please be nice to it.','I fixed it! My hands are still shaking, but I fixed it!','Good as new. I need a lie-down.'],
+    bonk:['OW! That was my HEAD!','You threw that. At ME. A LIBRARIAN.','My glasses! Are my glasses okay?!','I felt that in my cardigan!'],
+    bell:['Coming! I mean… I’m already here.','Yes! Hello! What broke?','You rang. Oh no. Why did you ring?'],
+    fine:['This one’s… fine? There’s nothing wrong with it. Is this a trick?','Not a scratch! Can I just hold it for a while?','It’s perfect. Take it away before something happens to it.'],
     bye:['You’ll be careful? Promise? …You didn’t promise.','Okay! Bye! See you never! I mean soon! I mean never.','No fire. No water. No dog. Say it with me.'],
   };
   const used={};
@@ -61,7 +64,7 @@ const Repair=(()=>{
   }
 
   /* ---------- the page ---------- */
-  let run=0,now=null,fast=false,tapped=null,say='',saidFor='',pokeT=0;
+  let run=0,now=null,fast=false,tapped=null,say='',saidFor='',pokeT=0,bonkT=-1e5;
   const D=(f,...a)=>{if(L3.ok&&Lib3D[f])return Lib3D[f](...a);};
   const sfx=(n,...a)=>{if(!SET.sceneSound||!window.Hearth)return;try{const f=Hearth.snd[n];f&&f.apply(Hearth.snd,a);}catch(e){}};
   const broken=()=>BOOKS.filter(isDamaged).sort((a,b)=>severity(b)-severity(a));
@@ -82,8 +85,16 @@ const Repair=(()=>{
   // taps on the 3D scene
   function scene(ev){
     if(ev==='hit'){sfx('thud',.7);return;}
+    // something was thrown at him, or somebody rang his bell
+    if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',.7);bonkT=performance.now();}if(now)return;react(ev,ev==='bonk'?'poked':'greet');return;}
     if(now){tapped&&tapped();return;}
     if(ev==='poke'){D('deskMood','poked');sfx('mumble',1.35);say=pick('poke');const p=$('#rpSay');if(p)p.textContent=say;clearTimeout(pokeT);pokeT=setTimeout(()=>{if(!now)D('deskMood',broken().length?'idle':'greet');},1100);}
+  }
+  function react(key,mood){D('deskMood',mood);sfx('mumble',1.3);say=pick(key);const p=$('#rpSay');if(p)p.textContent=say;clearTimeout(pokeT);pokeT=setTimeout(()=>{if(!now)D('deskMood',broken().length?'idle':'greet');},1500);}
+  // a book was put down on his counter. If it's hurt he gets to work on it; false means ask again in a moment
+  function give(b){
+    if(!b||SET.tab!=='repair')return true;if(now)return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine','peer');return true;}   // (not when you've just hit him with it)
+    visit(b,true);return true;
   }
   function leave(){if(!now)return;run++;now=null;tapped=null;D('deskTalk',false);D('deskWork',false);D('deskBook',null);D('deskMood','idle');const d=$('#rpDlg');if(d)d.remove();}
 
@@ -107,7 +118,7 @@ const Repair=(()=>{
   }
   const hush=()=>{const p=$('#rpTxt'),n=$('#rpNext');if(p)p.textContent='';if(n)n.style.opacity=0;};
   async function heal(b){b.damage=null;b.coverDmg='';b.fixes=(b.fixes||0)+1;await saveBook(b);Stats.wreck('fixed');if(R.edge&&R.edge.id===b.id)R.edge=null;}
-  async function visit(b){
+  async function visit(b,here){
     if(!b||now||!isDamaged(b))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
     const me=++run;now=b;fast=false;const c=script(b);clearTimeout(pokeT);
     const pan=$('#rpPan');if(pan)pan.remove();
@@ -116,7 +127,7 @@ const Repair=(()=>{
     try{
       if(L3.ok){for(let i=0;i<100&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;
       // he sees it coming, and it lands on his counter
-      D('deskMood','brace');D('deskBook',l3Books([b])[0],'drop');await wait(950,me);
+      D('deskMood','brace');D('deskTake',b.id);D('deskBook',l3Books([b])[0],here?'desk':'drop');await wait(here?500:950,me);
       const nar=t=>t[0]==='(',line=(t,o)=>speak(t,me,nar(t)?{quiet:true,cls:'nar',...o}:{pitch:1.18,...o});
       D('deskMove','held');D('deskMood',c.heap?'poke':'peer');await wait(300,me);await line(pick(c.heap?'pile':'first'),{auto:350});
       // he goes through it bit by bit, and pulls a different face at everything he finds
@@ -151,5 +162,5 @@ const Repair=(()=>{
     if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();putBack(true);
     goTab('repair');setTimeout(()=>{if(SET.tab==='repair'&&!R.open)visit(book(b.id));},350);
   }
-  return{render,click,scene,leave,visit,bring,insets,label,kinds,severity,script,busy:()=>!!now};
+  return{render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,busy:()=>!!now};
 })();

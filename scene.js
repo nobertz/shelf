@@ -337,6 +337,7 @@ const Snd = {
     else if (kind === 'clang') { for (const [m, v] of [[1, .1], [2.76, .06], [5.4, .035]]) this.tone(t, .5 + .4 * k, 620 * m, 616 * m, v * (.4 + k)); this.noise(this.white, t, .02, 'highpass', 3000, .7, .12 * k, .001); }
     else if (kind === 'ding') { this.tone(t, .35, 1480, 1470, .07); this.tone(t, .16, 3600, 3580, .025); }
     else if (kind === 'smash') { this.noise(this.white, t, .16, 'highpass', 2400, .7, .4, .001); for (let i = 0; i < 16; i++) { const a = t + Math.pow(r(), 1.6) * .6, f = 1900 + r() * 3600; this.tone(a, .06 + r() * .08, f, f * .98, .035 + r() * .04, null, 'triangle'); } }
+    else if (kind === 'glass') { for (const [f, v] of [[1240, .1], [2310, .07], [3680, .04]]) this.tone(t, .16 + .2 * k, f * (.97 + r() * .06), f * .97, v * (.3 + k)); this.noise(this.brown, t, .08, 'bandpass', 380, 1, .5 * k, .001); }
     else if (kind === 'whoosh') this.swish();
   },
   tap() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, .05, 'bandpass', 2400, 1, .12); },

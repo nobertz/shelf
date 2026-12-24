@@ -7,7 +7,8 @@ import { snapped } from './room.js';
 
 const OVER = .2;               // how far it can lean (radians) before it can't come back
 const STIFF = 60, DRAG = 1.4;  // how fast it rocks, and how soon that dies away
-const KICK = .2;               // what a single tap adds to the rocking
+const KICK = .15;              // what a single tap adds to the rocking
+const SHAKE = .42;             // the most a thrown thing can set it rocking: far short of tipping it (user, Dec 24)
 const BREAK = 1.0;             // how far over it is when it comes apart
 const FOOT = .162, WIDE = .226;   // how far the base sticks out in front of the shelves, and at each side
 const TALL = 6;                // only the shelves in view fall, so a huge library is no harder on the phone
@@ -39,7 +40,7 @@ function pose(R) {
 /* ---------------- knocking ---------------- */
 export function hit(R, x, y, p, quiet) {
   const q = R.q; if (q.wreck) return;
-  const k = p * (1 + q.weak * .5); q.v += KICK * k; q.pv += clamp(-x, -1.6, 1.6) * .035 * k; q.jolt = Math.min(1.5, q.jolt + .5 * k); q.weak = Math.min(.85, q.weak + .1 * p); q.calm = 0; q.live = true;
+  const k = p * (1 + q.weak * .5); q.v += KICK * k; q.pv += clamp(-x, -1.6, 1.6) * .035 * k; q.jolt = Math.min(1.5, q.jolt + .5 * k); q.weak = Math.min(.85, q.weak + .06 * p); q.calm = 0; q.live = true;
   if (!quiet) say(R, 'knock', p); say(R, 'rattle', Math.min(1.6, p * (.4 + q.weak)));
   const bottom = R.caseBottom, tall = clamp((y - bottom) / 5, .5, 1);
   for (const b of R.books.values()) {
@@ -47,9 +48,15 @@ export function hit(R, x, y, p, quiet) {
     b.hv = (b.hv || 0) + near * rnd(.9, 1.7); b.tv = (b.tv || 0) + near * rnd(-2.6, 2.6); b.zo = (b.zo || 0) + near * rnd(0, .05);
     if (Math.random() < clamp((near - 1) * .42, 0, .75) || b.zo > .2) drop(R, b, near);
   }
-  for (const t of R.tops) { if (t.body || t.back) continue; const near = k * rnd(.6, 1.2); t.hv += near * .9; t.rv += near * rnd(-1, 1) * 1.8; t.slide += near * rnd(.01, .06); t.spin += near * 2; if (t.slide > .27 || (near > 2.1 && Math.random() < .45)) dropTop(R, t, near); }
+  for (const t of R.tops) { if (t.body || t.back || t.held) continue; const near = k * rnd(.6, 1.2); t.hv += near * .9; t.rv += near * rnd(-1, 1) * 1.8; t.slide += near * rnd(.01, .06); t.spin += near * 2; if (t.slide > .27 || (near > 2.1 && Math.random() < .45)) dropTop(R, t, near); }
   if (p > 1.4) puff(R, 26, R.caseW / 2, R.caseTop + .3, .3, .6);
   notify(R); H.wake(1200);
+}
+// something was thrown at it: it shakes a little and the nearest books shuffle, but it never goes over, however many you throw
+export function shake(R, x, y, k) {
+  const q = R.q; if (q.wreck) return; q.v = Math.max(q.v, Math.min(q.v + .3 * k, SHAKE)); q.pv = clamp(q.pv + clamp(-x, -1.6, 1.6) * .03 * k, -.12, .12); q.jolt = Math.min(1, q.jolt + .4 * k); q.live = true; if (q.calm > 1) q.calm = 1;
+  say(R, 'knock', .5 * k); say(R, 'rattle', .4 * k); for (const b of R.books.values()) { if (b.state !== 'shelf' || b.back) continue; const d = Math.hypot(b.target.x - x, b.target.y - y), n = k * Math.exp(-d * d / 3); b.hv = (b.hv || 0) + n * 1.2; b.tv = (b.tv || 0) + n * rnd() * 2; }
+  for (const t of R.tops) if (!t.body && !t.back && !t.held) { t.hv += .4 * k; t.rv += rnd() * .8 * k; } H.wake(1200);
 }
 function drop(R, b, k) {
   b.fallen = true; b.hp = b.hv = b.tv = b.zo = 0; b.tw = 0;
@@ -64,16 +71,29 @@ export function pokeTop(R, t, x) {
   else { t.hv += 1.1; t.rv += (x < t.x ? -1 : 1) * 2.4; t.slide += .09; t.spin += 14; R.q.live = true; R.q.calm = 0; if (t.slide > .27) dropTop(R, t, 1); }
   say(R, t.snd === 'thump' ? 'knock' : t.snd, .5); notify(R); H.wake(1500);
 }
+function lift(R, t) { if (t.out) return; t.grp.updateWorldMatrix(true, false); t.grp.matrixWorld.decompose(v3, q4, new THREE.Vector3()); R.caseGroup.remove(t.grp); t.grp.position.copy(v3); t.grp.quaternion.copy(q4); R.scene.add(t.grp); t.out = true; }
 function dropTop(R, t, k = 1, vel, ang) {
-  t.grp.updateWorldMatrix(true, false); t.grp.matrixWorld.decompose(v3, q4, new THREE.Vector3()); R.caseGroup.remove(t.grp); t.grp.position.copy(v3); t.grp.quaternion.copy(q4); R.scene.add(t.grp); t.out = true;
+  lift(R, t); t.held = false;
   const body = new CANNON.Body({ mass: t.mass, material: R.physMat, linearDamping: .06, angularDamping: t.shape === 'ball' ? .35 : .15, allowSleep: true, sleepSpeedLimit: .25, sleepTimeLimit: .6 });
   body.addShape(t.shape === 'ball' ? new CANNON.Sphere(t.half.x) : new CANNON.Box(new CANNON.Vec3(t.half.x * .8, t.half.y, t.half.z * .8)));
   body.position.copy(t.grp.position); body.quaternion.copy(t.grp.quaternion);
   body.velocity.set(...(vel || [rnd() * 1.2, 1.2 + k * .5, 3 + k * .8])); body.angularVelocity.set(...(ang || [3 + Math.random() * 3, rnd() * 2, rnd() * 3]));
   body.addEventListener('collide', e => { let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } if (v < 1.4) return;
-    if (t.breaks && v > 4) t.smash = true; say(R, t.snd === 'clang' ? 'clang' : 'thump', Math.min(1, v / 11)); });
+    if (t.breaks && v > 4) t.smash = true; H.bump(t, e, t.snd === 'clang' ? 'clang' : 'thump'); });
   R.world.addBody(body); t.body = body;
 }
+// the globe and the clock in your hand
+export function takeTop(R, t) { lift(R, t); if (t.body) { R.world.removeBody(t.body); t.body = null; } t.back = null; t.held = true; }
+export const letTop = (R, t, vel, ang) => { dropTop(R, t, 1, vel, ang); t.body.collisionFilterMask = H.ALL; return t.body; };
+// set down on top of the bookcase, wherever there's room. If the other one is there, they change places
+export function setTop(R, t, x) {
+  const was = t.x, lim = R.caseW / 2 - .35; t.x = clamp(x, -lim, lim); for (const o of R.tops) if (o !== t && !o.out && Math.abs(o.x - t.x) < .7) { const free = Math.abs(was - t.x) >= .7 ? was : clamp(t.x + (t.x > 0 ? -.8 : .8), -lim, lim); o.x = free; o.hv = 1.2; if (o.grp) o.grp.position.x = free; }
+  R.scene.remove(t.grp); R.caseGroup.add(t.grp); t.out = t.held = false; t.body = null; t.back = { p: t.grp.position.clone(), t: .45 }; t.slide = 0; R.q.live = true;
+}
+// a broken board
+export function pickPiece(R, ray) { const W = R.q.wreck; if (!W || W.phase !== 'heap') return null; let best = null; for (const p of W.pieces) { const h = ray.intersectObject(p.mesh, true)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, p }; } return best; }
+export function takePiece(R, p) { R.world.removeBody(p.body); p.held = true; }
+export function letPiece(R, p, vel, ang) { const b = p.body; b.position.copy(p.mesh.position); b.quaternion.copy(p.mesh.quaternion); b.velocity.copy(vel); b.angularVelocity.copy(ang); b.linearDamping = .05; b.angularDamping = .1; b.collisionFilterMask = H.ALL; R.world.addBody(b); b.wakeUp(); p.held = false; if (R.q.wreck) R.q.wreck.t = Math.min(R.q.wreck.t, 1.5); }
 function smash(R, t) {   // the glass goes, the clock doesn't
   t.smash = false; const gl = t.grp.children[0].userData.glass; if (!gl.visible) return; gl.visible = false; gl.getWorldPosition(v3); const at = v3.clone(), mat = gl.material.clone(); mat.opacity = .5; mat.side = THREE.DoubleSide;
   for (let i = 0; i < 12; i++) { const s = new THREE.Mesh(new THREE.CircleGeometry(.03 + Math.random() * .045, 3 + i % 2), mat); s.position.copy(at); s.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 3, 2 + Math.random() * 3, rnd() * 3), w: new THREE.Vector3(rnd() * 12, rnd() * 12, rnd() * 12), rest: false, flat: true }); }
@@ -101,8 +121,8 @@ function topple(R) {
   }
   for (const b of R.caseBodies) R.world.removeBody(b); R.caseBodies = [];
   const wall = (x, y, z, w, h, d) => { const b = new CANNON.Body({ mass: 0, material: R.physMat }); b.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2))); b.position.set(x, y, z); R.world.addBody(b); R.caseBodies.push(b); };
-  const fl = new CANNON.Body({ mass: 0, material: R.physMat }); fl.addShape(new CANNON.Plane()); fl.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fl.position.set(0, R.floorY, 0); R.world.addBody(fl); R.caseBodies.push(fl);
-  const X = R.caseW / 2 + 1.5; wall(0, R.floorY + 10, -H.D / 2 - .56, 30, 30, 1); wall(-X - .5, R.floorY + 10, 5, 1, 30, 20); wall(X + .5, R.floorY + 10, 5, 1, 30, 20); wall(0, R.floorY + 10, 9.2, 30, 30, 1);
+  const fl = new CANNON.Body({ mass: 0, material: R.physMat }); fl.addShape(new CANNON.Plane()); fl.quaternion.setFromEuler(-Math.PI / 2, 0, 0); fl.position.set(0, R.floorY, 0); fl.collisionFilterGroup = 1 | 4; R.world.addBody(fl); R.caseBodies.push(fl);
+  const X = R.caseW / 2 + 1.5; const wide = X * 2 + 2; wall(0, R.floorY + 10, -H.D / 2 - .56, wide, 30, 1); wall(-X - .5, R.floorY + 10, 5, 1, 30, 20); wall(X + .5, R.floorY + 10, 5, 1, 30, 20); wall(0, R.floorY + 10, 9.2, wide, 30, 1);
   // until it breaks the bookcase is one moving body, turning about its front feet
   const F = W.foot = new THREE.Vector3(0, R.floorY, H.D / 2 + FOOT), body = W.body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: R.physMat });
   for (const b of R.boards) if (b.kind !== 'back') body.addShape(new CANNON.Box(new CANNON.Vec3(b.half.x, b.half.y, b.half.z)), new CANNON.Vec3(b.at.x - F.x, b.at.y - F.y, b.at.z - F.z));
@@ -162,6 +182,7 @@ export function tidy(R) {
   putBack(R);
 }
 function putBack(R) {
+  H.tidyThings();
   R.q.calm = 0;
   let i = 0; const list = [...R.books.values()].filter(b => b.state === 'loose').sort((a, b) => (a.slot < 0 ? 1e6 : a.slot) - (b.slot < 0 ? 1e6 : b.slot));
   for (const b of list) { const p = b.grp.position.clone(), qn = b.grp.quaternion.clone(), s = b.slot; b.fallen = false; b.slot = -1; H.shelve(b, s); b.back = { p, q: qn, t: -i++ * Math.min(.06, 1.8 / list.length), hush: i > 14 }; b.grp.visible = true; }
@@ -207,7 +228,7 @@ function tickWreck(R, W, dt) {
     if (W.crash > 0) { const k = Math.min(1, W.crash / 12); if (!W.boom && W.crash > 4) { W.boom = true; burst(R, W); q.shake = 1; say(R, 'boom', 1); puff(R, 60, R.caseW / 2 + 1, R.floorY + .2, 4, 1.6); } else if (!W.quiet || W.quiet < R.time) { say(R, 'crash', k); q.shake = Math.max(q.shake, k * .4); W.quiet = R.time + .07; } W.crash = 0; }
     // help it come to rest
     if (W.t > 2.4) { const d = Math.min(.85, (W.t - 2.4) * .3); for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = d; for (const b of R.books.values()) if (b.body && b.fallen) b.body.linearDamping = b.body.angularDamping = d; }
-    for (const p of W.pieces) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); }
+    for (const p of W.pieces) if (!p.held) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); }
   } else if (W.phase === 'fix') {
     let left = 0; for (const p of W.pieces) { const t = clamp((W.t - p.wait) / .5, 0, 1), k = back(t); if (t < 1) left++; else if (!p.set) { p.set = true; say(R, 'tock', p.kind === 'shelf' ? .6 : 1); } p.mesh.position.lerpVectors(p.p0, p.at, k); p.mesh.position.z += Math.sin(t * Math.PI) * 1.1; p.mesh.position.y += Math.sin(t * Math.PI) * .5; p.mesh.quaternion.slerpQuaternions(p.q0, q4.identity(), smooth(t)); }
     if (!left && W.t > .6) { for (const p of W.pieces) { R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); putBack(R); }
@@ -216,7 +237,7 @@ function tickWreck(R, W, dt) {
 function tickTops(R, dt) {
   for (const t of R.tops) {
     if (t.hp == null) Object.assign(t, { hp: 0, hv: t.hv || 0, rk: 0, rv: t.rv || 0, slide: t.slide || 0, spin: t.spin || 0 });
-    if (t.smash) smash(R, t); if (t.gone) continue;
+    if (t.smash) smash(R, t); if (t.gone || t.held) continue;
     if (t.body) { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); continue; }
     if (t.back) { t.back.t += dt / .55; const k = clamp(t.back.t, 0, 1), e = smooth(k); t.grp.position.set(lerp(t.back.p.x, t.x, e), lerp(t.back.p.y, t.y, e) + Math.sin(k * Math.PI) * .5, lerp(t.back.p.z, t.z, e)); t.grp.rotation.set(0, 0, 0); if (k >= 1) { t.back = null; t.hv = .8; t.rv = rnd() * .8; say(R, t.kind === 'cup' ? 'clang' : 'tock', .3); } R.moved = true; continue; }
     if (!(R.q.live || t.spin > .01)) continue;
@@ -247,7 +268,7 @@ export function camera(R, out) {
   if (q.shake > .01 && !R.calm) { out.p.x += rnd() * q.shake * .12; out.p.y += rnd() * q.shake * .16; out.t.y += rnd() * q.shake * .08; }
 }
 export function notify(R) {
-  const q = R.q, W = q.wreck; let n = 0; for (const b of R.books.values()) if (b.fallen && b.state === 'loose') n++; for (const t of R.tops) if (t.out || t.gone) n++;
+  const q = R.q, W = q.wreck; let n = 0; for (const b of R.books.values()) if (b.fallen && b.state === 'loose') n++; for (const t of R.tops) if (t.out && !t.held || t.gone) n++; n += H.away();
   // (only once things have gone quiet, or the button turns up under a finger that's still knocking)
-  const s = W ? W.phase === 'heap' && W.t > 2 ? 'wreck' : '' : n && q.calm > 1.4 ? 'mess' : ''; if (s !== q.told) { q.told = s; R.cb.onMess && R.cb.onMess(s); }
+  const s = W ? W.phase === 'heap' && W.t > 2 ? 'wreck' : '' : n && q.calm > 1.4 && !H.busy() ? 'mess' : ''; if (s !== q.told) { q.told = s; R.cb.onMess && R.cb.onMess(s); }
 }

@@ -3,6 +3,7 @@
 // What he says and when lives in repair.js: this file only knows how to act it out.
 import * as THREE from 'three';
 import { spinesTex } from './decor.js';
+import { make } from './props.js';
 
 export const WALL = -.95, FROM = 2.93;             // where his wall is, and about how far away you stand (hall.js)
 const TOP = 1.06;                                  // counter top
@@ -146,12 +147,14 @@ export function createDesk(R, H) {
   // bell, glue pot with a brush, a leaning stack of books, a green banker's lamp
   const bell = new THREE.Group(); bell.position.set(-.29, TOP, .56); G.add(bell);
   const dome = mesh(new THREE.SphereGeometry(.036, 24, 12, 0, 7, 0, Math.PI / 2), brass, 0, .012, 0, bell); mesh(cyl, dark, 0, .006, 0, bell).scale.set(.04, .012, .04); mesh(ball, brass, 0, .052, 0, bell).scale.setScalar(.006); dome.scale.y = .85;
-  const pot = mesh(cyl, std(0xe9e2d0, .35), .33, TOP + .04, .36); pot.scale.set(.034, .08, .034); const lab = mesh(cyl, std(0xb8452f, .6), .33, TOP + .036, .36, G, false); lab.scale.set(.0348, .03, .0348); const br = mesh(cyl, oak, .345, TOP + .12, .355); br.scale.set(.005, .13, .005); br.rotation.z = -.3;
-  [[0x7a2f2a, .15, .034, 0], [0x2b4a5c, .14, .028, .16], [0xb18436, .125, .024, -.12]].reduce((y, [c, w, t, r]) => { const b = mesh(new THREE.BoxGeometry(w, t, w * .72), std(c, .6), -.35, y + t / 2, .3); b.rotation.y = r; const pg = mesh(new THREE.BoxGeometry(w * .985, t * .74, w * .69), std(0xeadfc4, .95), -.347, y + t / 2, .306); pg.rotation.y = r; return y + t; }, TOP);
+  const pot = mesh(cyl, std(0xe9e2d0, .35), .33, TOP + .04, .36); pot.scale.set(.034, .08, .034); const lab = mesh(cyl, std(0xb8452f, .6), .33, TOP + .036, .36, G, false); lab.scale.set(.0348, .03, .0348); const br = mesh(cyl, oak, .345, TOP + .12, .355); br.scale.set(.005, .13, .005); br.rotation.z = -.3; const pile = [];
+  [[0x7a2f2a, .15, .034, 0], [0x2b4a5c, .14, .028, .16], [0xb18436, .125, .024, -.12]].reduce((y, [c, w, t, r]) => { const b = mesh(new THREE.BoxGeometry(w, t, w * .72), std(c, .6), -.35, y + t / 2, .3); b.rotation.y = r; const pg = mesh(new THREE.BoxGeometry(w * .985, t * .74, w * .69), std(0xeadfc4, .95), -.347, y + t / 2, .306); pg.rotation.y = r; pile.push([b, pg]); return y + t; }, TOP);
   const lamp = new THREE.Group(); lamp.position.set(.36, TOP, .24); G.add(lamp);
   mesh(cyl, brass, 0, .01, 0, lamp).scale.set(.05, .02, .05); mesh(cyl, brass, 0, .13, 0, lamp).scale.set(.006, .24, .006);
   const shade = mesh(new THREE.CylinderGeometry(.045, .045, .17, 24, 1, true, 0, Math.PI), std(0x2f8a5c, .25, { emissive: 0x1d6a40, emissiveIntensity: .8, side: THREE.DoubleSide }), 0, .245, 0, lamp, false); shade.rotation.set(0, 0, Math.PI / 2);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(.5, .4, 1); glow.position.set(0, .2, .03); lamp.add(glow);
+  // what you can pick up (once it's all in the room, so the sizes are right)
+  const props = () => { make(R, G, [bell], { kind: 'bell', area: 'desk', mass: .4, snd: 'clang', ring: true }); make(R, G, [pot, lab, br], { kind: 'pot', area: 'desk', mass: .5, snd: 'tock' }); make(R, G, [lamp], { kind: 'lamp', area: 'desk', mass: .8, snd: 'clang', half: [.085, .145, .05] }); for (const b of pile) make(R, G, b, { kind: 'book', area: 'desk', mass: .7 }); };
 
   /* him */
   const man = new THREE.Group(); G.add(man); pi = 0;
@@ -243,7 +246,7 @@ export function createDesk(R, H) {
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
-  const D = { R, G, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
+  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   mouth(D); hairPose(D, 0); setMood(D, 'idle'); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
   return D;

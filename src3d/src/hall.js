@@ -13,7 +13,7 @@ import { DARK, woodMat, floorMat, plank, merge, panelling, straight, around, PRO
 
 export const K = 1 / BM.REAL_H;           // units in a metre
 export const LINE = ['nook', 'room', 'desk'];   // west, north, east
-const TURN = { nook: Math.PI / 2, desk: -Math.PI / 2, room: 0, hoops: 0 }, UP = new THREE.Vector3(0, 1, 0);
+export const TURN = { nook: Math.PI / 2, desk: -Math.PI / 2, room: 0, hoops: 0 }, UP = new THREE.Vector3(0, 1, 0);
 const TALL = 6.2, ROOM_FOV = 44, FAR = 0x0d0704;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), V = () => new THREE.Vector3();
 const inOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;

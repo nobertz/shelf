@@ -66,6 +66,10 @@ Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books 
 
 You stand in the middle of the library: the Shelf is in front of you, Home's window is to the left and Cornelius's desk is to the right. Tap a tab to turn that way.
 
+## Picking things up
+
+Books, the globe, the clock, broken boards, the pillows on the window seat and everything on Cornelius's desk can be picked up and thrown: hold and drag. To carry something to another part of the room, hold it against the side of the screen for a second. Put a damaged book on Cornelius's desk and he mends it. At Home, the arrow above the cards slides them out of the way. **Put everything back** tidies up. Throwing things at the bookcase shakes it, but only knocking on it hard and often brings it down.
+
 ## Repairs
 
 The **Desk** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, terribly nervous man who goes through the damage bit by bit, pulls a different face at everything he finds, panics (he faints if it's really bad), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
