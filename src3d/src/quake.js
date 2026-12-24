@@ -162,7 +162,7 @@ export function tidy(R) {
 function putBack(R) {
   R.q.calm = 0;
   let i = 0; const list = [...R.books.values()].filter(b => b.state === 'loose').sort((a, b) => (a.slot < 0 ? 1e6 : a.slot) - (b.slot < 0 ? 1e6 : b.slot));
-  for (const b of list) { const p = b.grp.position.clone(), qn = b.grp.quaternion.clone(), s = b.slot; b.fallen = false; b.slot = -1; H.shelve(b, s); b.back = { p, q: qn, t: -i++ * .06 }; b.grp.visible = true; }
+  for (const b of list) { const p = b.grp.position.clone(), qn = b.grp.quaternion.clone(), s = b.slot; b.fallen = false; b.slot = -1; H.shelve(b, s); b.back = { p, q: qn, t: -i++ * Math.min(.06, 1.8 / list.length), hush: i > 14 }; b.grp.visible = true; }
   const old = R.tops.filter(t => t.out || t.gone), from = new Map(old.map(t => [t.kind, t.gone ? null : t.grp.position.clone()]));
   if (old.length) { const keep = R.tops.filter(t => !old.includes(t)); clearTops(R); const made = H.toppers(); R.tops = keep; for (const t of keep) R.caseGroup.add(t.grp); for (const t of made) if (from.has(t.kind)) { R.caseGroup.add(t.grp); R.tops.push(t); const p = from.get(t.kind) || new THREE.Vector3(t.x, t.y + 1.6, 1.2); t.back = { p, t: -(i++) * .05 }; } }
   if (list.length) say(R, 'whoosh', .6); R.q.live = true; R.q.calm = 3; H.settled(); notify(R); H.wake(2500);
@@ -176,7 +176,7 @@ function rebuild(R, W) {
   clearTops(R); R.q.wreck = null; R.q.th = R.q.v = R.q.ph = R.q.pv = 0; pose(R);
   const down = R.books, dy = (R.rows !== W.rows) ? Math.floor(W.scroll / H.P) * H.P : 0; H.build(W.rows); for (const t of R.tops) t.back = { p: new THREE.Vector3(t.x, t.y + 1.8, 1.4), t: -.5 - Math.random() * .3 };
   for (const b of W.hidden) b.grp.visible = true; if (dy) for (const b of down.values()) if (!W.hidden.includes(b)) b.grp.position.y -= Math.min(dy, (W.rows - TALL) * H.P);
-  R.scroll = W.scroll; H.fit(); R.keyY = null;
+  R.scroll = W.scroll; H.fit(); R.keyY = null; if (W.top) R.scrollTo = 0;
 }
 
 /* ---------------- every frame ---------------- */
@@ -230,7 +230,7 @@ function tickBits(R, dt) {
 // where a book on the shelf really is: jumped, twisted, nudged forward, and leaning with the bookcase
 export function place(R, b, dt) {
   const g = b.grp, q = R.q;
-  if (b.back) { b.back.t += dt / .6; const k = clamp(b.back.t, 0, 1), e = smooth(k); if (!b.back.o) b.back.o = b.rest.clone(); g.position.lerpVectors(b.back.p, b.target, e); g.position.z += Math.sin(k * Math.PI) * 1.3; g.position.y += Math.sin(k * Math.PI) * .4; g.quaternion.slerpQuaternions(b.back.q, b.restQ, e); if (k >= 1) { b.back = null; b.rest.copy(b.target); b.hv = .5; say(R, 'tock', .22); } R.moved = true; return; }
+  if (b.back) { b.back.t += dt / .6; const k = clamp(b.back.t, 0, 1), e = smooth(k); if (!b.back.o) b.back.o = b.rest.clone(); g.position.lerpVectors(b.back.p, b.target, e); g.position.z += Math.sin(k * Math.PI) * 1.3; g.position.y += Math.sin(k * Math.PI) * .4; g.quaternion.slerpQuaternions(b.back.q, b.restQ, e); if (k >= 1) { const hush = b.back.hush; b.back = null; b.rest.copy(b.target); b.hv = .5; if (!hush) say(R, 'tock', .22); } R.moved = true; return; }
   if (!q.live && !q.wind && !b.hp && !b.tw && !b.zo && q.still) { g.position.copy(b.rest); g.quaternion.copy(b.restQ); return; }
   b.hv = (b.hv || 0) - 24 * dt; b.hp = (b.hp || 0) + b.hv * dt; if (b.hp <= 0) { b.hp = 0; b.tv = (b.tv || 0) * .5; b.hv = b.hv < -1 ? -b.hv * .25 : 0; }
   b.tw = (b.tw || 0) + (b.tv || 0) * dt; b.tv = (b.tv || 0) * Math.exp(-dt * 5); if (q.calm > 2.5) { const e = Math.exp(-dt * 2.2); b.tw *= e; b.zo *= e; if (Math.abs(b.tw) + (b.zo || 0) < .002) b.tw = b.zo = 0; else R.moved = true; }

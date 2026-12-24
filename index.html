@@ -52,6 +52,9 @@ svg{display:block}
 .chk{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--ter);align-self:center;display:grid;place-items:center;color:#fff}
 .chk.on{background:var(--blue);border-color:var(--blue)}
 .chk svg{width:16px;height:16px}
+.arr,.arr-by,.arr-t{padding-left:18px!important;padding-right:18px!important}.arr-by .chip{background:rgba(255,255,255,.12);color:#fff}.arr-by{display:flex;gap:8px;align-items:center;padding:4px 0 6px;color:var(--sub);font-size:14px}.arr-t{margin:0 0 4px;color:var(--ter);font-size:13px}
+.arr .row{align-items:center;gap:12px;padding:7px 0;background:transparent;cursor:default;user-select:none;-webkit-user-select:none}.arr .row.dragging{background:#2a180c}.arr .meta{flex:1;min-width:0}.arr .title,.arr .author{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.arr-n{width:22px;text-align:right;color:var(--ter);font-size:13px;font-variant-numeric:tabular-nums}.arr-c{width:34px;height:49px;flex:none;border-radius:3px;overflow:hidden;background:#4a2414}.arr-c img{width:100%;height:100%;object-fit:cover;display:block}
 .handle{width:44px;height:44px;display:grid;place-items:center;color:var(--sub);touch-action:none;margin-right:-10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:22px 18px;padding:4px 20px}
 .gcell{position:relative;cursor:pointer}
@@ -582,11 +585,12 @@ body.opening3d #mess{display:none}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=50"></script>
-<script src="books.js?v=50"></script>
-<script src="stats.js?v=50"></script>
-<script src="repair.js?v=50"></script>
-<script src="lib3d.js?v=50" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=51"></script>
+<script src="books.js?v=51"></script>
+<script src="stats.js?v=51"></script>
+<script src="repair.js?v=51"></script>
+<script src="arrange.js?v=51"></script>
+<script src="lib3d.js?v=51" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -847,7 +851,7 @@ async function importFiles(files){
 }
 async function toggleWant(ids,on){
   for(const id of ids){const b=book(id);if(!b)continue;b.colls=b.colls||[];
-    const has=b.colls.includes('want');const want=on===undefined?!has:on;
+    const has=b.colls.includes('want');const want=on===undefined?!has:on;if(want!==has)Arrange.put('want',[id],want);
     if(want&&!has)b.colls.push('want');if(!want)b.colls=b.colls.filter(c=>c!=='want');await saveBook(b);}
   render();
 }
@@ -872,7 +876,7 @@ async function renameCollection(c){
 }
 async function deleteCollection(c){
   if(!await confirmDanger(`Delete “${c.name}”?`,'Books in this collection stay in your library.','Delete'))return;
-  await DB.del('collections',c.id);for(const b of BOOKS){if((b.colls||[]).includes(c.id)){b.colls=b.colls.filter(x=>x!==c.id);await saveBook(b);}}
+  await DB.del('collections',c.id);Arrange.drop(c.id);for(const b of BOOKS){if((b.colls||[]).includes(c.id)){b.colls=b.colls.filter(x=>x!==c.id);await saveBook(b);}}
   if(SET.coll===c.id){SET.coll='all';saveSettings();}await reloadBooks();render();
 }
 function collPicker(ids){
@@ -884,10 +888,12 @@ function collPicker(ids){
       return`<button class="cell" data-c="${c.id}"><span class="grow">${esc(c.name)}</span><span class="ck">${all?I.check:''}</span></button>`;}).join('');
   };
   sh.body.onclick=async e=>{
-    if(e.target.closest('[data-new]')){const id=await newCollection();if(id){for(const bid of ids){const b=book(bid);b.colls=[...(b.colls||[]),id];await saveBook(b);}render();}draw();return;}
+    if(e.target.closest('[data-new]')){const id=await newCollection();if(id){for(const bid of ids){const b=book(bid);b.colls=[...(b.colls||[]),id];await saveBook(b);}Arrange.put(id,[...ids],true);render();}draw();return;}
     const c=e.target.closest('[data-c]');if(!c)return;const cid=c.dataset.c;
     const all=ids.every(id=>(book(id)?.colls||[]).includes(cid));
+    const had=new Set(ids.filter(id=>(book(id)?.colls||[]).includes(cid)));   // (ones already in it keep their place)
     for(const id of ids){const b=book(id);b.colls=(b.colls||[]).filter(x=>x!==cid);if(!all)b.colls.push(cid);await saveBook(b);}
+    Arrange.put(cid,all?[...ids]:ids.filter(id=>!had.has(id)),!all);
     draw();render();
   };
   draw();
@@ -897,14 +903,37 @@ function manageCollections(){
   const draw=()=>{
     sh.body.innerHTML=`<button class="cell add" data-new>${I.plus}<span>New Collection…</span></button>`+
       BUILTIN.filter(c=>c.id!=='all').map(c=>`<div class="cell"><span class="grow">${esc(c.name)}</span><span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></div>`).join('')+
-      COLLS.map(c=>`<div class="cell"><span class="grow">${esc(c.name)} <span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></span><button class="act" data-ren="${c.id}">${I.pencil}</button><button class="act" data-del="${c.id}">${I.trash}</button></div>`).join('');
+      COLLS.map(c=>`<div class="cell"><span class="grow">${esc(c.name)} <span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></span><button class="act" data-arr="${c.id}" aria-label="Arrange">${I.sort}</button><button class="act" data-ren="${c.id}">${I.pencil}</button><button class="act" data-del="${c.id}">${I.trash}</button></div>`).join('');
   };
   sh.body.onclick=async e=>{
     if(e.target.closest('[data-new]')){await newCollection();draw();return;}
+    const o=e.target.closest('[data-arr]');if(o){arrangeSheet(o.dataset.arr);return;}
     const r=e.target.closest('[data-ren]');if(r){await renameCollection(COLLS.find(c=>c.id===r.dataset.ren));draw();return;}
     const d=e.target.closest('[data-del]');if(d){await deleteCollection(COLLS.find(c=>c.id===d.dataset.del));draw();}
   };
   draw();
+}
+/* ===== putting a shelf in order ===== */
+const collName=c=>allColls().find(x=>x.id===c)?.name||'';
+function sortOnce(c,by,after){
+  const undo=Arrange.sort(c,by);render();after&&after();
+  toast(`${c==='all'?'Your library is':`“${collName(c)}” is`} arranged by ${by==='recent'?'most recent':by}`,{action:{label:'Undo',on:()=>{undo();render();after&&after();}}});
+}
+function arrangeSheet(c){
+  if(!Arrange.editable(c))return;
+  const sh=openSheet({title:c==='all'?'Arrange All Books':`Arrange ${collName(c)}`});
+  const draw=()=>{
+    const l=Arrange.list(c);
+    sh.body.innerHTML=l.length?`<div class="arr-by"><span>Start from</span><button class="chip" data-by="title">Title</button><button class="chip" data-by="author">Author</button><button class="chip" data-by="recent">Recent</button></div><p class="arr-t">Drag a book by its handle. The first one goes at the top left of the shelf.</p>
+      <div class="arr">${l.map((b,i)=>`<div class="row" data-id="${b.id}"><span class="arr-n">${i+1}</span><div class="arr-c">${coverSrc(b)?`<img src="${coverSrc(b)}" alt="">`:''}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div></div><span class="handle" aria-label="Move">${I.grip}</span></div>`).join('')}</div>`:`<div class="empty-s">There are no books in here yet.<br>Use a book’s menu → Add to Collection.</div>`;
+  };
+  sh.body.addEventListener('click',e=>{const by=e.target.closest('[data-by]');if(by)sortOnce(c,by.dataset.by,()=>{if(sh.el.isConnected)draw();});});
+  sh.body.addEventListener('pointerdown',e=>dragRow(e,sh.body,ids=>{Arrange.set(c,ids);$$('.arr-n',sh.body).forEach((n,i)=>{n.textContent=i+1;});render();}));
+  draw();
+}
+function collMenu(anchor,c){
+  const own=COLLS.find(x=>x.id===c);if(!Arrange.editable(c))return;
+  openMenu(anchor,[{label:'Arrange…',icon:I.sort,on:()=>arrangeSheet(c)},own&&{label:'Rename…',icon:I.pencil,on:()=>renameCollection(own)},own&&{label:'Delete Collection',icon:I.trash,danger:true,on:()=>deleteCollection(own)}],{title:collName(c)});
 }
 async function imageToCover(file){
   const url=URL.createObjectURL(file);
@@ -995,9 +1024,9 @@ function bookMenu(anchor,b){
   ],{title:`${b.title}${b.pages?` · ${b.pages} pages`:''}`});
 }
 function sortMenu(anchor){
-  const s=(k,l)=>({label:l,checked:SET.sort===k,on:()=>{SET.sort=k;saveSettings();render();}});
+  const c=SET.coll,s=(k,l)=>({label:l,on:()=>sortOnce(c,k)}),ed=Arrange.editable(c);
   const v=(k,l,ic)=>({label:l,checked:(SET.view==='list'?'list':'shelf')===k,icon:ic,on:()=>{SET.view=k;saveSettings();render();}});
-  openMenu(anchor,[{header:'Sort By'},s('recent','Recent'),s('title','Title'),s('author','Author'),s('manual','Manually'),'sep',{header:'View As'},v('shelf','Shelves',I.gridv),v('list','List',I.listv)]);
+  openMenu(anchor,[...(ed?[{header:c==='all'?'Arrange All Books':`Arrange ${collName(c)}`},{label:'Choose the Order…',icon:I.sort,on:()=>arrangeSheet(c)},s('title','By Title'),s('author','By Author'),s('recent','By Most Recent'),'sep']:[]),{header:'View As'},v('shelf','Shelves',I.gridv),v('list','List',I.listv)]);
 }
 function libMoreMenu(anchor){
   openMenu(anchor,[
@@ -1043,6 +1072,7 @@ async function storageSheet(){
           else await saveBook({...nb,hasFile:false});}
         for(const a2 of d.annots||[])await DB.put('annots',a2);
         for(const s of d.sessions||[])await DB.put('sessions',s);
+        if(d.settings){SET.ords={...(d.settings.ords||{}),...(SET.ords||{})};SET.slots={...(d.settings.slots||{}),...(SET.slots||{})};saveSettings();}   // (the order you put things in)
         await reloadBooks();await Stats.load();render();sh.close();toast('Backup restored');
       }catch(err){toast("That isn't a Shelf backup file");}
     }
@@ -1059,8 +1089,7 @@ function render(){
   const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok)||((SET.tab==='home'||SET.tab==='repair')&&L3.ok);
   v.classList.toggle('dash',SET.tab==='home');v.classList.toggle('desk',SET.tab==='repair');v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
   if(L3.ok&&!R.open){
-    const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
-    Lib3D.setBooks(l3Books(list),{cols:l3Cols(),loose:SET.loose||{},slots:SET.slots||{}});
+    const cols=l3Cols();Lib3D.setBooks(l3Books(BOOKS),{cols,loose:SET.loose||{},...Arrange.layout(SET.coll,cols)});
     requestAnimationFrame(l3Insets);
   }
   if(!dryQ)dryQ=setTimeout(()=>{dryQ=0;if(!R.open)dryCovers();},6000);
@@ -1078,19 +1107,22 @@ function renderTabbar(){
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
   if(!allColls().some(c=>c.id===SET.coll)){SET.coll='all';}
-  const sel=S.select;const list=sortBooks(BOOKS.filter(b=>inColl(b,SET.coll)));
+  const sel=S.select;const list=Arrange.list(SET.coll);
   const use3d=l3Init()&&SET.view!=='list'&&!sel&&BOOKS.length>0;L3.want=use3d;
   const chips=allColls().map(c=>`<button class="chip${SET.coll===c.id?' on':''}" data-coll="${c.id}">${esc(c.name)}</button>`).join('')+`<button class="chip" data-a="newcoll" aria-label="New collection">${I.plus}</button>`;
   let body;
   if(!BOOKS.length)body=emptyHTML();
-  else if(!list.length)body=`<div class="empty-s">No books in “${esc(allColls().find(c=>c.id===SET.coll)?.name)}”.${SET.coll!=='all'&&!BUILTIN.some(b=>b.id===SET.coll)?'<br>Use a book’s ••• menu → Add to Collection.':''}</div>`;
-  else if(use3d)body=list.length?'':`<div class="empty-s" style="margin-top:30vh">This shelf is empty.</div>`;
+  else if(!list.length)body=`<div class="empty-s"${use3d?` style="padding-top:${Math.round(1.98*innerWidth/(l3Cols()+.89))}px"`:''}>No books in “${esc(allColls().find(c=>c.id===SET.coll)?.name)}”.${SET.coll!=='all'&&!BUILTIN.some(b=>b.id===SET.coll)?'<br>Use a book’s ••• menu → Add to Collection.':''}</div>`;
+  else if(use3d)body='';
   else if(SET.view!=='list')body=shelvesHTML(list,sel);
   else if(false)body=`<div class="grid">${list.map(b=>`<div class="gcell" data-id="${b.id}"><div class="gcover">${coverImg(b)}</div>${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="gfoot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?'':`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div>`).join('')}</div>`;
-  else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(SET.sort==='manual'?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
+  else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(Arrange.editable(SET.coll)?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
+  const cs=$('.chips',v),cx=cs?cs.scrollLeft:null;
   v.innerHTML=`<div class="hdr"><h1 class="big">Library</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`${L3.ok?`<button class="round" data-gotab="hoops" aria-label="Play Hoops">${I.hoop}</button>`:''}<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
-   ${sel?`<div class="subhdr"><span>${sel.size} selected${SET.sort==='manual'&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${sel.size&&sel.size===list.length?'Deselect All':'Select All'}</button></div>`:''}
+   ${sel?`<div class="subhdr"><span>${sel.size} selected${Arrange.editable(SET.coll)&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${sel.size&&sel.size===list.length?'Deselect All':'Select All'}</button></div>`:''}
    ${BOOKS.length?`<div class="chips">${chips}</div>`:''}${body}`;
+  // the row of chips stays where you'd scrolled it, with the chosen one in view
+  const nc=$('.chips',v),on=nc&&$('.chip.on',nc);if(on){if(cx!=null)nc.scrollLeft=cx;const l=on.offsetLeft-nc.offsetLeft,w=on.offsetWidth;if(l<nc.scrollLeft+12)nc.scrollLeft=l-20;else if(l+w>nc.scrollLeft+nc.clientWidth-12)nc.scrollLeft=l+w-nc.clientWidth+20;}
 }
 function plateHTML(b){
   if(b.finished)return`<span class="plate">${I.checkc}Read</span>`;
@@ -1129,15 +1161,27 @@ async function runLibSearch(){
 }
 
 /* ================= view events ================= */
+// A chip brings its books to the top shelf in their order, wherever they are, and puts everything else back too.
+// Pressing the one that's already on does it again. Holding it gives you Arrange, Rename and Delete.
+let chipHeld=-1e9;
+function pressChip(id){
+  if(window.Hearth&&SET.sceneSound)Hearth.unlock();
+  SET.coll=id;SET.loose={};saveSettings();render();if(L3.want)Lib3D.gather();
+  if(Arrange.yours(id)&&L3.want&&!SET.tipChip){SET.tipChip=1;saveSettings();toast('Tip: hold a chip to arrange its books',{ms:4600});}
+}
+function onChipDown(e){
+  const c=e.target.closest('[data-coll]');if(!c||!Arrange.editable(c.dataset.coll))return;const x=e.clientX,y=e.clientY;
+  const off=()=>{clearTimeout(t);for(const k of['pointermove','pointerup','pointercancel'])removeEventListener(k,mv,true);},mv=ev=>{if(ev.type!=='pointermove'||Math.hypot(ev.clientX-x,ev.clientY-y)>10)off();};
+  const t=setTimeout(()=>{off();chipHeld=performance.now()+4000;addEventListener('pointerup',()=>{chipHeld=performance.now();},{once:true,capture:true});navigator.vibrate&&navigator.vibrate(8);collMenu(c,c.dataset.coll);},480);
+  for(const k of['pointermove','pointerup','pointercancel'])addEventListener(k,mv,true);
+}
 function onViewClick(e){
   const t=e.target;
   if(SET.tab==='home'&&Stats.click(t))return;if(SET.tab==='repair'&&Repair.click(t))return;
   const coll=t.closest('[data-coll]');
-  if(coll){const id=coll.dataset.coll;const c=COLLS.find(x=>x.id===id);
-    if(SET.coll===id&&c){openMenu(coll,[{label:'Rename…',icon:I.pencil,on:()=>renameCollection(c)},{label:'Delete Collection',icon:I.trash,danger:true,on:()=>deleteCollection(c)}],{title:c.name});return;}
-    SET.coll=id;saveSettings();render();return;}
+  if(coll){if(performance.now()-chipHeld<700)return;pressChip(coll.dataset.coll);return;}
   const gt=t.closest('[data-gotab]');if(gt){SET.tab=gt.dataset.gotab;saveSettings();render();return;}
-  const gc=t.closest('[data-gocoll]');if(gc){SET.coll=gc.dataset.gocoll;SET.tab='library';saveSettings();render();$('#view').scrollTop=0;return;}
+  const gc=t.closest('[data-gocoll]');if(gc){SET.tab='library';pressChip(gc.dataset.gocoll);$('#view').scrollTop=0;return;}
   const ao=t.closest('[data-open]');if(ao){openBook(ao.dataset.open,+ao.dataset.page);return;}
   const act=t.closest('[data-a]')?.dataset.a;
   const card=t.closest('[data-id]');
@@ -1151,7 +1195,7 @@ function onViewClick(e){
     if(act==='hprev'){Lib3D.hoopSpot(-1);return;}
     if(act==='hnext'){Lib3D.hoopSpot(1);return;}
     if(act==='seldone'){S.select=null;render();return;}
-    if(act==='selall'){const list=BOOKS.filter(b=>inColl(b,SET.coll));S.select=S.select.size===list.length?new Set():new Set(list.map(b=>b.id));render();return;}
+    if(act==='selall'){const list=Arrange.list(SET.coll);S.select=S.select.size===list.length?new Set():new Set(list.map(b=>b.id));render();return;}
     if(act==='resume'){openBookFx(card.dataset.id,card);return;}
   }
   if(t.closest('.handle'))return;
@@ -1180,7 +1224,8 @@ function l3Init(){
     Lib3D.init($('#scene'),{assetBase:'assets/',
       onOpen:id=>pickScene(id),
       onOpenStart:id=>{openBook(id);},
-      onOrder:(order,loose,slots)=>saveShelfOrder(order,loose,slots),
+      onOrder:(c,order,loose,slots)=>Arrange.moved(c,order,loose,slots),
+      onOffer:id=>{const c=SET.coll,b=book(id);if(b)toast(`“${b.title}” isn’t in ${collName(c)}`,{action:{label:'Add it',on:async()=>{if(!(b.colls||[]).includes(c)){Arrange.put(c,[id],true);b.colls=[...(b.colls||[]),c];await saveBook(b);}render();}}});},
       onMenu:id=>{const r=Lib3D.bookRect(id)||{x:innerWidth/2,y:innerHeight/2};const a=el(`<div style="position:fixed;left:${r.x-20}px;top:${r.y-20}px;width:40px;height:40px;pointer-events:none"></div>`);document.body.append(a);const b=book(id);if(b)bookMenu(a,b);setTimeout(()=>a.remove(),50);},
       onHold:on=>{document.body.classList.toggle('holding3d',on);},
       onSwipe:dir=>switchTab(dir),
@@ -1197,7 +1242,7 @@ function l3Init(){
   return L3.ok;
 }
 /* ===== hitting the bookcase ===== */
-const TOPPLED=['There goes the library','Mr. Quill heard that','Shelf no more','Timber!'];
+const TOPPLED=['There goes the library','Cornelius heard that','Shelf no more','Timber!'];
 let messIs='';
 function messPill(m){
   if(m!=null)messIs=m;const on=messIs&&SET.tab==='library'&&L3.want&&!R.open&&!S.select;let p=$('#mess');
@@ -1231,19 +1276,6 @@ function l3Insets(){
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
   const tb=$('#tabbar').getBoundingClientRect();const bot=innerHeight-tb.top+6;
   const tip=$('.htip',v);Lib3D.setInsets(top,bot,tip?tip.getBoundingClientRect().bottom:0);
-}
-let shelfSaveT=0;
-function saveShelfOrder(order,loose,slots){
-  SET.loose=loose||{};if(slots)SET.slots=slots;
-  const full=sortBooks(BOOKS);const inSub=new Set(order);
-  const at=[];full.forEach((b,i)=>{if(inSub.has(b.id))at.push(i);});
-  const merged=full.slice();order.forEach((id,k)=>{if(k<at.length)merged[at[k]]=book(id);});
-  // books thrown off the shelves keep their place in the list after shelved ones
-  const seen=new Set(merged.filter(Boolean).map(b=>b.id));const rest=full.filter(b=>!seen.has(b.id));
-  const final=[...merged.filter(Boolean),...rest];
-  const changed=[];final.forEach((b,i)=>{if(b.order!==i){b.order=i;changed.push(b);}});
-  if(SET.sort!=='manual'){SET.sort='manual';}
-  clearTimeout(shelfSaveT);shelfSaveT=setTimeout(()=>{saveSettings();changed.forEach(b=>saveBook(b));},400);
 }
 function ensureFx(){
   const lib=SET.tab==='library';
@@ -1291,7 +1323,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=50)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=51)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1344,29 +1376,30 @@ function initTabSwipe(){
     v.classList.remove('slideL','slideR');void v.offsetWidth;v.classList.add(dx<0?'slideL':'slideR');
   },{passive:true});
 }
-/* manual reordering by drag */
-function onViewPointerDown(e){
+/* putting a list in order by dragging the handles (the list view, and Arrange) */
+function dragRow(e,view,done){
   const h=e.target.closest('.handle');if(!h)return;
-  e.preventDefault();const row=h.closest('.row'),list=row.parentElement,view=$('#view');
-  let startY=e.clientY;row.classList.add('dragging');try{h.setPointerCapture(e.pointerId);}catch(err){}
-  const move=ev=>{
-    let dy=ev.clientY-startY;
-    const prev=row.previousElementSibling,next=row.nextElementSibling;
-    if(prev&&dy<-prev.offsetHeight/2){list.insertBefore(row,prev);startY-=prev.offsetHeight;}
-    else if(next&&dy>next.offsetHeight/2){list.insertBefore(next,row);startY+=next.offsetHeight;}
-    if(ev.clientY<140){view.scrollTop-=8;startY+=8;}else if(ev.clientY>innerHeight-140){view.scrollTop+=8;startY-=8;}
-    row.style.transform=`translateY(${ev.clientY-startY}px)`;
+  e.preventDefault();const row=h.closest('.row'),list=row.parentElement;
+  let startY=e.clientY,y=e.clientY,raf=0;row.classList.add('dragging');try{h.setPointerCapture(e.pointerId);}catch(err){}
+  const place=()=>{
+    for(let i=0;i<50;i++){const dy=y-startY,prev=row.previousElementSibling,next=row.nextElementSibling;
+      if(prev&&dy<-prev.offsetHeight/2){list.insertBefore(row,prev);startY-=prev.offsetHeight;}
+      else if(next&&dy>next.offsetHeight/2){list.insertBefore(next,row);startY+=next.offsetHeight;}
+      else break;}
+    row.style.transform=`translateY(${y-startY}px)`;
   };
-  const up=async()=>{
-    h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);
-    row.style.transform='';row.classList.remove('dragging');
-    const ids=$$('.row',list).map(r=>r.dataset.id);const vis=new Set(ids);
-    const global=sortBooks(BOOKS,'manual');let k=0;
-    const merged=global.map(b=>vis.has(b.id)?book(ids[k++]):b);
-    for(let i=0;i<merged.length;i++){if(merged[i].order!==i){merged[i].order=i;await saveBook(merged[i]);}}
+  // near the top or bottom the list scrolls by itself, for as long as you hold it there
+  const box=view.getBoundingClientRect(),T=Math.max(box.top,0)+70,B=Math.min(box.bottom,innerHeight)-90;
+  const tick=()=>{raf=requestAnimationFrame(tick);const v=y<T?-Math.min(14,(T-y)/5):y>B?Math.min(14,(y-B)/5):0;if(!v)return;const was=view.scrollTop;view.scrollTop+=v;startY-=view.scrollTop-was;place();};
+  raf=requestAnimationFrame(tick);
+  const move=ev=>{y=ev.clientY;place();};
+  const up=()=>{
+    cancelAnimationFrame(raf);h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);
+    row.style.transform='';row.classList.remove('dragging');done($$('.row',list).map(r=>r.dataset.id));
   };
   h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);
 }
+function onViewPointerDown(e){dragRow(e,$('#view'),ids=>Arrange.set(SET.coll,ids));}
 
 /* ================= reader ================= */
 const R={open:false};
@@ -2247,7 +2280,7 @@ function applyDmgReader(){}
 (async function init(){
   measureSA();
   $('#view').addEventListener('click',onViewClick);
-  $('#view').addEventListener('pointerdown',onViewPointerDown);
+  $('#view').addEventListener('pointerdown',onViewPointerDown);$('#view').addEventListener('pointerdown',onChipDown);
   $('#tabbar').addEventListener('click',onTabClick);
   initTabSwipe();
   await DB.open();await loadSettings();await reloadBooks();await Stats.load();

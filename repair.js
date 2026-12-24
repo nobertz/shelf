@@ -1,7 +1,7 @@
 // The Repair tab: the librarian's lines, and the order things happen in when you bring him a book.
 // How he looks and moves is in src3d/src/librarian.js (through Lib3D.desk...). Uses index.html's globals.
 const Repair=(()=>{
-  const NAME='Mr. Quill';
+  const NAME='Cornelius';
   /* ---------- what's wrong with it ---------- */
   const tornN=b=>Object.keys(b.damage?.torn||{}).length;
   function kinds(b){

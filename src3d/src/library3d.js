@@ -25,6 +25,7 @@ const TOP_Y = Case.TOP;                // the top of the bookcase, where things 
 const HEAD = 1.33;                 // room left above the shelves for them
 const LOOK_UP = 2.4;             // how far above the bookcase the view will follow one
 const CASE = 2;                 // collision group for the shelves themselves
+const DIM = .5;                 // how far back in the dark the other books stand when a chip is on
 const TAU = Math.PI * 2;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -358,15 +359,23 @@ function slotPos(i, b) {
   const z = FRONT_Z - .13 - b.t / 2;
   return new THREE.Vector3(x, y, z);
 }
-// (a book that was knocked off keeps its spot, so it can go back)
-function shelfBooks() { const out = []; for (const b of R.books.values()) if (b.state === 'shelf' || (b.state === 'loose' && b.fallen && b.slot >= 0)) out.push(b); return out; }
+// (a book that was thrown or knocked off keeps its spot, so it can go back)
+function shelfBooks() { const out = []; for (const b of R.books.values()) if (b.state === 'shelf' || (b.state === 'loose' && b.slot >= 0)) out.push(b); return out; }
 function occMap(excl) { const m = new Map(); for (const b of shelfBooks()) if (b !== excl && b.slot >= 0) m.set(b.slot, b); return m; }
 function firstFree(occ, from = 0) { let i = from; while (occ.has(i)) i++; return i; }
 // Where everything goes if `b` is dropped on slot t: empty spot -> just place it;
 // occupied -> nudge that shelf's books toward a gap on the same shelf, else swap.
 function planDrop(t, b, fromSlot) {
-  const occ = occMap(b), plan = new Map(); plan.set(b, t);
+  const occ = occMap(b), plan = new Map();
+  if (R.group) {   // a chip is on: its books stand in a row with no gaps, and only they can be moved about
+    const L = [...occ.values()].filter(q => q.inG).sort((p, q) => p.slot - q.slot), home = fromSlot != null && fromSlot >= 0 ? fromSlot : b.slot;
+    if (!b.inG || !R.groupEdit || t >= R.rest) { plan.set(b, home >= 0 ? home : firstFree(occ)); return plan; }
+    L.splice(Math.min(t, L.length), 0, b); L.forEach((q, i) => plan.set(q, i)); return plan;
+  }
+  plan.set(b, t);
   const x = occ.get(t); if (!x) return plan;
+  // that spot belongs to a book that's lying about somewhere: it looks free, so it is, and that book gets another
+  if (x.state === 'loose') { occ.set(t, b); plan.set(x, fromSlot != null && fromSlot >= 0 ? fromSlot : firstFree(occ)); return plan; }
   const row = Math.floor(t / R.cols), r0 = row * R.cols, r1 = r0 + R.cols - 1;
   let gap = -1;
   for (let i = t + 1; i <= r1; i++) if (!occ.has(i)) { gap = i; break; }
@@ -389,10 +398,10 @@ function neededRows() {
   // grows only with the number of books (plus one spare shelf), or to fit a saved spot
   const list = shelfBooks(); let m = -1; for (const b of list) m = Math.max(m, b.slot);
   const n = list.length + (R.drag ? 1 : 0);
-  return Math.max(5, Math.ceil(n / R.cols) + 1, Math.floor(m / R.cols) + 1);
+  return Math.max(5, Math.ceil(n / R.cols) + 1, Math.floor(m / R.cols) + 1);   // (a chip's layout needs one more at most)
 }
 function slotsObj() { const o = {}; for (const b of shelfBooks()) if (b.slot >= 0) o[b.id] = b.slot; return o; }
-function emitOrder() { relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.order.slice(), looseMap(), slotsObj()); }
+function emitOrder() { relayoutShelf(); R.cb.onOrder && R.cb.onOrder(R.key3 || 'all', R.group ? R.order.filter(id => R.books.get(id).inG) : R.order.slice(), looseMap(), slotsObj()); }
 
 /* ---------------- physics helpers ---------------- */
 function makeBody(b, type) {
@@ -498,7 +507,7 @@ function onDown(e) {
   const p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), sx: e.clientX, sy: e.clientY, hist: [], mode: 'pending' };
   if (Quake.wrecked(R)) { p.heap = true; R.ptr = p; return; }
   p.book = pickBook(e.clientX, e.clientY) || catchable(e.clientX, e.clientY);
-  R.ptr = p; R.scrollVel = 0; R.follow = null;
+  R.ptr = p; R.scrollVel = 0; R.follow = null; R.scrollTo = null;
   if (!p.book) {
     // no book there, so it's the bookcase: a tap knocks on it, holding winds up a harder one
     p.top = Quake.pickTop(R, ray); const w = worldAt(e.clientX, e.clientY, FRONT_Z), side = R.caseW / 2 + SIDE + .12;
@@ -563,7 +572,7 @@ function startHold(p) {
   // a heap of ashes can't be picked up; a long-press just brings up its options
   if (b.ash || b.ate) { p.mode = 'none'; R.cb.onMenu && R.cb.onMenu(b.id); return; }
   p.mode = 'hold';
-  const wasShelf = b.state === 'shelf' || !!b.fallen; b.fallen = false; b.rest = null;
+  const wasShelf = b.slot >= 0; b.fallen = false; b.rest = null; b.back = null;
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
   b.state = 'held';
   const goal = worldAt(p.x, p.y, HOLD_Z);
@@ -586,6 +595,7 @@ function updateDrop() {
 }
 function endHold(x, y, v) {
   const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
+  // (wherever it ends up, it still has its place on the shelf)
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy);
   // let go without moving (a plain long-press) opens the book's menu
@@ -595,13 +605,14 @@ function endHold(x, y, v) {
     placeOnShelf(b, d.wasShelf ? d.from : -1);
     R.cb.onMenu && R.cb.onMenu(b.id);
   } else if (speed > 650) {
-    b.slot = -1; throwLoose(b, v);
+    b.slot = d.from; throwLoose(b, v);
     b.coverVel += .4;
   } else if (plan) {
     for (const [bk, sl] of plan) bk.slot = sl;
     placeOnShelf(b, plan.get(b));
+    if (R.group && R.groupEdit && !b.inG && d.insert < R.rest && !(d.from >= 0 && d.from < R.rest)) R.cb.onOffer && R.cb.onOffer(b.id);
   } else {
-    b.slot = -1; setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
+    b.slot = d.from; setLoose(b, new CANNON.Vec3(v.vx * scale * .5, -v.vy * scale * .5, -1), null);
   }
   ensureRows(); emitOrder(); wake();
 }
@@ -822,6 +833,7 @@ function frame(now) {
     if (R.scroll > R.scrollMax) { R.scroll = lerp(R.scroll, R.scrollMax, 1 - Math.pow(.0005, dt)); R.scrollVel = 0; }
   }
   followBook(dt);
+  if (R.scrollTo != null) { R.scroll = lerp(R.scroll, R.scrollTo, 1 - Math.exp(-dt * 7)); R.moved = true; if (Math.abs(R.scroll - R.scrollTo) < .004) { R.scroll = R.scrollTo; R.scrollTo = null; } }
   // auto-scroll while dragging near edges
   if (R.drag) {
     const h = R.canvas.clientHeight, y = R.drag.sy;
@@ -845,7 +857,7 @@ function frame(now) {
   // knocked books
   while (R.knock.length) {
     const k = R.knock.shift(); if (k.p) { Quake.hit(R, k.x, k.y, k.p); continue; } if (k.b.state !== 'shelf') continue;
-    if (k.fell) k.b.fallen = true; else k.b.slot = -1; const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
+    if (k.fell) k.b.fallen = true; const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
     if (k.fell) Quake.notify(R); else emitOrder();
   }
   // held book follows finger
@@ -891,6 +903,10 @@ function frame(now) {
       if (b.coverVel > .002 || b.coverAng || b.backAng) { BM.stepFlaps(b, dt, R.time); R.moved = true; if (b.coverVel < .01 && b.coverAng > -.002 && b.backAng < .002) b.coverVel = b.coverAng = b.backAng = b.frontV = b.backV = 0; }
     }
     poseCovers(b);
+    // with a chip on, the books that aren't in it stand back a little
+    const dt1 = R.group && !b.inG && b.state === 'shelf' && R.view === 'room' ? 1 : 0; b.dimK = b.dimK || 0;
+    if (b.dimK !== dt1) { b.dimK += (dt1 - b.dimK) * (1 - Math.exp(-dt * 7)); if (Math.abs(b.dimK - dt1) < .01) b.dimK = dt1; R.moved = true; }
+    const dc = 1 - DIM * b.dimK; if (Math.abs(b.coverMat.color.r - dc) > .001) { b.coverMat.color.setScalar(dc); b.plate.material.opacity = 1 - .6 * b.dimK; }
   }
   tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
@@ -970,8 +986,11 @@ export function init(canvas, cb) {
 export function setBooks(list, opts = {}) {
   if (!R) return;
   const ids = new Set(list.map(b => b.id));
+  // the layout: a spot for every book, and with a chip on, which ones are in it (`group`) and where the others start (`rest`)
+  R.key3 = opts.key; R.group = opts.group || null; R.groupEdit = !!opts.edit; R.rest = opts.rest || 0;
+  for (const b of R.books.values()) b.inG = !!(R.group && R.group.has(b.id));
   if (Quake.wrecked(R)) {   // leave the heap alone unless the books or the shelves have changed
-    if ((!opts.cols || opts.cols === R.cols) && ids.size === R.books.size && list.every(i => R.books.has(i.id) && dmgKey(R.books.get(i.id).info) === dmgKey(i))) return;
+    if ((!opts.cols || opts.cols === R.cols) && ids.size === R.books.size && list.every(i => R.books.has(i.id) && dmgKey(R.books.get(i.id).info) === dmgKey(i))) { for (const b of R.books.values()) if (b.state !== 'held' && opts.slots && opts.slots[b.id] >= 0) b.slot = opts.slots[b.id]; return; }
     Quake.restore(R);
   }
   if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; R.rows = 0; }
@@ -994,20 +1013,25 @@ export function setBooks(list, opts = {}) {
       if (L) { b.grp.position.set(L[0], L[1], L[2]); b.grp.quaternion.set(L[3], L[4], L[5], L[6]); setLoose(b); }
     } else updateBookInfo(b, info);
   }
-  // shelf spots: keep saved spots, then fill the rest in list order
-  const saved = opts.slots || {}; const taken = new Set();
-  for (const info of list) { const b = R.books.get(info.id); if (b.state !== 'shelf' && !b.fallen) continue;
-    const sv = saved[info.id];
-    if (Number.isInteger(sv) && sv >= 0 && !taken.has(sv)) { b.slot = sv; taken.add(sv); }
-    else if (b.slot >= 0 && !taken.has(b.slot)) taken.add(b.slot);
-    else b.slot = -1; }
-  for (const info of list) { const b = R.books.get(info.id); if (b.state === 'shelf' && b.slot < 0) { let i = 0; while (taken.has(i)) i++; b.slot = i; taken.add(i); } }
+  // everything goes to its spot. The ones that have to move fly there, the chip's books first
+  const saved = opts.slots || {}, show = R.firstLayout && R.active && R.view === 'room' && !R.calm, movers = [];
+  for (const info of list) {
+    const b = R.books.get(info.id), sv = saved[info.id]; b.inG = !!(R.group && R.group.has(b.id)); if (b.state === 'held') continue;
+    const to = Number.isInteger(sv) && sv >= 0 ? sv : b.slot; if (show && b.state === 'shelf' && b.slot >= 0 && to !== b.slot && b.grp.position.lengthSq()) movers.push(b); b.slot = to;
+  }
+  for (const info of list) { const b = R.books.get(info.id); if (b.state === 'shelf' && b.slot < 0) b.slot = firstFree(occMap(b)); }
+  movers.sort((a, b) => a.slot - b.slot).forEach((b, i) => { b.back = { p: b.grp.position.clone(), q: b.grp.quaternion.clone(), t: -i * Math.min(.09, 1.3 / movers.length), hush: i > 8 }; b.hp = b.hv = b.tv = b.zo = b.tw = 0; });
   for (const b of R.books.values()) if (b.state === 'shelf' && !b.body) makeBody(b, 'kin');
   const fresh = !R.rows || R.firstLayout !== true;
   ensureRows(); relayoutShelf(); fitCamera();
   if (fresh) { for (const b of R.books.values()) if (b.state === 'shelf') { b.grp.position.copy(b.target); } R.firstLayout = true; }
   for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.position.lengthSq() === 0) b.grp.position.copy(b.target);
   wake();
+}
+// a chip was pressed: whatever is lying about goes home, and the view goes up to the top shelf to meet it
+export function gather() {
+  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) R.q.wreck.top = true;
+  if (Quake.wrecked(R) || [...R.books.values()].some(b => b.state === 'loose') || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
 export function setFollow(on) { if (R) { R.followOn = on; if (!on) R.follow = null; } }
 export function setInsets(top, bot, hoop) { if (!R) return; R.insetHoop = hoop || 0; R.insetTop = top; R.insetBot = bot; fitCamera(); }
