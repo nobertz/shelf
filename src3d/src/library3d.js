@@ -568,8 +568,7 @@ function onUp(e) {
 }
 function startHold(p) {
   const b = p.book;
-  // a heap of ashes can't be picked up; a long-press just brings up its options
-  if (b.ash || b.ate) { p.mode = 'none'; R.cb.onMenu && R.cb.onMenu(b.id); return; }
+  if (b.ash || b.ate) return;   // a heap of ashes can't be picked up (letting go counts as a tap)
   p.mode = 'hold';
   const wasShelf = b.slot >= 0; b.fallen = false; b.rest = null; b.back = null;
   if (b.body && b.state === 'loose') { R.world.removeBody(b.body); b.body = null; }
@@ -597,12 +596,11 @@ function endHold(x, y, v) {
   // (wherever it ends up, it still has its place on the shelf)
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy);
-  // let go without moving (a plain long-press) opens the book's menu
+  // let go without moving, and it goes back where it was
   const still = d.x0 != null && Math.hypot(x - d.x0, y - d.y0) < 14 && speed < 400;
   const scale = R.wpp;
   if (still) {
     placeOnShelf(b, d.wasShelf ? d.from : -1);
-    R.cb.onMenu && R.cb.onMenu(b.id);
   } else if (speed > 650) {
     b.slot = d.from; throwLoose(b, v);
     b.coverVel += .4;
