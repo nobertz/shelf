@@ -322,6 +322,23 @@ const Snd = {
   crumple() { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 46; i++) { const at = t + Math.pow(Math.random(), 1.4) * .55; this.noise(this.white, at, .008 + Math.random() * .03, 'bandpass', 2000 + Math.random() * 5000, 1.4, .1 + Math.random() * .25, .001); } },
   whoosh(k = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; const n = this.noise(this.brown, t, 1.6 * k + .4, 'lowpass', 200, .8, .9 * k, .25); n.fl.frequency.setValueAtTime(200, t); n.fl.frequency.exponentialRampToValueAtTime(1600, t + .35); n.fl.frequency.exponentialRampToValueAtTime(300, t + 1.4); },
   thud(k = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(45, t + .2); g.gain.setValueAtTime(.5 * k, t); g.gain.exponentialRampToValueAtTime(.001, t + .25); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + .3); this.noise(this.white, t, .08, 'lowpass', 900, .7, .3 * k); },
+  // the bookcase: a knuckle on hollow wood, everything on it rattling, the frame groaning, and the whole thing coming down
+  shelf(kind, k = 1) {
+    if (!this.ok()) return; const t = this.ctx.currentTime, r = () => Math.random();
+    if (kind === 'knock') { const f = 150 + r() * 30; this.tone(t, .16 + .06 * k, f * 1.25, f * .7, .24 + .16 * Math.min(2, k)); this.tone(t, .07, f * 2.9, f * 2.3, .1, null, 'triangle'); this.noise(this.brown, t, .1, 'bandpass', 420, 1, .5 + .3 * Math.min(2, k), .001); if (k > 1.5) this.thud(Math.min(1.4, k * .5)); }
+    else if (kind === 'bump') { this.tone(t, .12, 105, 60, .22 * k); this.noise(this.brown, t, .08, 'lowpass', 500, .8, .4 * k, .001); }
+    else if (kind === 'rattle') { const n = Math.round(3 + k * 7); for (let i = 0; i < n; i++) { const a = t + .02 + Math.pow(r(), 1.5) * (.16 + .22 * k), f = 260 + r() * 420; this.tone(a, .045, f, f * .8, .035 + .05 * r() * k, null, 'triangle'); this.noise(this.white, a, .012 + r() * .02, 'bandpass', 700 + r() * 1200, 1.3, .08 * k + .03, .001); } }
+    else if (kind === 'creak') { let a = t; for (let i = 0; i < 9 + k * 14; i++) { const f = 210 + 90 * Math.sin(i * .5) + r() * 40; this.noise(this.white, a, .018, 'bandpass', f * 2.6, 9, .3 + .5 * k, .002); this.tone(a, .02, f, f * 1.1, .05 + .06 * k, null, 'sawtooth'); a += .022 + r() * .03; } }
+    else if (kind === 'crack') { for (let i = 0; i < 7; i++) this.noise(this.white, t + i * .03 + r() * .03, .03 + r() * .03, 'bandpass', 900 + r() * 1800, 1.1, .5, .001); }
+    else if (kind === 'boom') { this.tone(t, .7, 78, 30, .75); this.noise(this.brown, t, 1.1, 'lowpass', 260, .7, 1.1, .004); this.noise(this.white, t, .22, 'bandpass', 700, .7, .5, .002); this.shelf('rattle', 1.6); }
+    else if (kind === 'crash') { const f = 190 + r() * 160; this.tone(t, .11, f, f * .6, .2 * k); this.noise(this.white, t, .05 + r() * .05, 'bandpass', 600 + r() * 900, 1, .34 * k, .001); }
+    else if (kind === 'thump') { this.noise(this.brown, t, .09, 'lowpass', 620, .7, .55 * k, .002); this.tone(t, .07, 130, 70, .14 * k); }
+    else if (kind === 'tock') { const f = 330 + r() * 120; this.tone(t, .07, f, f * .75, .13 * k, null, 'triangle'); this.noise(this.white, t, .02, 'bandpass', 1100, 1.2, .16 * k, .001); }
+    else if (kind === 'clang') { for (const [m, v] of [[1, .1], [2.76, .06], [5.4, .035]]) this.tone(t, .5 + .4 * k, 620 * m, 616 * m, v * (.4 + k)); this.noise(this.white, t, .02, 'highpass', 3000, .7, .12 * k, .001); }
+    else if (kind === 'ding') { this.tone(t, .35, 1480, 1470, .07); this.tone(t, .16, 3600, 3580, .025); }
+    else if (kind === 'smash') { this.noise(this.white, t, .16, 'highpass', 2400, .7, .4, .001); for (let i = 0; i < 16; i++) { const a = t + Math.pow(r(), 1.6) * .6, f = 1900 + r() * 3600; this.tone(a, .06 + r() * .08, f, f * .98, .035 + r() * .04, null, 'triangle'); } }
+    else if (kind === 'whoosh') this.swish();
+  },
   tap() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, .05, 'bandpass', 2400, 1, .12); },
   swish() { if (!this.ok()) return; const t = this.ctx.currentTime; const n = this.noise(this.white, t, .28, 'bandpass', 1500, .9, .07, .06); n.fl.frequency.setValueAtTime(900, t); n.fl.frequency.linearRampToValueAtTime(2600, t + .25); },
   hiss() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, 1.4, 'highpass', 3500, .7, .1, .05); },

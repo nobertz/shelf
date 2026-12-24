@@ -43,18 +43,36 @@ const Stats=(()=>{
   const FLAME=(on,s=58)=>`<svg class="flm${on?' on':''}" viewBox="0 0 48 60" width="${s*.8}" height="${s}" aria-hidden="true"><path class="f1" d="M25 2c2 10 17 17 17 35a18 18 0 0 1-36 3c-1-10 5-15 8-21 1 5 3 8 6 9 3-9 0-17 5-26Z"/><path class="f2" d="M25 28c1 6 9 9 9 17a10 10 0 0 1-20 1c0-6 4-8 5-12 1 3 2 4 4 5 1-4 0-7 2-11Z"/></svg>`;
   const SNOW='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4 11l3.3-.8L6.5 7M20 13l-3.3.8.8 3.2M4 13l3.3.8-.8 3.2M20 11l-3.3-.8.8-3.2"/></svg>';
   const ring=(f,size,w,inner='',cls='')=>{const r=(size-w)/2,c=2*Math.PI*r;return`<span class="ring ${cls}" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" stroke-width="${w}"/><circle class="v" cx="${size/2}" cy="${size/2}" r="${r}" stroke-width="${w}" stroke-dasharray="${Math.min(1,f)*c} ${c}" ${f>0?'':'style="opacity:0"'}/></svg><span>${inner}</span></span>`;};
+  // The page itself is one glance: today, this week, your book, and four tiles. Each tile (and the streak) opens the full story.
   function heroHTML(st){
-    const G=goals(),t=sec(key()),m=Math.floor(t/60),left=Math.max(1,Math.ceil((STREAK_SEC-t)/60)),mins=n=>`${n} minute${n===1?'':'s'}`;
-    const msg=st.today?(t>=G.min*60?'Daily goal done. Nice work!':`Today counts. ${mins(Math.ceil((G.min*60-t)/60))} to your daily goal.`):st.run?`Read ${mins(left)} today to keep it going.`:t>0?`${mins(left)} more starts a streak.`:'Read 5 minutes today to start a streak.';
-    return`<section class="hc1 card"><div class="hcl">${FLAME(st.today,64)}<div><div class="hn">${st.run}</div><div class="hdl">day streak</div></div></div>
-      <button class="hcr" data-st="goals" aria-label="${m} of ${G.min} minutes read today. Change your goals">${ring(t/60/G.min,92,9,`<b>${m}</b><i>of ${G.min} min</i>`)}</button>
-      <p class="hm1">${msg}</p>
-      <div class="hf"><span>Best: ${st.best} day${st.best===1?'':'s'}</span><button data-st="freeze" class="frz${st.freezes?' on':''}">${SNOW}${st.freezes} streak freeze${st.freezes===1?'':'s'}</button></div></section>`;
+    const G=goals(),t=sec(key()),m=Math.floor(t/60),left=Math.max(1,Math.ceil((STREAK_SEC-t)/60)),mins=n=>`${n} minute${n===1?'':'s'}`,ks=week(),today=key(),n=sum(ks).n;
+    const msg=st.today?(t>=G.min*60?'Daily goal done. Nice work!':`${mins(Math.ceil((G.min*60-t)/60))} to your daily goal`):st.run?`Read ${mins(left)} to keep your streak`:t>0?`${mins(left)} more starts a streak`:'Read 5 minutes to start a streak';
+    return`<section class="hx"><button class="hxs" data-sh="streak" aria-label="${st.run} day streak. See your calendar">${FLAME(st.today,50)}<span><b>${st.run}</b><i>day streak</i></span></button>
+      <button class="hxr" data-st="goals" aria-label="${m} of ${G.min} minutes read today. Change your goals">${ring(t/60/G.min,96,7,`<b>${m}</b><i>of ${G.min} min</i>`)}</button>
+      <p>${msg}</p>
+      <button class="wk" data-sh="streak" aria-label="This week: ${n} of ${G.days} days. See your calendar">${ks.map(k=>{const s=sec(k),ok=s>=STREAK_SEC,fz=st.frozen.has(k);
+      return`<span class="wd${k===today?' now':''}${k>today?' fut':''}${ok?' ok':fz?' fz':''}"><i>${day(k).toLocaleDateString(undefined,{weekday:'narrow'})}</i><em>${ok?I.check:fz?SNOW:''}</em></span>`;}).join('')}</button></section>`;
   }
-  function weekHTML(st){
-    const G=goals(),ks=week(),today=key(),n=sum(ks).n;
-    return`<section class="card"><div class="ch"><h2>This week</h2><span>${n>=G.days?'Goal met: ':''}${n} of ${G.days} days</span></div><div class="wk">${ks.map(k=>{const s=sec(k),ok=s>=STREAK_SEC,fz=st.frozen.has(k);
-      return`<div class="wd${k===today?' now':''}${k>today?' fut':''}"><i>${day(k).toLocaleDateString(undefined,{weekday:'narrow'})}</i>${ring(s/60/G.min,36,4,ok?I.check:fz?SNOW:day(k).getDate(),ok?'ok':fz?'fz':'')}</div>`;}).join('')}</div></section>`;
+  function tilesHTML(){
+    const w=week().map(k=>({s:sec(k),now:k===key()})),mx=Math.max(60,...w.map(x=>x.s)),G=goals().books,y=new Date().getFullYear(),n=finishedBetween(+new Date(y,0,1),+new Date(y+1,0,1)).length,all=[...days().values()],c=chaos();
+    const tile=(k,name,big,sub,art)=>`<button class="tile" data-sh="${k}"><span class="tn">${name}</span><b>${big}</b><i>${sub}</i>${art}</button>`,wrecked=c.fire+c.soak+c.eaten+c.bites+c.torn+(c.topple||0);
+    const top=[['🔥',c.fire],['💧',c.soak],['🐕',c.eaten],['🦷',c.bites],['📄',c.torn],['💥',c.topple||0]].filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(' ');
+    return`<div class="tiles">${tile('time','Reading time',minT(w.reduce((a,x)=>a+x.s,0)),'this week',`<span class="mb">${w.map(x=>`<u class="${x.now?'now':''}" style="height:${x.s?Math.max(12,x.s/mx*100):6}%"></u>`).join('')}</span>`)}
+      ${tile('books','Books',`${n}<small> of ${G}</small>`,`finished in ${y}`,`<span class="mp"><u style="width:${Math.min(100,n/G*100)}%"></u></span>`)}
+      ${tile('records','All time',minT(all.reduce((a,d)=>a+d.s,0)),`over ${all.filter(d=>d.s>=60).length} days`,'')}
+      ${tile('chaos','Chaos',wrecked,wrecked===1?'act of destruction':'acts of destruction',top?`<span class="me">${top}</span>`:'')}</div>`;
+  }
+  const SHEETS={streak:['Your streak',()=>streakHTML(streak())+calHTML(streak())],time:['Reading time',()=>rangeHTML()+GOALS],books:['Books this year',()=>yearHTML()+GOALS],records:['Records',()=>recordsHTML()],chaos:['Chaos record',()=>chaosHTML()]};
+  const GOALS='<button class="stg" data-st="goals">Change your goals</button>';
+  function openDetail(k){
+    if(k==='time')ui.range='week';if(k==='streak'){ui.month=null;ui.pick=null;}
+    const [title,html]=SHEETS[k],sh=openSheet({title,half:true});sh.el.classList.add('stsh');sh.body.innerHTML=html();
+    sh.body.onclick=e=>{const g=e.target.closest('[data-st=goals]');if(g){sh.close();goalSheet();return;}click(e.target);};
+  }
+  function streakHTML(st){
+    const G=goals(),n=sum(week()).n;
+    return`<div class="trio"><div><b>${st.run}</b><i>day${st.run===1?'':'s'} now</i></div><div><b>${st.best}</b><i>best ever</i></div><div><b>${n}<small> of ${G.days}</small></b><i>days this week</i></div></div>
+      <button data-st="freeze" class="frz${st.freezes?' on':''}">${SNOW}<span><b>${st.freezes} streak freeze${st.freezes===1?'':'s'}</b><i>${st.freezes?'Covers a missed day by itself':`${st.next} more reading day${st.next===1?'':'s'} to earn one`}</i></span></button>`;
   }
   function contHTML(cur){
     if(!cur)return BOOKS.length?`<div class="cplaque empty" ><div class="cpm"><div class="cpl">Nothing open right now</div><div class="cpt">Pick a book to start your streak</div></div><button class="cpgo" data-gotab="library" aria-label="Go to Library">${I.lib}</button></div>`
@@ -81,7 +99,7 @@ const Stats=(()=>{
   function rangeHTML(){
     const r=rangeData(),G=goals(),line=ui.range!=='year'?G.min*60:0,mx=Math.max(line*1.15,60,...r.bars.map(b=>b.s)),d=r.tot.s-r.prev.s;
     const cmp=r.prev.s<60?'':Math.abs(d)<60?`Same as this point ${r.name}`:`${minT(Math.abs(d))} ${d>0?'more':'less'} than this point ${r.name}`;
-    return`<section class="card" id="stRange"><div class="ch"><h2>Reading time</h2><div class="sg">${[['week','Week'],['month','Month'],['year','Year']].map(([k,l])=>`<button data-rg="${k}" class="${ui.range===k?'on':''}" aria-pressed="${ui.range===k}">${l}</button>`).join('')}</div></div>
+    return`<section id="stRange"><div class="sg">${[['week','Week'],['month','Month'],['year','Year']].map(([k,l])=>`<button data-rg="${k}" class="${ui.range===k?'on':''}" aria-pressed="${ui.range===k}">${l}</button>`).join('')}</div>
       <div class="trio"><div><b>${minT(r.tot.s)}</b><i>read</i></div><div><b>${r.tot.p}</b><i>page${r.tot.p===1?'':'s'}</i></div><div><b>${r.fin}</b><i>finished</i></div></div>
       <div class="barsw"><div class="tip" id="stTip" aria-live="polite">${cmp||'Tap a bar for details'}</div><div class="bars n${r.bars.length>12?'m':''}">${line?`<span class="gl" style="bottom:${line/mx*100}%"><em>goal</em></span>`:''}${r.bars.map((b,i)=>`<button data-bar="${i}" class="${b.now?'now':''}${b.fut?' fut':''}" aria-label="${esc(b.t)}: ${minT(b.s)}, ${b.p} pages"><span style="height:${b.s?Math.max(3,b.s/mx*100):0}%"></span></button>`).join('')}</div><div class="bl">${r.bars.map(b=>`<i class="${b.now?'now':''}">${b.l}</i>`).join('')}</div></div></section>`;
   }
@@ -91,21 +109,21 @@ const Stats=(()=>{
     const pk=ui.pick&&ui.pick.startsWith(m)?ui.pick:null;let det='';
     if(pk){const d=days().get(pk);const bs=d?Object.entries(d.b).sort((a,b)=>b[1]-a[1]).map(([id])=>book(id)?.title).filter(Boolean):[];
       det=`<b>${day(pk).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</b> ${d&&d.s>=60?`${minT(d.s)}, ${d.p} page${d.p===1?'':'s'}${bs.length?` · ${esc(bs.slice(0,2).join(', '))}${bs.length>2?` +${bs.length-2}`:''}`:''}`:st.frozen.has(pk)?'Missed, but a streak freeze covered it':'No reading'}`;}
-    return`<section class="card" id="stCal"><div class="ch"><h2>${day(first).toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h2><div class="nv"><button data-mo="-1" aria-label="Previous month">‹</button><button data-mo="1" aria-label="Next month" ${m>=t.slice(0,7)?'disabled':''}>›</button></div></div>
+    return`<section id="stCal"><div class="ch"><h2>${day(first).toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h2><div class="nv"><button data-mo="-1" aria-label="Previous month">‹</button><button data-mo="1" aria-label="Next month" ${m>=t.slice(0,7)?'disabled':''}>›</button></div></div>
       <div class="cal">${names.map(x=>`<i>${x}</i>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({length:n},(_,i)=>{const k=`${m}-${pad(i+1)}`,s=sec(k);return`<button data-day="${k}" ${k>t?'disabled':''} class="l${lv(s)}${k===t?' now':''}${k===pk?' pk':''}${st.frozen.has(k)?' fz':''}" aria-label="${day(k).toLocaleDateString(undefined,{month:'long',day:'numeric'})}: ${minT(s)}">${st.frozen.has(k)?SNOW:i+1}</button>`;}).join('')}</div>
       <div class="cald">${det||'<span class="lg">Less<i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>More</span>'}</div></section>`;
   }
   function yearHTML(){
     const y=new Date().getFullYear(),G=goals().books,f=finishedBetween(+new Date(y,0,1),+new Date(y+1,0,1)),n=f.length,cells=Math.max(Math.min(G,24),n);
-    return`<section class="card"><div class="ch"><h2>${y} book goal</h2><span>${n} of ${G}</span></div><div class="yb">${Array.from({length:cells},(_,i)=>f[i]?`<span class="got">${f[i].id&&book(f[i].id)?coverImg(book(f[i].id)):`<div class="ph">${esc(f[i].title||'')}</div>`}</span>`:`<span>${i+1}</span>`).join('')}</div><p class="sm">${n?(n>=G?'You did it! Raise the goal if you want more.':`${G-n} to go. Mark a book as Finished and it lands here.`):'Finish a book and its cover lands here.'}</p></section>`;
+    return`<section><div class="bk1"><b>${n}</b> of ${G} in ${y}</div><div class="yb">${Array.from({length:cells},(_,i)=>f[i]?`<span class="got">${f[i].id&&book(f[i].id)?coverImg(book(f[i].id)):`<div class="ph">${esc(f[i].title||'')}</div>`}</span>`:`<span>${i+1}</span>`).join('')}</div><p class="sm">${n?(n>=G?'You did it! Raise the goal if you want more.':`${G-n} to go. Mark a book as Finished and it lands here.`):'Finish a book and its cover lands here.'}</p></section>`;
   }
   function recordsHTML(){
-    if(!S.length)return'';let long=0,best=['',0],hrs=new Array(24).fill(0),ts=0,tp=0;
+    if(!S.length)return'<p class="sm">Read for a few minutes and your records start here.</p>';let long=0,best=['',0],hrs=new Array(24).fill(0),ts=0,tp=0;
     for(const s of S){long=Math.max(long,s.seconds||0);if(s.end)hrs[new Date(s.end-(s.seconds||0)*500).getHours()]+=s.seconds||0;if(s.pages!=null){ts+=s.seconds;tp+=s.pages;}}
     for(const [k,d] of days())if(d.s>best[1])best=[k,d.s];
     const blk=[['Late nights',22,28],['Mornings',5,12],['Afternoons',12,17],['Evenings',17,22]].map(([l,a,b])=>{let s=0;for(let h=a;h<b;h++)s+=hrs[h%24];if(a===22)s+=hrs[4];return[l,s];}).sort((a,b)=>b[1]-a[1])[0];
-    const all=[...days().values()].reduce((a,d)=>a+d.s,0),rows=[['Longest sitting',minT(long)],['Best day',best[1]>=60?`${minT(best[1])} on ${day(best[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`:'–'],['You mostly read',blk[1]>=60?blk[0]:'–'],tp>=20&&['Your pace',`${Math.max(1,Math.round(tp/(ts/3600)))} pages an hour`],['All time',`${minT(all)} over ${[...days().values()].filter(d=>d.s>=60).length} days`]].filter(Boolean);
-    return`<section class="card"><div class="ch"><h2>Records</h2></div><dl class="rec">${rows.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></section>`;
+    const all=[...days().values()].reduce((a,d)=>a+d.s,0),rows=[['Best streak',(n=>`${n} day${n===1?'':'s'}`)(streak().best)],['Longest sitting',minT(long)],['Best day',best[1]>=60?`${minT(best[1])} on ${day(best[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`:'–'],['You mostly read',blk[1]>=60?blk[0]:'–'],tp>=20&&['Your pace',`${Math.max(1,Math.round(tp/(ts/3600)))} pages an hour`],['All time',`${minT(all)} over ${[...days().values()].filter(d=>d.s>=60).length} days`]].filter(Boolean);
+    return`<section><dl class="rec">${rows.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></section>`;
   }
   /* ---------- the chaos record ---------- */
   function chaos(){
@@ -115,16 +133,17 @@ const Stats=(()=>{
   }
   function wreck(k,n=1){if(!(n>0))return;const c=chaos();c[k]=(c[k]||0)+n;saveSettings();}
   function chaosHTML(){
-    const c=chaos(),it=[['🔥',c.fire,'into the fire'],['💧',c.soak,'soaked'],['🐕',c.eaten,'eaten whole'],['🦷',c.bites,'dog bites'],['📄',c.torn,'pages torn'],['🏀',c.hoops,'baskets']];if(c.fixed)it.push(['🩹',c.fixed,'repaired']);
-    return`<section class="card"><div class="ch"><h2>Chaos record</h2></div><div class="chs${it.length>6?' x7':''}">${it.map(([e,n,l])=>`<div><span>${e}</span><b>${n}</b><i>${l}</i></div>`).join('')}</div></section>`;
+    const c=chaos(),it=[['🔥',c.fire,'into the fire'],['💧',c.soak,'soaked'],['🐕',c.eaten,'eaten whole'],['🦷',c.bites,'dog bites'],['📄',c.torn,'pages torn'],['💥',c.topple||0,(c.topple||0)===1?'bookcase toppled':'bookcases toppled'],['🏀',c.hoops,'baskets'],['🩹',c.fixed,'repaired']];
+    return`<section><div class="chs">${it.map(([e,n,l])=>`<div><span>${e}</span><b>${n}</b><i>${l}</i></div>`).join('')}</div></section>`;
   }
   function render(v){
     const st=streak(),cur=BOOKS.filter(b=>b.lastOpenedAt&&!b.finished&&b.hasFile&&!isAshes(b)&&!isEaten(b)).sort((a,b)=>b.lastOpenedAt-a.lastOpenedAt)[0]||null;
-    v.innerHTML=`<div class="hdr hhome"><div><div class="greet">${greeting()}</div><h1 class="big">Home</h1></div><div class="hbtns"><button class="round" data-st="goals" aria-label="Goals">${I.target}</button></div></div><div class="dashb">${heroHTML(st)}${contHTML(cur)}${weekHTML(st)}${rangeHTML()}${calHTML(st)}${yearHTML()}${recordsHTML()}${chaosHTML()}</div>`;
+    v.innerHTML=`<div class="hdr hhome"><h1 class="big">${greeting()}</h1></div><div class="dashb">${heroHTML(st)}<div class="hgap"></div>${contHTML(cur)}${tilesHTML()}</div>`;
   }
   const swap=(id,html)=>{const o=document.getElementById(id);if(o)o.replaceWith(el(html));};
   // taps on the Home page; true when it was one of ours
   function click(t){
+    const o=t.closest('[data-sh]');if(o){openDetail(o.dataset.sh);return true;}
     const g=t.closest('[data-st]');if(g){g.dataset.st==='goals'?goalSheet():freezeInfo();return true;}
     const r=t.closest('[data-rg]');if(r){ui.range=r.dataset.rg;swap('stRange',rangeHTML());return true;}
     const b=t.closest('[data-bar]');if(b){const x=rangeData().bars[+b.dataset.bar];document.querySelectorAll('#stRange [data-bar]').forEach(q=>q.classList.toggle('sel',q===b));document.getElementById('stTip').innerHTML=`<b>${esc(x.t)}</b> ${x.s>=60?`${minT(x.s)}, ${x.p} page${x.p===1?'':'s'}`:'No reading'}`;return true;}

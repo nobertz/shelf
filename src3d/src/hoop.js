@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as BM from './bookmodel.js';
+import { GREEN, WALNUT, CREAM, woodMat, floorMat, paint, plank, merge, wainscot, washMat } from './room.js';
 
 export const HX = 40;              // hoop area offset in the shared scene
 const RIM_Y = 3.05, RIM_R = .2286;
@@ -24,79 +25,75 @@ function canvasTex(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function backboardTex() {
-  return canvasTex(512, 300, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a2a14'); gr.addColorStop(1, '#2e1a0c');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * .12})`; g.fillRect(0, Math.random() * h, w, 1); }
-    g.strokeStyle = '#d9a64a'; g.lineWidth = 10; g.strokeRect(10, 10, w - 20, h - 20);
-    g.lineWidth = 3; g.strokeRect(26, 26, w - 52, h - 52);
-    g.lineWidth = 7; g.strokeRect(w / 2 - 90, h - 150, 180, 120);
-    g.fillStyle = '#d9a64a'; g.font = 'italic 600 30px Georgia, serif'; g.textAlign = 'center'; g.fillText('Ex Libris', w / 2, 70);
+  return canvasTex(732, 428, (g, w, h) => {
+    g.fillStyle = '#f3ebda'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#2f4a3d'; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14);
+    g.lineWidth = 11; g.strokeRect(w / 2 - 122, h - 212, 244, 180);
+    g.fillStyle = '#2f4a3d'; g.font = 'italic 600 42px Georgia, serif'; g.textAlign = 'center'; g.fillText('Ex Libris', w / 2, 104);
   });
 }
+// the court's paint: a green key, and lines
 function courtTex() {
-  return canvasTex(1024, 1024, (g, w, h) => {
+  return canvasTex(1536, 1536, (g, w, h) => {
     g.clearRect(0, 0, w, h); const px = w / 16; // 16 m square, rim at (8, 1.6) m from top-left
     const X = m => w / 2 + m * px, Z = m => 1.6 * px + m * px;
-    g.strokeStyle = 'rgba(232,186,96,.75)'; g.lineWidth = 6;
-    g.beginPath(); g.arc(X(0), Z(0), 6.75 * px, Math.PI * .08, Math.PI * .92); g.stroke();       // three-point arc
+    g.fillStyle = '#48695a'; g.fillRect(X(-2.45), Z(-1.6), 4.9 * px, 5.8 * px);
+    g.strokeStyle = '#f7efdf'; g.lineWidth = 5.5;
+    g.beginPath(); g.moveTo(X(-6.7), Z(-1.6)); g.lineTo(X(-6.7), Z(0)); g.arc(X(0), Z(0), 6.7 * px, Math.PI, 0, true); g.lineTo(X(6.7), Z(-1.6)); g.stroke();   // three-point line
     g.strokeRect(X(-2.45), Z(-1.6), 4.9 * px, 5.8 * px);                                          // key
     g.beginPath(); g.arc(X(0), Z(4.2), 1.8 * px, 0, Math.PI * 2); g.stroke();                    // free-throw circle
+    g.beginPath(); g.arc(X(0), Z(0), 1.25 * px, 0, Math.PI); g.stroke();
     g.beginPath(); g.moveTo(X(-8), Z(12.4)); g.lineTo(X(8), Z(12.4)); g.stroke();                 // half court
-    g.beginPath(); g.arc(X(0), Z(14.2), 1.8 * px, Math.PI, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(X(0), Z(12.4), 1.8 * px, 0, Math.PI * 2); g.stroke();
   });
 }
+// a tidy wall of books, seen from across the room
 function spinesTex() {
   return canvasTex(512, 1024, (g, w, h) => {
-    g.fillStyle = '#1e1008'; g.fillRect(0, 0, w, h);
-    const rows = 7, rh = h / rows;
-    const cols = ['#5a1d14', '#2c3d2a', '#6b4a1e', '#1f2a3d', '#7a2f1c', '#3d2a14', '#4a3a24', '#26322a', '#5e3b1c', '#2e1f33'];
+    g.fillStyle = '#26332c'; g.fillRect(0, 0, w, h); let sd = 9; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+    const rows = 7, rh = h / rows, cols = ['#a4553a', '#d8c7a0', '#56766a', '#c99a4e', '#41596a', '#e6dcc6', '#7b3f36', '#8a9a7c', '#33463d'];
     for (let r = 0; r < rows; r++) {
-      let x = 6; const by = (r + 1) * rh - 14;
-      while (x < w - 10) {
-        const bw = 12 + Math.random() * 22, bh = rh * (.62 + Math.random() * .3);
-        g.fillStyle = cols[Math.random() * cols.length | 0]; g.fillRect(x, by - bh, bw, bh);
-        g.fillStyle = 'rgba(220,170,80,.55)'; g.fillRect(x + 2, by - bh + 10, bw - 4, 3); g.fillRect(x + 2, by - 18, bw - 4, 3);
-        g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x + bw - 3, by - bh, 3, bh);
-        x += bw + (Math.random() < .1 ? 14 : 1);
+      const by = (r + 1) * rh - 13; let x = 10;
+      while (x < w - 34) {
+        const c = cols[rnd() * cols.length | 0], n = 1 + (rnd() * 4 | 0), bw = 13 + rnd() * 17, bh = rh * (.58 + rnd() * .22);
+        for (let k = 0; k < n && x < w - 34; k++) { g.fillStyle = c; g.fillRect(x, by - bh, bw - 1.5, bh); g.fillStyle = 'rgba(255,245,220,.28)'; g.fillRect(x + 3, by - bh + 12, bw - 8, 3); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x + bw - 5, by - bh, 3.5, bh); x += bw; }
+        if (rnd() < .16) x += 26 + rnd() * 40;
       }
-      g.fillStyle = '#4a2c16'; g.fillRect(0, by, w, 14); g.fillStyle = 'rgba(255,200,120,.15)'; g.fillRect(0, by, w, 2);
+      g.fillStyle = '#8b6243'; g.fillRect(0, by, w, 13); g.fillStyle = 'rgba(255,235,200,.2)'; g.fillRect(0, by, w, 2);
+      const gr = g.createLinearGradient(0, by - rh + 13, 0, by); gr.addColorStop(0, 'rgba(8,14,11,.5)'); gr.addColorStop(.35, 'rgba(8,14,11,0)'); g.fillStyle = gr; g.fillRect(0, by - rh + 13, w, rh - 13);
     }
   });
 }
 
 export function createHoop(R, helpers) {
-  const { woodMat, glowTex, dotTex } = helpers;
+  const { dotTex } = helpers;
   const H = new THREE.Group(); H.position.set(HX, 0, 0); R.scene.add(H);
-  // floor + court lines
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 20), woodMat(new THREE.Color(0x9a6a3e), 4, 5, 0, .45));
+  // floor and its paint
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 20), floorMat(4, 5, 0xd2a873, .34));
   floor.rotation.x = -Math.PI / 2; floor.position.z = 8.4; floor.receiveShadow = true; H.add(floor);
-  const lines = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshStandardMaterial({ map: courtTex(), transparent: true, roughness: .5, metalness: .3 }));
+  const lines = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshStandardMaterial({ map: courtTex(), transparent: true, roughness: .4 }));
   lines.rotation.x = -Math.PI / 2; lines.position.set(0, .004, 6.4); lines.receiveShadow = true; H.add(lines);
-  // walls
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), woodMat(new THREE.Color(0x3a2414), 5, 3, Math.PI / 2, .85));
-  wall.position.set(0, 4.5, -1.6); wall.receiveShadow = true; H.add(wall);
+  // painted walls with panelling
+  const pt = paint(GREEN), trim = paint(0x46604f, .7), put = (g, m, x = 0, y = 0, z = 0, ry = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.y = ry; q.receiveShadow = true; H.add(q); return q; };
+  put(new THREE.PlaneGeometry(14, 9), pt, 0, 4.5, -1.6); put(wainscot(-7, 7, 0, 1.25, -1.6, 12), trim);
+  for (const sx of [-1, 1]) { put(new THREE.PlaneGeometry(20, 9), pt, sx * 7, 4.5, 8.4, -sx * Math.PI / 2); put(wainscot(-10, 10, 0, 1.25, 0, 16), trim, sx * 7, 0, 8.4, -sx * Math.PI / 2); }
+  // evening light through a tall window behind you, lying across the wall, and a lamp over the hoop
+  const beam = put(new THREE.PlaneGeometry(5.6, 6), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 u; void main(){ vec2 p = u; p.x -= (p.y - .5) * .42; vec2 q = (p - vec2(.27, .12)) / vec2(.46, .76); float s = .012 + .02 * (1. - u.y); vec2 e = smoothstep(vec2(-s), vec2(s), q) * smoothstep(vec2(1. + s), vec2(1. - s), q); vec2 g = abs(fract(q * vec2(3., 4.)) - .5); float bar = smoothstep(.5, .5 - s * 2.4, g.x) * smoothstep(.5, .5 - s * 3., g.y); gl_FragColor = vec4(vec3(1., .74, .46) * e.x * e.y * bar * .16 * (.65 + .35 * u.y), 1.); }` }), .5, 3.5, -1.592); beam.receiveShadow = false;
+  // bookcases let into the wall on either side
+  const caseM = woodMat(WALNUT, .5), bm = new THREE.MeshStandardMaterial({ map: spinesTex(), roughness: .8 });
   for (const sx of [-1, 1]) {
-    const sw = new THREE.Mesh(new THREE.PlaneGeometry(20, 9), woodMat(new THREE.Color(0x2e1c10), 6, 3, Math.PI / 2, .85));
-    sw.position.set(sx * 7, 4.5, 8.4); sw.rotation.y = -sx * Math.PI / 2; sw.receiveShadow = true; H.add(sw);
-  }
-  // tall bookcases flanking the hoop
-  const spines = spinesTex(); const caseMat = woodMat(new THREE.Color(0x4a2c16), .5, 2, Math.PI / 2);
-  for (const sx of [-1, 1]) for (const k of [0, 1]) {
-    const x = sx * (2.9 + k * 2.4);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 4.6, .5), caseMat); frame.position.set(x, 2.3, -1.3); frame.castShadow = frame.receiveShadow = true; H.add(frame);
-    const books = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 4.3), new THREE.MeshStandardMaterial({ map: spines, roughness: .8 }));
-    books.position.set(x, 2.3, -1.04); H.add(books);
-    for (const side of [-1, 1]) { const sc = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb060, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .6 })); sc.position.set(x + side * 1.2, 3.4, -.95); sc.scale.set(.8, .8, 1); H.add(sc); }
+    const x = sx * 4.1, w = 2.7, h = 4.9; put(new THREE.PlaneGeometry(w, h), bm, x, h / 2 + .1, -1.42);
+    const f = put(merge([plank(.12, h + .1, .34, 'y', -w / 2, h / 2 + .05, 0), plank(.12, h + .1, .34, 'y', w / 2, h / 2 + .05, 0), plank(w + .3, .16, .42, 'x', 0, h + .16, 0), plank(w + .16, .2, .38, 'x', 0, .1, 0)]), caseM, x, 0, -1.42); f.castShadow = true;
   }
   // pole, arm, backboard, rim
-  const metal = new THREE.MeshStandardMaterial({ color: 0x2a1c12, metalness: .7, roughness: .4 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0xd9a64a, metalness: .9, roughness: .28, emissive: 0x3a2008 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, 3.6, 16), metal); pole.position.set(0, 1.8, -1.05); pole.castShadow = true; H.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(.12, .12, .65), metal); arm.position.set(0, 3.3, -.72); H.add(arm);
+  const metal = new THREE.MeshStandardMaterial({ color: 0x34453c, metalness: .2, roughness: .5 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xe0642c, metalness: .1, roughness: .4, emissive: 0x3a1604 });
+  // it hangs off the wall on two arms
+  const arm = new THREE.Mesh(merge([...[-.5, .5].flatMap(x => [plank(.07, .07, 1.2, 'z', x, 3.62, -1), plank(.07, .07, 1.2, 'z', x, 3.16, -1), plank(.16, .8, .05, 'y', x, 3.4, -1.575)])]), metal); arm.castShadow = true; H.add(arm);
   const bb = new THREE.Mesh(new THREE.BoxGeometry(1.83, 1.07, .05), [metal, metal, metal, metal, new THREE.MeshStandardMaterial({ map: backboardTex(), roughness: .5 }), metal]);
   bb.position.set(0, 2.9 + .535, -.405); bb.castShadow = true; bb.receiveShadow = true; H.add(bb);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, .011, 10, 40), brass); rim.rotation.x = Math.PI / 2; rim.position.set(0, RIM_Y, 0); rim.castShadow = true; H.add(rim);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, .011, 10, 40), brass); rim.rotation.x = Math.PI / 2; rim.position.set(0, RIM_Y, 0); H.add(rim);
   const brk = new THREE.Mesh(new THREE.BoxGeometry(.1, .05, .16), brass); brk.position.set(0, RIM_Y - .02, -.3); H.add(brk);
   // net
   const strands = 14, netTop = RIM_R, netBot = .12, netH = .42;
@@ -111,7 +108,7 @@ export function createHoop(R, helpers) {
     }
   }
   const netGeo = new THREE.BufferGeometry(); netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const net = new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: 0xf2e6cc, transparent: true, opacity: .85 }));
+  const net = new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .92 }));
   net.position.set(0, RIM_Y, 0); H.add(net);
 
   // physics (local coordinates)
@@ -271,7 +268,7 @@ export function hoopTick(S, dt, cam, cb) {
   }
   // net swish
   if (S.swish > 0) { S.swish = Math.max(0, S.swish - dt * 1.6); const k = S.swish; S.net.scale.set(1 - k * .25, 1 + Math.sin(k * 18) * .12 * k, 1 - k * .25); S.net.rotation.y += dt * k * 6; }
-  if (S.flash > 0) { S.flash = Math.max(0, S.flash - dt * 1.5); S.rim.material.emissive.setRGB(.23 + S.flash * .9, .12 + S.flash * .55, .03 + S.flash * .1); }
+  if (S.flash > 0) { S.flash = Math.max(0, S.flash - dt * 1.5); S.rim.material.emissive.setRGB(.04 + S.flash * .9, .008 + S.flash * .5, .001 + S.flash * .1); }
   if (S.sparks) {
     const sp = S.sparks; sp.t += dt; const a = sp.pts.geometry.attributes.position;
     for (let i = 0; i < a.count; i++) { a.setXYZ(i, a.getX(i) + sp.v[i].x * dt, a.getY(i) + sp.v[i].y * dt, a.getZ(i) + sp.v[i].z * dt); sp.v[i].y -= 3 * dt; }

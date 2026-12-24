@@ -40,7 +40,11 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 
 - **Works offline** after the first launch.
 - **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
-- **Streaks and stats:** Home shows your streak, today's minutes, this week, a reading calendar, your yearly book goal and a chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
+- **Streaks and stats:** Home shows your streak, today's minutes, this week and the book you're in, all on one screen. Tap the streak for a reading calendar, or a tile for reading time, your yearly book goal, records and the chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
+
+## Knocking on the bookcase
+
+Tap the wood and the bookcase rocks; hold, then let go, to hit it harder. Books jump and fall, things slide off the top, and if you keep at it the whole thing goes over. **Put the bookcase back up** returns every book to its spot. **••• → Shake Phone to Shake Shelf** lets you do it by shaking your phone.
 
 ## Repairs
 
