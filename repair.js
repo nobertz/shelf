@@ -1,4 +1,4 @@
-// The Repair tab: the librarian's lines, and the order things happen in when you bring him a book.
+// The Desk: Cornelius's lines, his nerves, and the order things happen in when you bring him a book or ask him for one.
 // How he looks and moves is in src3d/src/librarian.js (through Lib3D.desk...). Uses index.html's globals.
 const Repair=(()=>{
   const NAME='Cornelius';
@@ -32,52 +32,125 @@ const Repair=(()=>{
     ash:[['desk','grimace','That’s… that’s not a book. That’s a SPRINKLE.'],['desk','wail','It had a COVER! It had a little RIBBON!'],['desk','nails','Nobody sneeze. Nobody SNEEZE.'],['desk','swoon','I think I breathed some in. I think I breathed in chapter one.'],['desk','peek','Is that a bit of spine? Oh no. Oh, that IS a bit of spine.'],['desk','hide','What did it ever do to YOU?']],
     eaten:[['desk','scream','It’s in PIECES! It’s in tiny little PIECES!'],['desk','wail','He ate the ENDING! Now only the dog knows how it ends!'],['desk','nails','How big is this dog? Roughly? Does he know where I work?'],['desk','swoon','There’s spit on it. There’s spit on ALL of it.'],['desk','wobble','Maybe if I just… push the bits together…']],
   };
-  const LINES={
-    clean:['Nothing’s broken? Nothing at all? …What aren’t you telling me?','No damage today. Good. Great. I’m only sweating because it’s warm.','Oh! It’s you. You didn’t bring one. Oh, thank goodness.'],
-    hello:['Oh no. You’ve got that look. Which one is it?','Hi! Hello. Please say you only came to chat.','Is it bad? It’s bad. Don’t tell me. No, tell me.','Just… put it down gently. Everything’s fine. I’m fine.'],
-    poke:['AH! Don’t DO that!','Please don’t tap me. I bruise.','Was that a noise? Did you hear a noise?','I nearly dropped my glasses!'],
-    first:['Okay. Okay okay okay. Let’s have a little look…','It’s probably just a scuff. It’s a scuff. Please be a scuff.','Deep breaths. How bad can it be…'],
-    pile:['Oh, you’ve spilled something. Where’s the… book…','And the book is… under this?'],
-    next:['And what’s this…','Oh no, there’s more.','Wait. Turn it round.','Don’t look inside. I’m looking inside.','What’s that bit?'],
-    top:{low:['It’s RUINED! …It’s a bit ruined.','I can’t cope with this!','THERE’S A MARK ON IT!'],mid:['WHAT DID YOU DO?!','OH NO OH NO OH NO!','MY HEART! MY POOR HEART!'],high:['AAAAAAAAAH!','NOOOOOOOOO!','WHYYYYYYYY?!'],ash:['IT’S DUST!','IT’S ALL GONE!'],eaten:['HE ATE A WHOLE BOOK!','NOT THE DOG!']},
-    wake:['…I’m fine. I’m up. Is it still there? …It’s still there.','…I had a lovely dream. All the books had covers.','…Sorry. I do that.'],
-    again:['And it’s the SAME ONE! We only just got it better!','I know this book. We’ve MET. I told it that it was safe now!'],
-    many:['That’s {k} times. {k}! It shakes when it hears you coming. So do I.'],
-    calm:['In through the nose… out through the… okay. Okay. I can fix this.','Happy thoughts. Dust jackets. Bookmarks. Okay. Give it here.','I’m calm. I’m calm. Where’s my glue? WHERE’S MY GLUE? I’m calm.'],
-    work:['(nervous hammering)','(something is being glued)','(was that a saw?)','(whispering “it’s okay, it’s okay”)','(a very long piece of tape)','(sneezing)','(hammering, then “ow”)'],
-    done:['There! It’s okay. It’s okay! We’re all okay. Aren’t we?','All better! Please, please be nice to it.','I fixed it! My hands are still shaking, but I fixed it!','Good as new. I need a lie-down.'],
-    bonk:['OW! That was my HEAD!','You threw that. At ME. A LIBRARIAN.','My glasses! Are my glasses okay?!','I felt that in my cardigan!'],
-    bell:['Coming! I mean… I’m already here.','Yes! Hello! What broke?','You rang. Oh no. Why did you ring?'],
-    fine:['This one’s… fine? There’s nothing wrong with it. Is this a trick?','Not a scratch! Can I just hold it for a while?','It’s perfect. Take it away before something happens to it.'],
-    bye:['You’ll be careful? Promise? …You didn’t promise.','Okay! Bye! See you never! I mean soon! I mean never.','No fire. No water. No dog. Say it with me.'],
+  // CARE: the same, on a day when he's calm enough to just get on with it
+  const CARE={
+    burn:[['held','hmm','A bit singed round the edges. I’ve seen worse toast.'],['open','study','You can still make out the print. That’s the important part.'],['sniff','wince','Smells like a bonfire. Rather a nice one, actually.'],['side','study','It’s kept its shape. Brave thing.'],['back','hmm','Some charring at the back. A little new leather will sort that.']],
+    soak:[['side','hmm','It’s had quite a lot to drink, hasn’t it?'],['open','study','The pages have gone wavy. They’ll press flat again.'],['shake','wince','Oh! There’s still some in there.'],['sniff','hmm','Pond. Definitely pond.'],['back','study','Only a tide line. Those lift right out.']],
+    chew:[['side','hmm','Those are teeth. Good teeth, too. Healthy dog.'],['held','study','There’s a corner missing. I keep spare corners.'],['sniff','wince','He’s had this in his mouth for a while.'],['back','hmm','It goes a fair way in. I’ve patched deeper.'],['open','study','You can still read round the holes.']],
+    torn:[['open','study','{n} missing. They turn up. They always turn up.'],['side','hmm','It’s a little thin. We’ll fill it out again.'],['shake','wince','Nothing else loose. That’s good.'],['held','hmm','Clean tears, mostly. Those sew up nicely.']],
+    slob:[['held','hmm','Just a bit damp. A cloth will do it.'],['sniff','wince','Ah. That’s dog.'],['side','study','It’s only slobber. No harm done.']],
+    ash:[['desk','wince','Oh, you poor thing.'],['desk','hmm','Well. It’s all here. It’s just… very small now.'],['desk','study','I’ll want the little brush. And the tweezers.'],['desk','hmm','I know this one by heart, luckily.']],
+    eaten:[['desk','wince','Oh dear. He’s been very thorough.'],['desk','hmm','I think this bit’s the spine. And this is… also the spine.'],['desk','study','Most of it’s here. The dog has the rest.']],
   };
+  const FACE={study:'tut',hmm:'hmm',wince:'wince'};   // (over a heap he points at things, as there's nothing to hold)
+  // three of everything: when he's calm, when he's getting twitchy, and when you've driven him to it. A plain list does for all three
+  const LINES={
+    clean:[['Hello there. All quiet today. What can I do for you?','Good to see you. Every book’s in one piece.','Welcome in. Looking for something new to read?','Ah, hello! I was just dusting the Ds.','Nothing to mend today. Lovely, isn’t it?'],
+      ['Hello! Everything’s all right? You’d say, if it wasn’t all right?','Oh, it’s you. Hello. I’m fine. How are the books?','Nothing broken? Good. Good. Let’s keep it that way.'],
+      ['Nothing’s broken? Nothing at all? …What aren’t you telling me?','No damage. Good. Great. I’m only sweating because it’s warm.','Oh! It’s you. You didn’t bring one. Oh, thank goodness.']],
+    hello:[['Hello. Has somebody had a bit of an accident?','Come in, come in. Which one shall we look at?','Not to worry. That’s what the glue is for.','Hello there. Pass me anything that needs some care.'],
+      ['Ah. Hello. Which one is it this time?','Let’s have a look, then. Calmly. We’re both very calm.','Right. A few bumps and scrapes. That’s allowed. That’s fine.'],
+      ['Oh no. You’ve got that look. Which one is it?','Hi! Hello. Please say you only came to chat.','Is it bad? It’s bad. Don’t tell me. No, tell me.','Just… put it down gently. Everything’s fine. I’m fine.']],
+    poke:[['Yes? I’m listening.','Mm? Sorry, I was miles away. Chapter nine.','That’s my head. It’s the one I think with.','Hello! Did you need something?'],
+      ['Oh! You made me jump.','Yes? What is it? Nothing? …Good.','Please don’t. I’m a bit on edge.'],
+      ['AH! Don’t DO that!','Please don’t tap me. I bruise.','Was that a noise? Did you hear a noise?','I nearly dropped my glasses!']],
+    first:[['Let’s have a look at you, then.','Gently does it. There we go.','Right. Where does it hurt?'],
+      ['Okay. A little look. Just a little one.','It’s probably only a scuff.','Let’s see. I’m sure it’s not as bad as it looks.'],
+      ['Okay. Okay okay okay. Let’s have a little look…','It’s probably just a scuff. It’s a scuff. Please be a scuff.','Deep breaths. How bad can it be…']],
+    pile:[['Ah. This one’s had a very hard day.','Oh dear. Let’s see what we’ve got.'],['Oh. That’s… all of it, is it? Right.','Is this… Right. All right. We can work with this.'],['Oh, you’ve spilled something. Where’s the… book…','And the book is… under this?']],
+    next:[['Let me just turn it over.','Mm-hm. And round here?','And the other side…'],['And what’s this…','Hold on. There’s a bit more.'],['And what’s this…','Oh no, there’s more.','Wait. Turn it round.','Don’t look inside. I’m looking inside.','What’s that bit?']],
+    top:{low:['It’s RUINED! …It’s a bit ruined.','I can’t cope with this!','THERE’S A MARK ON IT!'],mid:['WHAT DID YOU DO?!','OH NO OH NO OH NO!','MY HEART! MY POOR HEART!'],high:['AAAAAAAAAH!','NOOOOOOOOO!','WHYYYYYYYY?!'],ash:['IT’S DUST!','IT’S ALL GONE!'],eaten:['HE ATE A WHOLE BOOK!','NOT THE DOG!']},
+    strain:['I’m fine. This is fine. Look how fine I am.','I’m not going to shout. Librarians don’t shout.','Nobody panic. I’m not panicking. Are you panicking?','It’s only a book. It’s ONLY a BOOK. …I didn’t mean that.'],
+    wake:['…I’m fine. I’m up. Is it still there? …It’s still there.','…I had a lovely dream. All the books had covers.','…Sorry. I do that.'],
+    again:[['Back again, this one? Well, it’s nice to see it.','Ah, an old friend. We’ll soon have you right.'],['This one again? It must like it here.','We’ve met before, this one and I.'],['And it’s the SAME ONE! We only just got it better!','I know this book. We’ve MET. I told it that it was safe now!']],
+    many:[['That’s {k} times now. I keep its spare parts in a drawer.'],['That’s {k} times. Not that I’m counting. It’s {k}.'],['That’s {k} times. {k}! It shakes when it hears you coming. So do I.']],
+    calm:[['Leave it with me. I won’t be a minute.','That’ll mend. They nearly all do.','I’ve got just the thing for this.','Nothing here that glue and patience can’t fix.'],
+      ['In through the nose… out through the nose. Right. Give it here.','Okay. I can fix this. I’m good at this.'],
+      ['In through the nose… out through the… okay. Okay. I can fix this.','Happy thoughts. Dust jackets. Bookmarks. Okay. Give it here.','I’m calm. I’m calm. Where’s my glue? WHERE’S MY GLUE? I’m calm.']],
+    work:[['(careful brushing)','(glue, and a bit of humming)','(a page being smoothed flat)','(humming)','(something is being glued)'],
+      ['(something is being glued)','(a very long piece of tape)','(sneezing)','(hammering, quite politely)','(whispering “it’s okay, it’s okay”)'],
+      ['(nervous hammering)','(something is being glued)','(was that a saw?)','(whispering “it’s okay, it’s okay”)','(a very long piece of tape)','(sneezing)','(hammering, then “ow”)']],
+    done:[['There we are. Good as new.','All better. You’d never know.','There. Doesn’t that feel nicer?'],['There. Done. See? Nobody had to shout.','All fixed. I only shook a little.'],
+      ['There! It’s okay. It’s okay! We’re all okay. Aren’t we?','All better! Please, please be nice to it.','I fixed it! My hands are still shaking, but I fixed it!','Good as new. I need a lie-down.']],
+    bonk:[['Ow. That’s all right. Accidents happen.','Oof. Good arm. Not at me, though, please.'],['OW! I think that one was on purpose.','My glasses! …They’re fine. I’m fine.','That’s my HEAD, you know.'],
+      ['OW! That was my HEAD!','You threw that. At ME. A LIBRARIAN.','My glasses! Are my glasses okay?!','I felt that in my cardigan!']],
+    bell:[['Yes? How can I help?','You rang? I do like it when people ring it.','Good bell, that. Lovely tone.'],['Coming! What’s happened? Nothing? Oh, good.','Yes! Hello. Is it an emergency?'],['Coming! I mean… I’m already here.','Yes! Hello! What broke?','You rang. Oh no. Why did you ring?']],
+    fine:[['Nothing wrong with this one. You’ve looked after it beautifully.','Not a mark on it. Just popping in to say hello?','Perfect condition. It’s a pleasure to hold one like this.'],['It’s fine! It’s actually fine. What a relief.','Not a scratch. Oh, well done. Well done, you.'],
+      ['This one’s… fine? There’s nothing wrong with it. Is this a trick?','Not a scratch! Can I just hold it for a while?','It’s perfect. Take it away before something happens to it.']],
+    bye:[['Enjoy it. And come back any time.','Take care of each other.','Off you go. Happy reading.'],['Careful with it. Please. For me.','Off you go. Gently. Gently!'],['You’ll be careful? Promise? …You didn’t promise.','Okay! Bye! See you never! I mean soon! I mean never.','No fire. No water. No dog. Say it with me.']],
+    more:[['Now then, who’s next?'],['There’s another one, isn’t there? Right.'],['There’s… there’s another one?']],
+    rest:[['That’s everyone mended. I’ll put the kettle on.'],['That’s the last of them. I might sit down.'],['That’s all of them. I’m going to go and hug a dictionary.']],
+    // when you ask him for a new book
+    else:[['Anything else I can find for you?','Was there another one you wanted?'],['Will that be all?','Anything else? No? Good. I mean, all right.'],['No more today. Please. I need to sit with this.']],
+    ask:[['Of course. Which one would you like?','A new one? Lovely. You tell me which.','Take your time. Which one is it?'],['A new one? Yes. You’ll be nice to it, won’t you?','Which one? A sturdy one, maybe?'],['ANOTHER one? After what happened to the LAST one?','Are you sure? Are you SURE you’re sure?']],
+    look:[['I know just where that is. One moment.','That’ll be in the back. I won’t be long.'],['Right. Wait there. Don’t touch anything.','It’s in the back. Please be good while I’m gone.'],['Stay THERE. Hands where I can see them.','I’m turning my back for ONE minute.']],
+    hunt:['(boxes being moved)','(a drawer. Another drawer)','(“no… no… oh, THAT’S where that went”)','(something rolling away)','(“excuse me, mind out, coming through”)'],
+    found:[['Here we are! {t}.','Found it. {t}.','{t}. It’s been waiting for you.'],['Here. {t}. It’s brand new. It’s never been hurt.','{t}. Both hands, please.'],['{t}. It’s only LITTLE. Please.','Here. {t}. Look how CLEAN it is. Remember that.']],
+    and:['And this one. {t}.','And here’s {t}.'],
+    back:['Found it! {t}. I knew it was back there somewhere.'],
+    have:['You already have that one. It’s on your shelf.'],haveAll:['You already have all of those. They’re on your shelf.'],
+    locked:['{f} is copy-protected, so I can’t open it. Only the shop has the key.'],broken:['I can’t get {f} open. Something’s wrong with the file.'],
+    wrong:['I can’t shelve that kind. PDF, EPUB, Kindle, Word, text and comics are all fine.'],
+    yours:[['There you go. Happy reading.','All yours. It’s on your shelf whenever you want it.'],['All yours. Mind how you go with it.'],['Take it. Be GENTLE. I’ll be listening.']],
+  };
+  // what he brings up when he's rattled, by whatever upset him most: twitchy, then at the end of his tether
+  const WHY={
+    topple:['I heard something very large fall over. I’ve decided not to ask.','Was that the BOOKCASE? That sounded like the BOOKCASE!'],
+    fire:['You smell a little of smoke. Is there something you’d like to tell me?','You lit a FIRE? Near BOOKS? With a BOOK?!'],
+    soak:['I thought I heard dripping. Did you hear dripping?','Books can’t SWIM! Why do you keep making them SWIM?!'],
+    eaten:['I’ve just had a word with that dog. He burped.','He ATE one! A whole one! And you LET him!'],
+    bites:['That dog’s been at them again, hasn’t he?','TEETH marks! There are TEETH marks!'],
+    torn:['I thought I heard a page tear. Tell me I didn’t.','I heard it RIP! I felt it in my TEETH!'],
+    throw:['One went past me just now. They’re not really meant to fly.','They’re not BIRDS! Stop THROWING them!'],
+    knock:['Somebody’s been knocking on the bookcase. It doesn’t like it.','Please stop HITTING it! It’s OLD!'],
+    glass:['Mind the window, won’t you? It’s older than both of us.','The WINDOW! You nearly had the WINDOW!'],
+    bonk:['My ear’s still ringing. It’s fine. I’ve got another one.','You’re not going to throw another one, are you? ARE YOU?'],
+  };
+
+  /* ---------- his nerves: 0 is calm, 1 is as bad as it gets ---------- */
+  // Every way of wrecking things winds him up a little, half of it wears off every 40 minutes, and mending something helps
+  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,bonk:.12,torn:.03,bites:.025,glass:.015,throw:.012,knock:.004},HALF=24e5;
+  const nerves=()=>{const q=SET.nerves;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/HALF)):0;};
+  const level=(n=nerves())=>n<.28?0:n<.62?1:2;
+  function rattle(k,n=1){
+    const d=k==='fixed'?-.12:(UPSET[k]||0)*Math.min(n,8);if(!d)return;const q=SET.nerves||{},t=Date.now(),v=Math.max(0,Math.min(1,nerves()+d)),o={...q,v,at:t};
+    if(d>0&&d>=(q.w||0)*Math.pow(.5,(t-(q.wt||0))/6e5))Object.assign(o,{why:k,w:d,wt:t});
+    SET.nerves=o;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT)D('deskMood','rest',v);
+  }
+  const ease=()=>D('deskMood','rest',nerves());
   const used={};
   // a random line, but not one you've just heard
-  function pick(k,a=LINES[k]){const u=used[k]=used[k]||[];let c=a.map((_,i)=>i).filter(i=>!u.includes(i));if(!c.length){u.length=0;c=a.map((_,i)=>i);}const i=c[Math.random()*c.length|0];u.push(i);while(u.length>a.length-1)u.shift();return a[i];}
-  // what he'll find in this book, a different face each time, and how badly he takes it
-  function script(b){
-    const ks=kinds(b),s=severity(b),k=ks[0]?ks[0][0]:'slob',n=tornN(b),fill=t=>t.replace('{n}',n===1?'A page':`${n} pages`).replace(/\{k\}/g,(b.fixes||0)+1);
-    const want=s<.35?2:s<.7?3:4,faces=new Set(),finds=[];
-    for(let i=0;i<30&&finds.length<want;i++){const kind=(ks[i%Math.max(1,ks.length)]||['slob'])[0],f=pick('find-'+kind,FIND[kind]);if(faces.has(f[1])||finds.some(x=>x[2]===f[2]))continue;faces.add(f[1]);finds.push([f[0],f[1],fill(f[2])]);}
-    const g=k==='ash'||k==='eaten'?k:s<.35?'low':s<.7?'mid':'high';
-    return{s,heap:k==='ash'||k==='eaten',finds,top:pick('top-'+g,LINES.top[g]),faint:s>=.85,again:(b.fixes||0)>=2?fill(LINES.many[0]):b.fixes?pick('again'):''};
+  function pick(k,a=LINES[k],lv=level()){if(Array.isArray(a[0])&&a===LINES[k]){a=a[lv];k+=lv;}const u=used[k]=used[k]||[];let c=a.map((_,i)=>i).filter(i=>!u.includes(i));if(!c.length){u.length=0;c=a.map((_,i)=>i);}const i=c[Math.random()*c.length|0];u.push(i);while(u.length>a.length-1)u.shift();return a[i];}
+  // what he'll find in this book, a different face each time, and how badly he takes it. The worse the damage, the less calm he stays
+  function script(b,n0=nerves()){
+    const ks=kinds(b),s=severity(b),k=ks[0]?ks[0][0]:'slob',n=tornN(b),lv=level(Math.min(1,n0+s*.3)),heap=k==='ash'||k==='eaten',fill=t=>t.replace('{n}',n===1?'A page':`${n} pages`).replace(/\{k\}/g,(b.fixes||0)+1);
+    const want=lv<2?(s<.3?1:2):s<.35?2:s<.7?3:4,faces=new Set(),finds=[];
+    for(let i=0;i<40&&finds.length<want;i++){
+      const kind=(ks[i%Math.max(1,ks.length)]||['slob'])[0],soft=lv===0||lv===1&&!finds.length,f=pick((soft?'care-':'find-')+kind,(soft?CARE:FIND)[kind]);if(faces.has(f[1])&&i<30||finds.some(x=>x[2]===f[2]))continue;faces.add(f[1]);finds.push([f[0],soft&&heap?FACE[f[1]]:f[1],fill(f[2]),soft]);
+    }
+    const g=heap?k:s<.35?'low':s<.7?'mid':'high',m=b.fixes||0;
+    return{s,lv,heap,finds,top:lv===2?pick('top-'+g,LINES.top[g]):lv===1?pick('strain'):'',faint:lv===2&&s>=.85,again:m>=2?fill(LINES.many[lv][0]):m?pick('again',LINES.again,lv):''};
   }
 
   /* ---------- the page ---------- */
-  let run=0,now=null,fast=false,tapped=null,say='',saidFor='',pokeT=0,bonkT=-1e5;
+  let run=0,now=null,away=true,fast=false,tapped=null,say='',saidFor='',pokeT=0,bonkT=-1e5;
   const D=(f,...a)=>{if(L3.ok&&Lib3D[f])return Lib3D[f](...a);};
   const sfx=(n,...a)=>{if(!SET.sceneSound||!window.Hearth)return;try{const f=Hearth.snd[n];f&&f.apply(Hearth.snd,a);}catch(e){}};
   const broken=()=>BOOKS.filter(isDamaged).sort((a,b)=>severity(b)-severity(a));
   function render(v){
     if(now&&$('#rpDlg'))return;          // he's busy: leave the scene alone
-    const l=broken(),key=l.length?'hello':'clean';if(saidFor!==key||!say){say=pick(key);saidFor=key;}
-    v.innerHTML=`<div class="hdr"><h1 class="big">Desk</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p>${l.length?`<div class="rlist">${l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join('')}</div>`:'<p class="rnone">Books you burn, soak, tear or feed to the dog end up here.</p>'}</div>`;
-    if(L3.ok&&!now){D('deskMood',l.length?'idle':'greet');}
+    const l=broken(),key=l.length?'hello':'clean',lv=level(),came=away;away=false;
+    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=w?WHY[q.why][lv-1]:pick(key);saidFor=key;}
+    v.innerHTML=`<div class="hdr"><h1 class="big">Desk</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
+    if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
+  // back to standing about, in a moment
+  function later(ms){clearTimeout(pokeT);pokeT=setTimeout(()=>{pokeT=0;if(!now)ease();},ms);}
   // how much of the screen he has to himself
   const insets=()=>{const h=$('#view .hdr'),p=$('#rpPan')||$('#rpDlg');return[h?h.getBoundingClientRect().bottom-14:70,p?innerHeight-p.getBoundingClientRect().top+4:240];};
   function click(t){
     const f=t.closest('[data-fix]');if(f){visit(book(f.dataset.fix));return true;}
+    if(t.closest('[data-rp=new]')){fetchNew();return true;}
     if(t.closest('[data-rp=skip]')){fast=true;tapped&&tapped();return true;}
     if(t.closest('#rpDlg')){tapped&&tapped();return true;}
     return false;
@@ -86,17 +159,18 @@ const Repair=(()=>{
   function scene(ev){
     if(ev==='hit'){sfx('thud',.7);return;}
     // something was thrown at him, or somebody rang his bell
-    if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',.7);bonkT=performance.now();}if(now)return;react(ev,ev==='bonk'?'poked':'greet');return;}
+    if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
     if(now){tapped&&tapped();return;}
-    if(ev==='poke'){D('deskMood','poked');sfx('mumble',1.35);say=pick('poke');const p=$('#rpSay');if(p)p.textContent=say;clearTimeout(pokeT);pokeT=setTimeout(()=>{if(!now)D('deskMood',broken().length?'idle':'greet');},1100);}
+    if(ev==='poke')react('poke',['nod','startled','poked']);
   }
-  function react(key,mood){D('deskMood',mood);sfx('mumble',1.3);say=pick(key);const p=$('#rpSay');if(p)p.textContent=say;clearTimeout(pokeT);pokeT=setTimeout(()=>{if(!now)D('deskMood',broken().length?'idle':'greet');},1500);}
+  // `faces`: what he does about it when he's calm, twitchy, and past caring
+  function react(key,faces){const lv=level();D('deskMood',faces[lv]);sfx('mumble',[1,1.2,1.35][lv]);say=pick(key);const p=$('#rpSay');if(p)p.textContent=say;later(1500);}
   // a book was put down on his counter. If it's hurt he gets to work on it; false means ask again in a moment
   function give(b){
-    if(!b||SET.tab!=='repair')return true;if(now)return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine','peer');return true;}   // (not when you've just hit him with it)
+    if(!b||SET.tab!=='repair')return true;if(now)return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine',['study','peer','peer']);return true;}   // (not when you've just hit him with it)
     visit(b,true);return true;
   }
-  function leave(){if(!now)return;run++;now=null;tapped=null;D('deskTalk',false);D('deskWork',false);D('deskBook',null);D('deskMood','idle');const d=$('#rpDlg');if(d)d.remove();}
+  function leave(){away=true;clearTimeout(pokeT);pokeT=0;if(!now)return;run++;now=null;tapped=null;D('deskTalk',false);D('deskWork',false);D('deskBook',null);ease();const d=$('#rpDlg');if(d)d.remove();}
 
   /* ---------- a visit ---------- */
   const gone=new Error('left the desk');
@@ -118,43 +192,87 @@ const Repair=(()=>{
   }
   const hush=()=>{const p=$('#rpTxt'),n=$('#rpNext');if(p)p.textContent='';if(n)n.style.opacity=0;};
   async function heal(b){b.damage=null;b.coverDmg='';b.fixes=(b.fixes||0)+1;await saveBook(b);Stats.wreck('fixed');if(R.edge&&R.edge.id===b.id)R.edge=null;}
+  // his panel while he's busy with something. Tap it to move him along
+  function panel(){const pan=$('#rpPan');if(pan)pan.remove();$('#view').append(el(`<div class="rpan rdlg" id="rpDlg" role="log"><div class="rnm">${NAME}</div><button class="rskip" data-rp="skip">Skip</button><p class="rtx" id="rpTxt"></p><span class="rnx" id="rpNext" style="opacity:0">▾</span></div>`));l3Insets();}
+  const ready=async me=>{if(L3.ok){for(let i=0;i<100&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;};
+  const nar=t=>t[0]==='(',narrate=t=>{const p=$('#rpTxt'),n=$('#rpNext');if(p){p.className='rtx nar';p.textContent=t;}if(n)n.style.opacity=0;};
+  const NOISE=[[/saw/,'saw'],[/glue|tape/,'squish'],[/humming/,'hum'],[/brush|smooth/,'brush'],[/sneez/,'sneeze'],[/box|rolling|mind out/,'boxes'],[/drawer|no…/,'boxes']];
+  function noise(w){if(/whisper/.test(w)){[0,160,300,520,640].forEach(d=>setTimeout(()=>sfx('mumble',.8),d));return;}const q=NOISE.find(([r])=>r.test(w));sfx(q?q[1]:'hammer');}
   async function visit(b,here){
     if(!b||now||!isDamaged(b))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
-    const me=++run;now=b;fast=false;const c=script(b);clearTimeout(pokeT);
-    const pan=$('#rpPan');if(pan)pan.remove();
-    $('#view').append(el(`<div class="rpan rdlg" id="rpDlg" role="log"><div class="rnm">${NAME}</div><button class="rskip" data-rp="skip">Skip</button><p class="rtx" id="rpTxt"></p><span class="rnx" id="rpNext" style="opacity:0">▾</span></div>`));l3Insets();
+    const me=++run;now=b;fast=false;const c=script(b),lv=c.lv,cool=lv===0;clearTimeout(pokeT);pokeT=0;panel();
     let fixed=false;
     try{
-      if(L3.ok){for(let i=0;i<100&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;
+      await ready(me);
       // he sees it coming, and it lands on his counter
-      D('deskMood','brace');D('deskTake',b.id);D('deskBook',l3Books([b])[0],here?'desk':'drop');await wait(here?500:950,me);
-      const nar=t=>t[0]==='(',line=(t,o)=>speak(t,me,nar(t)?{quiet:true,cls:'nar',...o}:{pitch:1.18,...o});
-      D('deskMove','held');D('deskMood',c.heap?'poke':'peer');await wait(300,me);await line(pick(c.heap?'pile':'first'),{auto:350});
-      // he goes through it bit by bit, and pulls a different face at everything he finds
+      D('deskMood',cool?'nod':'brace');D('deskTake',b.id);D('deskBook',l3Books([b])[0],here?'desk':'drop');await wait(here?500:950,me);
+      const voice=[.98,1.08,1.18][lv],line=(t,o)=>speak(t,me,nar(t)?{quiet:true,cls:'nar',...o}:{pitch:voice,...o}),say3=(k,o)=>line(pick(k,LINES[k],lv),o);
+      const look0=lv<2?(c.heap?'tut':'study'):c.heap?'poke':'peer';
+      D('deskMove','held');D('deskMood',look0);await wait(300,me);await say3(c.heap?'pile':'first',{auto:350});
+      // he goes through it bit by bit. What he does about what he finds depends on how his day has been
       for(let i=0;i<c.finds.length;i++){
-        const [how,face,t]=c.finds[i],look=how==='desk'&&!c.heap?'held':how;
-        if(i){D('deskMood',c.heap?'poke':'peer');D('deskMove',look);if(i===1||i===3)await line(pick('next'),{auto:250});else await wait(650,me);}else{D('deskMove',look);await wait(450,me);}
-        if(how!==look)D('deskMove',how);hush();D('deskMood',face);sfx(face==='scream'?'gasp':face==='wail'?'whimper':'eek',.6);await wait(face==='puffed'?500:380,me);
-        await line(t,{pitch:face==='swoon'?.95:1.3,cls:nar(t)?'nar':/scream|wail/.test(face)?'mad':''});
+        const [how,face,t,soft]=c.finds[i],look=how==='desk'&&!c.heap?'held':how;
+        if(i){D('deskMood',look0);D('deskMove',look);if(i===1||i===3)await say3('next',{auto:250});else await wait(650,me);}else{D('deskMove',look);await wait(450,me);}
+        if(how!==look)D('deskMove',how);hush();D('deskMood',face);if(!soft)sfx(face==='scream'?'gasp':face==='wail'?'whimper':'eek',.6);await wait(face==='puffed'?500:380,me);
+        await line(t,soft?{}:{pitch:face==='swoon'?.95:1.3,cls:nar(t)?'nar':/scream|wail/.test(face)?'mad':''});
       }
-      if(c.again){D('deskMood','wobble');sfx('eek',.5);await line(c.again,{pitch:1.25});}
-      // and then it all gets too much
-      hush();D('deskMood','shock',Math.max(.35,c.s));D('deskMove','desk');sfx('gasp',Math.max(.45,c.s));await wait(300+c.s*200,me);await speak(c.top,me,{all:true,quiet:true,auto:900+c.s*900,cls:c.s>.6?'loud':'big'});
-      if(c.faint&&!fast){hush();D('deskMood','faint');await wait(560,me);sfx('thud',1);await line('(thud)',{all:true,auto:1300});D('deskMood','hide');await wait(350,me);await line(pick('wake'),{pitch:.95});}
-      hush();D('deskMood','breathe');sfx('breath');await wait(500,me);await line(pick('calm'),{pitch:1});
-      D('deskMood','give');D('deskMove','held');await wait(520,me);
+      if(c.again){D('deskMood',cool?'nod':'wobble');if(!cool)sfx('eek',.5);await line(c.again,{pitch:cool?1:1.25});}
+      if(lv===1){hush();D('deskMood','strain');D('deskMove','desk');sfx('whimper');await wait(420,me);await line(c.top,{pitch:1.3});}
+      if(lv===2){
+        // and then it all gets too much
+        hush();D('deskMood','shock',Math.max(.35,c.s));D('deskMove','desk');sfx('gasp',Math.max(.45,c.s));await wait(300+c.s*200,me);await speak(c.top,me,{all:true,quiet:true,auto:900+c.s*900,cls:c.s>.6?'loud':'big'});
+        if(c.faint&&!fast){hush();D('deskMood','faint');await wait(560,me);sfx('thud',1);await line('(thud)',{all:true,auto:1300});D('deskMood','hide');await wait(350,me);await line(pick('wake'),{pitch:.95});}
+      }
+      hush();D('deskMood',cool?'nod':'breathe');if(!cool){sfx('breath');await wait(500,me);}await say3('calm',{pitch:1});
+      D('deskMood',cool?'pass':'give');D('deskMove','held');await wait(520,me);
       // down he goes
-      hush();D('deskDuck');D('deskMove','down');await wait(480,me);D('deskWork',true);
+      hush();D('deskDuck');D('deskMove','down');await wait(480,me);D('deskWork',true,cool);
       await heal(b);fixed=true;const info=l3Books([b])[0];
-      for(const w of Array.from({length:c.s<.6?2:3},()=>pick('work'))){if(fast)break;const p=$('#rpTxt');p.className='rtx nar';p.textContent=w;/saw/.test(w)?sfx('saw'):/glue|tape/.test(w)?sfx('squish'):/whisper/.test(w)?[0,160,300,520,640].forEach(d=>setTimeout(()=>sfx('mumble',.8),d)):/sneez/.test(w)?sfx('sneeze'):sfx('hammer');await wait(1350,me);}
+      for(const w of Array.from({length:c.s<.6?2:3},()=>pick('work',LINES.work,lv))){if(fast)break;narrate(w);noise(w);await wait(1350,me);}
       fast=false;hush();D('deskBook',info,'down');await wait(180,me);
-      D('deskWork',false);D('deskMove','show');D('deskMood','proud');await wait(420,me);D('deskSparkle');sfx('chime');
-      await line(pick('done'),{auto:900});
-      D('deskMood','thumb');D('deskMove','gone');await line(pick('bye'),{auto:1300});
-      now=null;tapped=null;$('#rpDlg')?.remove();D('deskBook',null);say=broken().length?'There’s… there’s another one?':'That’s all of them. I’m going to go and hug a dictionary.';saidFor=broken().length?'hello':'clean';window.render();toast(`“${b.title}” is back on your shelf, good as new`);
+      D('deskWork',false);D('deskMove','show');D('deskMood',cool?'pleased':'proud');await wait(420,me);D('deskSparkle');sfx('chime');
+      await say3('done',{auto:900});
+      D('deskMood',cool?'thumbs':'thumb');D('deskMove','gone');await say3('bye',{auto:1300});
+      finish(`“${b.title}” is back on your shelf, good as new`);
     }catch(e){
       if(e!==gone){console.error('repair',e);if(!fixed)await heal(b);leave();window.render();}
       else if(me+1<run||!now){/* he was left in the middle of it: the book stays as it was unless it had been mended */}
+    }
+  }
+  function finish(msg,o,after){now=null;tapped=null;$('#rpDlg')?.remove();D('deskBook',null);const n=broken().length;say=pick(after||(n?'more':'rest'));saidFor=n?'hello':'clean';window.render();if(msg)toast(msg,o);}
+
+  /* ---------- a new book ---------- */
+  // You ask, choose a file, and he goes to look for it in the back. (The file picker only opens straight from a tap, so it comes first.)
+  const cut=t=>t.length>46?t.slice(0,44).trim()+'…':t;
+  function fetchNew(){
+    if(now)return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();const f=pickFile('#filepick');react('ask',['nod','greet','startled']);f.then(l=>{if(l.length)bringUp(l);});
+  }
+  async function bringUp(files){
+    if(SET.tab!=='repair'||now||R.open){importFiles(files);return;}
+    const me=++run;now={id:null};fast=false;clearTimeout(pokeT);pokeT=0;const lv=level(),voice=[.98,1.08,1.18][lv];let at='',got=null;panel();
+    const job=importFiles(files,{quiet:true,step:(i,n)=>{at=n>1?`(looking for ${i} of ${n})`:'';}}).then(r=>got=r,e=>{console.error(e);return got={added:[],back:[],dup:[],bad:[{name:'that',drm:false}]};});
+    const said=()=>{const n=got.added.length+got.back.length;return n===1?`“${cut(book([...got.added,...got.back][0])?.title||'Your book')}” is on your shelf`:n?`${n} books added to your shelf`:'';};
+    try{
+      await ready(me);const line=(t,o)=>speak(t,me,{pitch:voice,...o}),name=b=>`“${cut(b.title)}”${b.author&&b.author!=='Unknown Author'&&b.author.length<32?` by ${b.author}`:''}`.replace(/\.”?$/,m=>m.replace('.',''));
+      D('deskMood',lv?'greet':'nod');await line(pick('look'),{auto:300});
+      hush();D('deskDuck');await wait(420,me);D('deskWork',true,true);
+      for(let i=0;i<2||!got;i++){if(fast&&got)break;const w=i&&at?at:pick('hunt');narrate(w);if(!fast)noise(w);await wait(1250,me);if(fast&&!got)await Promise.race([job,new Promise(r=>setTimeout(r,300))]);if(me!==run)throw gone;}
+      fast=false;hush();const list=[...got.added.map(id=>[id,'found']),...got.back.map(id=>[id,'back'])].filter(q=>book(q[0]));
+      // up he comes with it, or with the first three of them
+      for(let i=0;i<Math.min(3,list.length);i++){
+        const [id,k]=list[i],b=book(id);if(i){D('deskMove','gone');await wait(330,me);}D('deskBook',l3Books([b])[0],'down');await wait(180,me);D('deskWork',false);D('deskMove','show');D('deskMood',lv<2?'pleased':'proud');if(!i){await wait(380,me);D('deskSparkle');sfx('chime');}
+        await line(pick(i&&k==='found'?'and':k).replace('{t}',name(b)),{auto:i?700:1100});
+      }
+      if(!list.length){D('deskWork',false);D('deskMood',lv?'startled':'hmm');await wait(350,me);}
+      if(list.length>3)await line(`And ${list.length-3} more, all on your shelf.`,{auto:900});
+      if(got.none)await line(pick('wrong'));
+      else if(got.dup.length&&!got.added.length&&!got.back.length&&!got.bad.length)await line(pick(got.dup.length>1?'haveAll':'have'));
+      for(const q of got.bad.slice(0,2)){D('deskMood',lv?'startled':'hmm');await line(pick(q.drm?'locked':'broken').replace('{f}',q.name==='that'?'that one':`“${cut(q.name)}”`));}
+      if(list.length){D('deskMood',lv<2?'thumbs':'thumb');D('deskMove','gone');await line(pick('yours'),{auto:900});}
+      const one=list.length===1&&list[0][0];finish(said(),one?{action:{label:'Read It',on:()=>pickScene(one)}}:{},'else');
+    }catch(e){
+      if(e!==gone){console.error('new book',e);leave();window.render();}
+      await job;const m=said()||(got.none?'Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics':got.bad.length?`Couldn’t import ${got.bad[0].name}`:got.dup.length?'Already in your library':'');if(m)toast(m);   // (you didn't wait for him, but it's still on your shelf)
     }
   }
   // from anywhere else in the app: shut the book, go to his desk and hand it over
@@ -162,5 +280,5 @@ const Repair=(()=>{
     if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();putBack(true);
     goTab('repair');setTimeout(()=>{if(SET.tab==='repair'&&!R.open)visit(book(b.id));},350);
   }
-  return{render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,busy:()=>!!now};
+  return{render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,rattle,nerves,level,bringUp,lines:k=>LINES[k],busy:()=>!!now};
 })();

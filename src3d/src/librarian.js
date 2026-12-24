@@ -1,4 +1,4 @@
-// The repair desk: a big, round, terribly nervous librarian behind his counter (Repair tab). Units are metres (hall.js stands him in the shared room).
+// The Desk: Cornelius, a big, round librarian behind his counter. Kind and calm until you give him reasons not to be (`atRest`). Units are metres (hall.js stands him in the shared room).
 // Every bit of his face and pose is a number on a spring (`K`); a mood just sets where the springs are pulling.
 // What he says and when lives in repair.js: this file only knows how to act it out.
 import * as THREE from 'three';
@@ -108,9 +108,29 @@ const MOOD = {
   give: { smile: -.1, zig: 1, gr: .68, cl: 1, sq: .9, mw: .07, wob: .6, lid: .1, low: .2, ly: -.4, hx: .08, sweat: .3, hands: 'take' },
   proud: { smile: .7, wave: .35, wob: .7, gr: .75, cl: 1, sq: .5, mw: .095, eye: 1.1, lid: .14, low: .3, by: .018, ba: -.5, hx: -.05, hz: .06, sweat: .3, tears: 0, zoom: .15, hands: 'show' },
   thumb: { smile: .5, wave: .8, wob: .8, gr: .85, cl: .75, sq: .8, mw: .104, eye: 1.14, lid: .12, low: .32, pup: .75, tw: .6, by: .02, ba: -.5, bs: .4, hz: .1, sweat: .5, zoom: .4, hands: 'thumb' },
+  // on a good day (v59): the same man with his shoulders down
+  hi: { smile: .85, mw: .07, wob: 0, by: .016, ba: -.12, hz: .07, shake: 0, hands: 'wave' },
+  nod: { smile: .7, mw: .064, wob: 0, by: .01, ba: -.2, hx: .07, shake: 0, hands: 'rest' },
+  study: { smile: .12, mw: .046, wob: 0, low: .15, ba: -.3, by: .006, ly: -.75, hx: .17, fw: .05, gl: -.4, shake: 0, zoom: .35, hands: 'hold' },
+  tut: { smile: .15, mw: .046, wob: 0, low: .15, ba: -.3, by: .01, ly: -.9, hx: .24, fw: .06, gl: -.45, shake: 0, zoom: .35, hands: 'poke' },
+  hmm: { smile: -.1, wave: .55, mw: .044, wob: 0, by: .014, ba: -.15, bs: .9, hz: .13, lx: .35, ly: .3, shake: 0, zoom: .7, hands: 'hold' },
+  wince: { smile: -.35, gr: .75, cl: 1, sq: .8, mw: .066, wob: .1, lid: .3, low: .5, by: .012, ba: -.85, hx: -.05, hz: -.08, shake: 0, zoom: .7, hands: 'hold' },
+  strain: { smile: .75, gr: .95, cl: 1, sq: .8, mw: .09, wob: .5, eye: 1.2, lid: .04, low: .25, pup: .7, tw: 1, by: .024, ba: -.35, bs: .4, shake: .25, sweat: .6, hair: .15, zoom: .85, hands: 'rest' },
+  settle: { smile: .35, mw: .05, wob: 0, lid: .95, low: .2, by: .01, ba: -.25, hx: -.04, shake: 0, zoom: .4, hands: 'rest' },
+  pass: { smile: .5, mw: .06, wob: 0, ba: -.2, by: .008, ly: -.35, hx: .07, shake: 0, hands: 'take' },
+  pleased: { smile: .95, mw: .078, wob: 0, low: .3, by: .016, ba: -.12, hx: -.04, hz: .06, shake: 0, zoom: .15, hands: 'show' },
+  thumbs: { smile: .95, mw: .076, wob: 0, low: .3, by: .014, ba: -.15, hz: .08, shake: 0, zoom: .3, hands: 'thumb' },
+  startled: { smile: -.1, jaw: .12, mw: .036, eye: 1.18, lid: .02, by: .024, ba: -.35, hx: -.06, fw: -.02, shake: .08, hands: 'rest' },
   poked: { smile: -.4, gr: .6, cl: 1, lid: .02, eye: 1.32, by: .034, pup: .6, hx: -.12, fw: -.04, mw: .07, hair: .3, tie: .4, hands: 'beside' },
 };
-const LOOSE = ['idle', 'greet'];
+const LOOSE = ['idle', 'greet', 'rest', 'hi', 'nod'];
+// how he stands about when nothing's happening: at ease (0), his old nervous self (.5), or at the end of his tether (1)
+const CALM = { smile: .6, mw: .062, wob: 0, by: .007, ba: -.25, lid: .14, shake: 0, hands: 'rest' };
+const FRAYED = { ...MOOD.idle, hair: .5, sweat: .8, shake: .4, tw: .7, eye: 1.16, lid: .06, by: .016, pup: .75, gl: -.12, mw: .08, hands: 'chest' };
+function atRest(n) {
+  const [a, b, t] = n < .5 ? [CALM, MOOD.idle, sm(.12, .46, n)] : [MOOD.idle, FRAYED, sm(.5, .95, n)], o = {}, A = { ...REST, ...a }, B = { ...REST, ...b };
+  for (const k in REST) o[k] = k === 'hands' ? (n < .28 ? 'rest' : n < .7 ? 'wring' : 'chest') : lerp(A[k], B[k], t); return o;
+}
 // the final straw: from a proper fright (0) to a full meltdown (1)
 const shock = s => ({ ...MOOD.scream, pop: s > .6 ? .75 + .4 * s : 0, jaw: .5 + .55 * s, mw: .07 + .014 * s, eye: 1.36 + .24 * s, pup: .5 - .18 * s, hair: .5 + .75 * s, tie: .5 + .6 * s, tears: s > .8 ? .8 : 0, zoom: .5, hands: s > .6 ? 'hair' : 'beside' });
 
@@ -122,7 +142,7 @@ const HAND = {
   nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
   peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
   swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
-  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -247,14 +267,14 @@ export function createDesk(R, H) {
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
   const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
-    talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
-  mouth(D); hairPose(D, 0); setMood(D, 'idle'); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
+    nerve: 0, hunt: false, talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
+  mouth(D); hairPose(D, 0); setMood(D, 'rest', 0); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
   return D;
 }
 
 /* ---------------- posing ---------------- */
 export function setMood(D, m, sev) {
-  const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : MOOD[m] || {}) }; D.mood = m; D.sev = sev || 0;
+  const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : m === 'rest' ? atRest(clamp(sev || 0, 0, 1)) : MOOD[m] || {}) }; if (m === 'rest') D.nerve = clamp(sev || 0, 0, 1); D.mood = m; D.sev = sev || 0;
   for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (o.eye > 1.25) { D.blink = 9; D.bl = 0; D.K.hx.d -= 1.2; if (o.pop) D.K.pop.d += 9; } else D.blink = Math.min(D.blink, 1.5);
 }
 function mouth(D) {
@@ -300,6 +320,7 @@ function armTo(D, A, dt, sh) {
   if (name === 'nails') { tg.y += Math.sin(t * 24 + s * 1.6) * .0055; tg.x += Math.sin(t * 19) * .003; }
   if (name === 'poke') tg.y += Math.max(0, Math.sin(t * 5)) * .035;
   if (name === 'hair') tg.x += Math.sin(t * 12) * .008 * s;
+  if (name === 'wave') { const a = Math.sin(t * 9); tg.x += a * .03; rz -= a * .3; }
   if (name === 'thumb') { tg.y += Math.sin(t * 13) * .006; rz += Math.sin(t * 17) * .05; }
   if (name === 'swoon') tg.y += Math.sin(t * 2) * .006;
   if (o.h) { const c = P3.set(tg.x - 0, tg.y - (HEAD.y + NECK), tg.z - HEAD.z).applyEuler(D.head.rotation); tg.copy(c).add(D.head.position); if (name === 'nails') tg.y -= D.K.jaw.v * .03; }
@@ -318,7 +339,7 @@ export function deskTick(D, dt, time) {
   // blinking, fidgeting and glancing about nervously when nothing's happening
   D.blink -= dt; if (D.blink < 0) { D.bl = 1; D.blink = Math.random() < .25 ? .22 : 1.2 + Math.random() * 2.8; } D.bl = Math.max(0, D.bl - dt * 7);
   const calm = LOOSE.includes(D.mood);
-  if (calm && !D.talk) { D.fid -= dt; if (D.fid < 0) { D.fid = .8 + Math.random() * 2; const r = Math.random(); K.lx.t = r < .4 ? 0 : (Math.random() < .5 ? -1 : 1) * (.4 + Math.random() * .6); K.ly.t = r < .4 ? 0 : (Math.random() - .6) * .5; K.hy.t = K.lx.t * .22; K.hz.t = (Math.random() - .5) * .1; if (r > .85) K.gl.d = 4; } }
+  if (calm && !D.talk) { D.fid -= dt; if (D.fid < 0) { const n = D.mood === 'rest' ? clamp(D.nerve * 2, 0, 1) : 1; D.fid = lerp(2.4, .8, n) + Math.random() * lerp(3.5, 2, n); const r = Math.random(), far = lerp(.55, 1, n); K.lx.t = r < .4 ? 0 : (Math.random() < .5 ? -1 : 1) * (.4 + Math.random() * .6) * far; K.ly.t = r < .4 ? 0 : (Math.random() - .6) * .5; K.hy.t = K.lx.t * .22; K.hz.t = (Math.random() - .5) * .1; if (r > .85 && n > .5) K.gl.d = 4; } }
   if (D.look) { D.look.t -= dt; if (D.look.t <= 0) { D.look = null; if (calm) K.lx.t = K.ly.t = K.hy.t = 0; } else { K.lx.t = D.look.x; K.ly.t = D.look.y; K.hy.t = D.look.x * .3; } }
   // talking: his jaw goes a syllable at a time
   D.tkT -= dt; if (D.talk && D.tkT < 0) { D.tkT = .06 + Math.random() * .07; D.tk = D.tk > .08 ? .02 : .1 + Math.random() * .2; D.tw = (Math.random() - .5) * .014; if (Math.random() < .12) K.hx.d += .4; } if (!D.talk) { D.tk = 0; D.tw = 0; }
@@ -392,13 +413,13 @@ function stepBook(D, dt) {
 function toss(q, x, k) { q.m.visible = true; q.t = 0; q.m.position.set(x, TOP - .06, .02 + Math.random() * .06); q.v.set((Math.random() - .5) * .9 * k - x * .5, 1.9 + Math.random() * 1.3, .1 + Math.random() * .35); q.w.set(Math.random() * 9, Math.random() * 9, Math.random() * 9); }
 function puff(D, n, p) { let c = 0; for (const q of D.bits) { if (c >= n) break; if (q.t < 2) continue; toss(q, 0, 1); q.m.position.set(p.x + (Math.random() - .5) * .16, p.y + .02, p.z); q.v.y *= .5; c++; } }
 function stepBits(D, dt) {
-  if (D.work) { D.workT -= dt; if (D.workT < 0) { D.workT = .16 + Math.random() * .2; const f = D.bits.filter(q => q.t > 2); for (let i = 0; i < 2 && f[i]; i++) toss(f[i], (Math.random() - .5) * .3, 1); if (Math.random() < .3) { const w = D.tools.filter(q => q.t > 2); if (w.length) toss(w[Math.random() * w.length | 0], (Math.random() - .5) * .36, .5); } } }
+  if (D.work) { D.workT -= dt; if (D.workT < 0) { D.workT = .16 + Math.random() * .2; const f = D.bits.filter(q => q.t > 2); for (let i = 0; i < 2 && f[i]; i++) toss(f[i], (Math.random() - .5) * .3, 1); if (!D.hunt && Math.random() < .3) { const w = D.tools.filter(q => q.t > 2); if (w.length) toss(w[Math.random() * w.length | 0], (Math.random() - .5) * .36, .5); } } }
   for (const q of [...D.bits, ...D.tools]) { if (!q.m.visible) { q.t = 9; continue; } q.t += dt; const big = q.m.isGroup; q.v.y -= (big ? 7 : 5.5) * dt; if (!big && q.v.y < -.9) q.v.y = -.9; q.m.position.addScaledVector(q.v, dt); q.m.rotation.x += q.w.x * dt; q.m.rotation.y += q.w.y * dt; q.m.rotation.z += q.w.z * dt;
     const p = q.m.position; if (big ? p.y < TOP - .1 : (p.y < TOP + .008 && p.z > .13)) { if (big) q.m.visible = false; else { p.y = TOP + .008; q.v.set(0, 0, 0); q.w.set(0, 0, 0); q.m.rotation.x = -Math.PI / 2; if (q.t > 6) q.m.visible = false; } } else if (p.y < TOP - .3) q.m.visible = false; }
   if (D.sparkT < 1.3) { D.sparkT += dt; const a = D.spark.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const v = D.sparkV[i]; a.setXYZ(i, a.getX(i) + v.x * dt, a.getY(i) + v.y * dt, a.getZ(i) + v.z * dt); v.y -= .8 * dt; } a.needsUpdate = true; D.spark.material.opacity = Math.max(0, 1 - D.sparkT / 1.2); } else D.spark.visible = false;
 }
 export function sparkle(D) { const a = D.spark.geometry.attributes.position; D.sparkV = []; for (let i = 0; i < a.count; i++) { const an = Math.random() * 6.28, s = .15 + Math.random() * .5; a.setXYZ(i, Math.cos(an) * .06, 1.3 + Math.sin(an) * .1, .4); D.sparkV.push(V(Math.cos(an) * s, Math.sin(an) * s + .2, Math.random() * .3)); } D.sparkT = 0; D.spark.visible = true; }
-export function setWork(D, on) { D.work = on; if (on) D.hands = 'down'; else D.K.y.t = 0; }
+export function setWork(D, on, hunt) { D.work = on; D.hunt = !!hunt; if (on) D.hands = 'down'; else D.K.y.t = 0; }
 export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };
 export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), t: 1.4 }; }
 // the camera keeps his head and the counter inside the part of the screen the controls leave free (top and bot are in 0-1 of its height)

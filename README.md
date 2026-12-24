@@ -72,7 +72,9 @@ Books, the globe, the clock, broken boards, the pillows on the window seat and e
 
 ## Repairs
 
-The **Desk** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, terribly nervous man who goes through the damage bit by bit, pulls a different face at everything he finds, panics (he faints if it's really bad), then ducks behind the counter and mends it. He can even fix a heap of ashes. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+The **Desk** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, kind man who has a look at it, ducks behind the counter and mends it. He can even fix a heap of ashes. But everything you wreck gets on his nerves: burn, soak, tear and throw enough, or bring the bookcase down, and he starts to twitch, then goes through every bit of damage with a different horrified face and panics (he faints if it's really bad). Leave things alone for a while, or let him mend something, and he calms down again. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+
+Tap **New Book** and choose a file, and Cornelius fetches it from the back and hands it to you. **Read It** opens it straight away. (Import Books is still on the Shelf too.)
 
 ## Fireplace
 

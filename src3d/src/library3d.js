@@ -621,7 +621,7 @@ function endHold(x, y, v) {
   const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
   // (wherever it ends up, it still has its place on the shelf)
   R.cb.onHold && R.cb.onHold(false);
-  const speed = Math.hypot(v.vx, v.vy);
+  const speed = Math.hypot(v.vx, v.vy); if (speed > 650) R.cb.onThrow && R.cb.onThrow();
   // let go without moving, and it goes back where it was
   const still = d.x0 != null && Math.hypot(x - d.x0, y - d.y0) < 14 && speed < 400;
   const scale = R.wpp;
@@ -661,7 +661,7 @@ function endCarry(x, y, v) {
   const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
   if (still && c.was === 'home') { if (c.kind === 'top') Quake.setTop(R, t, t.x); else Things.sendHome(R, t); return; }
   if (speed > 500) {
-    if (R.view === 'room' && !Quake.wrecked(R)) { const f = flight(pos, v); go(f.vel, f.ang); swingOut(t); } else go(Things.aim(R, pos, x, y, v), Things.spin(R, Math.min(1.4, speed / 2200)));
+    R.cb.onThrow && R.cb.onThrow(); if (R.view === 'room' && !Quake.wrecked(R)) { const f = flight(pos, v); go(f.vel, f.ang); swingOut(t); } else go(Things.aim(R, pos, x, y, v), Things.spin(R, Math.min(1.4, speed / 2200)));
   } else if (onTop(pos, half.y)) { if (c.kind === 'top') Quake.setTop(R, t, pos.x); else go(new CANNON.Vec3(), new CANNON.Vec3()); }
   else go(new CANNON.Vec3(0, -1, 0), new CANNON.Vec3());
 }
@@ -1156,7 +1156,7 @@ export function deskTake(id) {
 export function deskMove(where) { if (R && R.desk) { Desk.moveBook(R.desk, where); wake(); } }
 export function deskMood(m, sev) { if (R && R.desk) { Desk.setMood(R.desk, m, sev); wake(); } }
 export function deskTalk(on) { if (R && R.desk) { R.desk.talk = on; wake(); } }
-export function deskWork(on) { if (R && R.desk) { Desk.setWork(R.desk, on); wake(); } }
+export function deskWork(on, hunt) { if (R && R.desk) { Desk.setWork(R.desk, on, hunt); wake(); } }
 export function deskDuck() { if (R && R.desk) { Desk.duck(R.desk); wake(); } }
 export function deskSparkle() { if (R && R.desk) { Desk.sparkle(R.desk); wake(); } }
 export function debug() { return R; }
