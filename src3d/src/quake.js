@@ -1,6 +1,7 @@
 // Hitting the bookcase (v48). Every knock rocks it on its feet, makes the books jump and shuffles whatever is on top
-// toward the edge. Knock it hard or often enough and it goes over: it tips as one piece, the books pour out, and it
-// comes apart on the way down. Tidying up puts everything back where it was.
+// toward the edge. Only something heavy (the hammer) brings it down (user, Dec 24): it tips as one piece, the books pour
+// out, and it comes apart on the way. The wreck stays, even after the app has been closed (`save`, `load`), until
+// Cornelius puts it back up (`fix`, from dash.js).
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { snapped } from './room.js';
@@ -9,6 +10,8 @@ const OVER = .2;               // how far it can lean (radians) before it can't 
 const STIFF = 60, DRAG = 1.4;  // how fast it rocks, and how soon that dies away
 const KICK = .15;              // what a single tap adds to the rocking
 const SHAKE = .42;             // the most a thrown thing can set it rocking: far short of tipping it (user, Dec 24)
+const LEAN = .12;              // as far as knocking on it by hand can tip it
+const HEFT = 1.55;             // how much more a hammer does than a knuckle
 const BREAK = 1.0;             // how far over it is when it comes apart
 const FOOT = .162, WIDE = .226;   // how far the base sticks out in front of the shelves, and at each side
 const TALL = 6;                // only the shelves in view fall, so a huge library is no harder on the phone
@@ -19,7 +22,7 @@ export const M = new THREE.Matrix4(), MQ = new THREE.Quaternion();
 const A = new THREE.Matrix4(), B = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), eu = new THREE.Euler();
 let H;   // what library3d.js lends us
 export function init(R, helpers) { H = helpers; R.q = fresh(); }
-const fresh = () => ({ th: 0, v: 0, ph: 0, pv: 0, jolt: 0, weak: 0, wind: null, calm: 9, live: false, wreck: null, cam: 0, shake: 0, shards: [], dust: null, told: '' });
+const fresh = () => ({ th: 0, v: 0, ph: 0, pv: 0, jolt: 0, weak: 0, wind: null, calm: 9, live: false, wreck: null, cam: 0, shake: 0, shards: [], dust: null, told: '', heavy: -99 });
 const say = (R, kind, k = 1) => R.cb.onThump && R.cb.onThump(kind, k);
 export const wrecked = R => !!R.q.wreck;
 export function busy(R) {
@@ -38,10 +41,10 @@ function pose(R) {
 }
 
 /* ---------------- knocking ---------------- */
-export function hit(R, x, y, p, quiet) {
+export function hit(R, x, y, p, heavy) {
   const q = R.q; if (q.wreck) return;
-  const k = p * (1 + q.weak * .5); q.v += KICK * k; q.pv += clamp(-x, -1.6, 1.6) * .035 * k; q.jolt = Math.min(1.5, q.jolt + .5 * k); q.weak = Math.min(.85, q.weak + .06 * p); q.calm = 0; q.live = true;
-  if (!quiet) say(R, 'knock', p); say(R, 'rattle', Math.min(1.6, p * (.4 + q.weak)));
+  const k = p * (1 + q.weak * .5); if (heavy) q.heavy = R.time; q.v += KICK * k * (heavy ? HEFT : 1); q.pv += clamp(-x, -1.6, 1.6) * .035 * k; q.jolt = Math.min(1.5, q.jolt + .5 * k); q.weak = heavy ? Math.min(.85, q.weak + .1 * p) : Math.max(q.weak, Math.min(.45, q.weak + .06 * p)); q.calm = 0; q.live = true;
+  say(R, 'knock', p); if (heavy) say(R, 'whack', Math.min(1.5, p * .55)); say(R, 'rattle', Math.min(1.6, p * (.4 + q.weak)));
   const bottom = R.caseBottom, tall = clamp((y - bottom) / 5, .5, 1);
   for (const b of R.books.values()) {
     if (b.state !== 'shelf' || b.back) continue; const d = Math.hypot(b.target.x - x, (b.target.y - y) * .8), near = k * (.3 + .85 * Math.exp(-d * d / 5)) * tall;
@@ -58,7 +61,7 @@ export function shake(R, x, y, k) {
   say(R, 'knock', .5 * k); say(R, 'rattle', .4 * k); for (const b of R.books.values()) { if (b.state !== 'shelf' || b.back) continue; const d = Math.hypot(b.target.x - x, b.target.y - y), n = k * Math.exp(-d * d / 3); b.hv = (b.hv || 0) + n * 1.2; b.tv = (b.tv || 0) + n * rnd() * 2; }
   for (const t of R.tops) if (!t.body && !t.back && !t.held) { t.hv += .4 * k; t.rv += rnd() * .8 * k; } H.wake(1200);
 }
-function drop(R, b, k) {
+export function drop(R, b, k) {
   b.fallen = true; b.hp = b.hv = b.tv = b.zo = 0; b.tw = 0;
   H.setLoose(b, new CANNON.Vec3(rnd() * 1.4, 1.2 + Math.random() * 1.6, 2.6 + Math.min(3, k) + Math.random() * 1.5), new CANNON.Vec3(2 + Math.random() * 4, rnd() * 3, rnd() * 3)); b.coverVel += .3;
 }
@@ -108,14 +111,14 @@ function puff(R, n, w, y, z, up) {
 }
 
 /* ---------------- going over ---------------- */
-function topple(R) {
-  const q = R.q, W = q.wreck = { phase: 'tip', t: 0, pieces: [], hidden: [], rows: R.rows, scroll: R.scroll, boom: false, crash: 0 }; q.wind = null; H.drop();
-  if (R.rows > TALL) {   // swap the tall bookcase for the six shelves you can see
-    const r0 = clamp(Math.floor(R.scroll / H.P), 0, R.rows - TALL), gone = r0 ? [] : R.tops.filter(t => t.out || t.gone).map(t => t.kind); clearTops(R); H.build(TALL);
+function topple(R, s) {
+  const q = R.q, N = s ? s.n : Math.min(R.rows, TALL), W = q.wreck = { phase: 'tip', t: 0, pieces: [], hidden: [], rows: R.rows, scroll: R.scroll, boom: !!s, crash: 0, cut: [], moved: !s, still: 0 }; q.wind = null; H.drop();
+  if (R.rows !== N) {   // swap the tall bookcase for the six shelves you can see
+    const r0 = clamp(Math.floor(R.scroll / H.P), 0, Math.max(0, R.rows - N)), gone = r0 ? [] : R.tops.filter(t => t.out || t.gone).map(t => t.kind); clearTops(R); H.build(N);
     for (const t of R.tops) if (gone.includes(t.kind)) { t.gone = true; t.grp.visible = false; }
-    for (const b of R.books.values()) { const s = b.slot - r0 * R.cols;
-      if (b.state === 'shelf' && s >= 0 && s < TALL * R.cols) { b.grp.position.y += r0 * H.P; if (b.rest) b.rest.y += r0 * H.P; }
-      else if (b.fallen && b.body && s >= 0 && s < TALL * R.cols) { b.body.position.set(rnd() * R.caseW * .45, R.floorY + .4 + Math.random(), 1.6 + Math.random() * 3); b.grp.position.copy(b.body.position); }   // (already knocked off: lying on the floor in front)
+    for (const b of R.books.values()) { const n = b.slot - r0 * R.cols;
+      if (b.state === 'shelf' && n >= 0 && n < N * R.cols) { b.grp.position.y += r0 * H.P; if (b.rest) b.rest.y += r0 * H.P; }
+      else if (b.fallen && b.body && n >= 0 && n < N * R.cols) { b.body.position.set(rnd() * R.caseW * .45, R.floorY + .4 + Math.random(), 1.6 + Math.random() * 3); b.grp.position.copy(b.body.position); }   // (already knocked off: lying on the floor in front)
       else if (b.grp.visible) { b.grp.visible = b.plate.visible = false; W.hidden.push(b); } }
     R.scroll = clamp(R.scroll - r0 * H.P, 0, R.scrollMax);
   }
@@ -130,15 +133,15 @@ function topple(R) {
   body.position.set(F.x, F.y, F.z); R.world.addBody(body);
   for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.visible) { b.fallen = true; b.hp = b.hv = b.tv = b.zo = b.tw = 0; b.back = null; H.setLoose(b, null, null); b.body.allowSleep = false; }
   for (const b of R.books.values()) if (b.state === 'loose' && b.body) b.body.wakeUp();
-  say(R, 'creak', 1); notify(R); R.cb.onTopple && R.cb.onTopple(); H.wake(8000);
+  if (s) return; say(R, 'creak', 1); notify(R); R.cb.onTopple && R.cb.onTopple(); R.cb.onWreck && R.cb.onWreck({ n: N }); H.wake(8000);
 }
-function comeApart(R) {
+function comeApart(R, s) {
   const q = R.q, W = q.wreck; R.world.removeBody(W.body); W.phase = 'heap'; W.t = 0; R.caseGroup.updateMatrixWorld(true);
   const w = q.v, F = W.foot;
   // posts, back boards and some of the shelves snap
-  const bits = []; for (const b of R.boards) {
-    const n = b.kind === 'post' ? 2 + (Math.random() < .5) : b.kind === 'back' ? 3 : b.kind === 'shelf' ? (Math.random() < .6 ? 2 : 1) : b.kind === 'crown' ? 2 : 1; if (n < 2) { bits.push(b); continue; }
-    const up = b.kind === 'post' || b.kind === 'back', L = up ? b.half.y * 2 : b.half.x * 2, cut = [0]; for (let i = 1; i < n; i++) cut.push(clamp((i + rnd() * .3) / n, .15, .85)); cut.push(1);
+  const bits = []; for (const [k, b] of R.boards.entries()) {
+    const old = s && s.c[k], n = old ? old.length - 1 : b.kind === 'post' ? 2 + (Math.random() < .5) : b.kind === 'back' ? 3 : b.kind === 'shelf' ? (Math.random() < .6 ? 2 : 1) : b.kind === 'crown' ? 2 : 1; if (n < 2) { bits.push(b); W.cut.push([0, 1]); continue; }
+    const up = b.kind === 'post' || b.kind === 'back', L = up ? b.half.y * 2 : b.half.x * 2, cut = old || [0]; if (!old) { for (let i = 1; i < n; i++) cut.push(+clamp((i + rnd() * .3) / n, .15, .85).toFixed(3)); cut.push(1); } W.cut.push(cut);
     for (let i = 0; i < n; i++) { const l = L * (cut[i + 1] - cut[i]), c = L * ((cut[i] + cut[i + 1]) / 2 - .5), S = up ? [b.half.x * 2, l, b.half.z * 2] : [l, b.half.y * 2, b.half.z * 2], g = snapped(...S, up ? 'y' : 'x', i > 0, i < n - 1), m = new THREE.Mesh(g, b.mesh.material);
       m.castShadow = m.receiveShadow = true; m.position.copy(b.at); m.position[up ? 'y' : 'x'] += c; R.caseGroup.add(m); m.updateMatrixWorld(true); bits.push({ kind: b.kind, mesh: m, half: new THREE.Vector3(S[0] / 2, S[1] / 2, S[2] / 2), at: m.position.clone() }); }
     b.mesh.removeFromParent(); b.mesh.geometry.dispose();
@@ -153,7 +156,25 @@ function comeApart(R) {
   }
   for (const t of R.tops) if (!t.out && !t.gone) { const g = t.grp; g.updateWorldMatrix(true, false); const y = g.matrixWorld.elements[13] - F.y, z = g.matrixWorld.elements[14] - F.z; dropTop(R, t, 1, [rnd(), -w * z * .8, w * y * .9], [w + rnd() * 3, rnd() * 3, rnd() * 3]); }
   for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.allowSleep = true;
-  say(R, 'crack', 1);
+  if (!s) say(R, 'crack', 1);
+}
+
+/* ---------------- the wreck lasts ---------------- */
+// Where every broken board, book and ornament is lying (heights are from the floor), so it's still there next time
+const pose7 = (R, o) => [o.position.x, o.position.y - R.floorY, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w].map(v => +v.toFixed(3));
+export function save(R) {
+  const W = R.q.wreck, o = { n: R.rows, s: +W.scroll.toFixed(2), c: W.cut, p: W.pieces.map(p => pose7(R, p.mesh)), b: {}, t: {} };
+  for (const b of R.books.values()) if (b.fallen && b.body && b.grp.visible && Math.abs(b.grp.position.x) < R.caseW / 2 + 2) o.b[b.id] = pose7(R, b.grp); for (const t of R.tops) o.t[t.kind] = t.body && Math.abs(t.grp.position.x) < R.caseW / 2 + 2 ? pose7(R, t.grp) : 0; return o;
+}
+export function load(R, s) {
+  const q = R.q; if (q.wreck || !s) return; if (!s.c) s = { n: s.n || Math.min(R.rows, TALL), c: null }; if (s.s) R.scroll = s.s;
+  topple(R, s.c ? s : { n: s.n }); const W = q.wreck; q.th = BREAK; q.v = 1.5; q.live = false; pose(R); R.caseGroup.matrix.copy(M); R.caseGroup.updateMatrixWorld(true); for (const b of R.books.values()) if (b.body && b.state === 'loose') { b.grp.position.applyMatrix4(M); b.body.position.copy(b.grp.position); }
+  comeApart(R, s.c ? s : { c: [] }); q.v = 0; q.cam = 1; const F = R.floorY, lay = (o, body, p) => { o.position.set(p[0], p[1] + F, p[2]); o.quaternion.set(p[3], p[4], p[5], p[6]); body.position.copy(o.position); body.quaternion.copy(o.quaternion); body.velocity.set(0, 0, 0); body.angularVelocity.set(0, 0, 0); body.sleep(); };
+  if (s.c && s.p.length === W.pieces.length) {
+    W.pieces.forEach((p, i) => lay(p.mesh, p.body, s.p[i])); for (const t of R.tops) if (s.t[t.kind] && t.body) { lay(t.grp, t.body, s.t[t.kind]); if (t.breaks) { const g = t.grp.children[0].userData.glass; if (g) g.visible = false; } }
+    for (const b of R.books.values()) if (b.body && b.state === 'loose' && b.fallen) { const p = s.b[b.id]; if (p) lay(b.grp, b.body, p); else { b.body.position.set(rnd() * R.caseW * .4, F + 1.6 + Math.random(), 3 + rnd()); b.body.wakeUp(); } }
+  } else for (let i = 0; i < 260; i++) { R.world.step(1 / 60); if (i > 130) for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = .6; }   // (the app was closed while it was falling: let it finish now)
+  W.t = 9; W.crash = 0; W.moved = !s.c; for (const p of W.pieces) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); } notify(R); H.wake(1500);
 }
 // it lands: everything is thrown back up, the light things highest
 function burst(R, W) {
@@ -162,24 +183,30 @@ function burst(R, W) {
   for (const b of R.books.values()) if (b.body && b.state === 'loose' && b.grp.visible) { kick(b.body, 9.5, 1); b.coverVel += .8; } for (const t of R.tops) if (t.body) kick(t.body, 7, 1);
 }
 // tap the heap and whatever you touched jumps
-export function pokeHeap(R, ray) {
+export function pokeHeap(R, ray, k = 1) {
   const W = R.q.wreck; if (!W || W.phase !== 'heap') return; const L = [];
   for (const p of W.pieces) L.push([p.mesh, p.body]); for (const t of R.tops) if (t.body) L.push([t.grp, t.body]); for (const b of R.books.values()) if (b.body && b.grp.visible) L.push([b.grp, b.body]);
   let best = null; for (const [o, body] of L) { const h = ray.intersectObject(o, true)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, body, at: h.point }; }
-  if (!best) return; const b = best.body; b.linearDamping = .05; b.wakeUp(); b.velocity.x += clamp((b.position.x - best.at.x) * 6, -3, 3) + rnd(); b.velocity.y = 7 + Math.random() * 2; b.velocity.z -= 1 + Math.random(); b.angularVelocity.set(rnd() * 5, rnd() * 5, rnd() * 5); W.t = Math.min(W.t, 3); say(R, 'thump', .6); H.wake(2500);
+  if (!best) return; const b = best.body; b.linearDamping = .05; b.wakeUp(); b.velocity.x += clamp((b.position.x - best.at.x) * 6, -3, 3) * k + rnd() * k; b.velocity.y = (7 + Math.random() * 2) * (.6 + .4 * k); b.velocity.z -= (1 + Math.random()) * k;
+  if (k > 1) for (const [, o] of L) { if (o === b) continue; const d = o.position.distanceTo(b.position), n = k * 3.4 * Math.exp(-d * d / 2.5); if (n > .6) { o.linearDamping = .05; o.wakeUp(); o.velocity.y += n; o.velocity.x += rnd() * n * .4; } }
+  b.angularVelocity.set(rnd() * 5, rnd() * 5, rnd() * 5); W.t = Math.min(W.t, 3); say(R, 'thump', .6); H.wake(2500);
 }
 
 /* ---------------- tidying up ---------------- */
 function clearTops(R) { for (const t of R.tops || []) { if (t.body) R.world.removeBody(t.body); t.body = null; if (t.out) { R.scene.remove(t.grp); t.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } } for (const s of R.q.shards) { R.scene.remove(s.m); s.m.geometry.dispose(); } R.q.shards = [];
   for (const t of R.tops || []) if (!t.out) t.grp.removeFromParent(); R.tops = []; }
 export function tidy(R) {
+  const q = R.q; if (q.wreck) { H.tidyThings(); return; } q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null; putBack(R);
+}
+// up it goes again (only Cornelius does this)
+export function fix(R) {
   const q = R.q, W = q.wreck; q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null;
   if (W) {
-    if (W.phase !== 'heap') return; W.phase = 'fix'; W.t = 0; const order = { plinth: 0, post: 1, back: 2, shelf: 3, crown: 4, sconce: 5 };
+    if (W.phase !== 'heap') return false; H.drop(); W.phase = 'fix'; W.t = 0; const order = { plinth: 0, post: 1, back: 2, shelf: 3, crown: 4, sconce: 5 };
     W.pieces.sort((a, b) => order[a.kind] - order[b.kind] || a.at.y - b.at.y).forEach((p, i) => { R.world.removeBody(p.body); p.p0 = p.mesh.position.clone(); p.q0 = p.mesh.quaternion.clone(); p.wait = i * Math.min(.075, 1.3 / W.pieces.length); p.set = false; });
-    for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.sleep(); say(R, 'whoosh', 1); H.wake(6000); return;
+    for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.sleep(); say(R, 'whoosh', 1); H.wake(6000); return true;
   }
-  putBack(R);
+  return false;
 }
 function putBack(R) {
   H.tidyThings();
@@ -192,13 +219,13 @@ function putBack(R) {
 }
 // straight back to normal, no show: the shelf is needed for something else
 export function restore(R) {
-  const q = R.q, W = q.wreck; if (W) { if (W.body) R.world.removeBody(W.body); for (const p of W.pieces) { R.world.removeBody(p.body); R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); }
+  const q = R.q, W = q.wreck; if (W) { if (W.body) R.world.removeBody(W.body); for (const p of W.pieces) { R.world.removeBody(p.body); R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); R.cb.onWreck && R.cb.onWreck(null); }
   putBack(R); for (const b of R.books.values()) if (b.back) { b.back = null; b.rest = b.target.clone(); b.restQ = null; b.grp.position.copy(b.target); } for (const t of R.tops) t.back = null; q.cam = 0; q.shake = 0;
 }
 function rebuild(R, W) {
   clearTops(R); R.q.wreck = null; R.q.th = R.q.v = R.q.ph = R.q.pv = 0; pose(R);
-  const down = R.books, dy = (R.rows !== W.rows) ? Math.floor(W.scroll / H.P) * H.P : 0; H.build(W.rows); for (const t of R.tops) t.back = { p: new THREE.Vector3(t.x, t.y + 1.8, 1.4), t: -.5 - Math.random() * .3 };
-  for (const b of W.hidden) b.grp.visible = true; if (dy) for (const b of down.values()) if (!W.hidden.includes(b)) b.grp.position.y -= Math.min(dy, (W.rows - TALL) * H.P);
+  const down = R.books, dy = (R.rows !== W.rows) ? Math.floor(W.scroll / H.P) * H.P : 0; if (R.wantCols) { R.cols = R.wantCols; R.wantCols = 0; } H.build(W.rows); for (const t of R.tops) t.back = { p: new THREE.Vector3(t.x, t.y + 1.8, 1.4), t: -.5 - Math.random() * .3 };
+  for (const b of W.hidden) b.grp.visible = true; if (dy) for (const b of down.values()) if (!W.hidden.includes(b)) b.grp.position.y -= Math.min(dy, Math.max(0, W.rows - TALL) * H.P);
   R.scroll = W.scroll; H.fit(); R.keyY = null; if (W.top) R.scrollTo = 0;
 }
 
@@ -209,7 +236,7 @@ export function tick(R, dt) {
   if (W) tickWreck(R, W, dt);
   else if (q.live) {
     const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
-    for (let i = 0; i < n; i++) { q.v += (-STIFF * (1 - q.weak) * q.th * (1 - q.th / OVER) - DRAG * q.v) * h; q.th += q.v * h; if (q.th < -.006) { q.th = -.006; if (q.v < -.12) say(R, 'bump', Math.min(1, -q.v * 1.6)); q.v *= -.34; } q.pv += (-80 * q.ph - 3.4 * q.pv) * h; q.ph += q.pv * h; if (q.th > OVER) break; }
+    for (let i = 0; i < n; i++) { q.v += (-STIFF * (1 - q.weak) * q.th * (1 - q.th / OVER) - DRAG * q.v) * h; q.th += q.v * h; if (q.th < -.006) { q.th = -.006; if (q.v < -.12) say(R, 'bump', Math.min(1, -q.v * 1.6)); q.v *= -.34; } q.pv += (-80 * q.ph - 3.4 * q.pv) * h; q.ph += q.pv * h; if (q.th > LEAN && R.time - q.heavy > 3) { q.th = LEAN; q.v = -Math.abs(q.v) * .3; } if (q.th > OVER) break; }
     q.calm += dt; if (q.calm > .6) q.weak *= Math.exp(-dt / 3.2);
     if (q.th > OVER) topple(R);
     else if (q.calm > 5 && Math.abs(q.th) + Math.abs(q.v) < .0006 && Math.abs(q.ph) + Math.abs(q.pv) < .0006) { q.live = false; q.th = q.v = q.ph = q.pv = q.weak = 0; }
@@ -217,7 +244,7 @@ export function tick(R, dt) {
   q.jolt *= Math.exp(-dt * 13); q.shake *= Math.exp(-dt * 3.4);
   if (q.live || q.wind || W || !q.still) { pose(R); if (!W || W.phase === 'tip') { R.caseGroup.matrix.copy(M); R.caseGroup.matrixWorldNeedsUpdate = true; } q.still = !(q.live || q.wind || W); }
   tickTops(R, dt); tickBits(R, dt); if (W || q.live) notify(R);
-  const want = W && W.phase !== 'fix' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want > q.cam ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / 1.3);
+  const want = W && W.phase !== 'fix' || R.dash && R.dash.area === 'room' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want > q.cam ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / 1.3);
 }
 function tickWreck(R, W, dt) {
   const q = R.q; W.t += dt;
@@ -229,15 +256,18 @@ function tickWreck(R, W, dt) {
     // help it come to rest
     if (W.t > 2.4) { const d = Math.min(.85, (W.t - 2.4) * .3); for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = d; for (const b of R.books.values()) if (b.body && b.fallen) b.body.linearDamping = b.body.angularDamping = d; }
     for (const p of W.pieces) if (!p.held) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); }
+    // (a pile keeps nudging itself awake, so once nothing's really moving it all goes to sleep together)
+    if (W.t > 4 && W.moved) { const L = [...W.pieces.map(p => p.held ? null : p.body), ...R.tops.map(t => t.body), ...[...R.books.values()].map(b => b.fallen && b.state === 'loose' ? b.body : null)].filter(Boolean); if (L.every(o => o.velocity.length() < .55 && o.angularVelocity.length() < 1.2)) { if ((W.lull = (W.lull || 0) + dt) > .5) for (const o of L) o.sleep(); } else W.lull = 0; }
+    const up = o => o && o.sleepState !== CANNON.Body.SLEEPING; if (W.pieces.some(p => p.held || up(p.body)) || [...R.books.values()].some(b => b.state === 'held' || b.fallen && up(b.body)) || R.tops.some(t => t.held || up(t.body))) { W.moved = true; W.still = 0; } else if (W.moved && (W.still += dt) > .4) { W.moved = false; R.cb.onWreck && R.cb.onWreck(save(R)); }
   } else if (W.phase === 'fix') {
     let left = 0; for (const p of W.pieces) { const t = clamp((W.t - p.wait) / .5, 0, 1), k = back(t); if (t < 1) left++; else if (!p.set) { p.set = true; say(R, 'tock', p.kind === 'shelf' ? .6 : 1); } p.mesh.position.lerpVectors(p.p0, p.at, k); p.mesh.position.z += Math.sin(t * Math.PI) * 1.1; p.mesh.position.y += Math.sin(t * Math.PI) * .5; p.mesh.quaternion.slerpQuaternions(p.q0, q4.identity(), smooth(t)); }
-    if (!left && W.t > .6) { for (const p of W.pieces) { R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); putBack(R); }
+    if (!left && W.t > .6) { for (const p of W.pieces) { R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); putBack(R); R.cb.onWreck && R.cb.onWreck(null); }
   }
 }
 function tickTops(R, dt) {
   for (const t of R.tops) {
     if (t.hp == null) Object.assign(t, { hp: 0, hv: t.hv || 0, rk: 0, rv: t.rv || 0, slide: t.slide || 0, spin: t.spin || 0 });
-    if (t.smash) smash(R, t); if (t.gone || t.held) continue;
+    if (t.smash) smash(R, t); if (t.gone || t.held || t.outside) continue;
     if (t.body) { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); continue; }
     if (t.back) { t.back.t += dt / .55; const k = clamp(t.back.t, 0, 1), e = smooth(k); t.grp.position.set(lerp(t.back.p.x, t.x, e), lerp(t.back.p.y, t.y, e) + Math.sin(k * Math.PI) * .5, lerp(t.back.p.z, t.z, e)); t.grp.rotation.set(0, 0, 0); if (k >= 1) { t.back = null; t.hv = .8; t.rv = rnd() * .8; say(R, t.kind === 'cup' ? 'clang' : 'tock', .3); } R.moved = true; continue; }
     if (!(R.q.live || t.spin > .01)) continue;
@@ -261,7 +291,9 @@ export function place(R, b, dt) {
 }
 // the view: pulls back and up to take in the mess, and jumps when it lands
 export function camera(R, out) {
-  const q = R.q; if (q.cam > 0) {
+  const q = R.q; q.far = R.dash && R.dash.area === 'room' ? 1 : q.cam > 0 ? q.far : 0; if (q.far) {   // far enough back to see all of Cornelius
+    out.p.lerp(v3.set(0, R.floorY + 6.6, 25), smooth(q.cam)); out.t.lerp(v3.set(0, R.floorY + 3.5, 1), smooth(q.cam));
+  } else if (q.cam > 0) {
     const k = smooth(q.cam), need = R.caseW / 2 + 1.25, d = Math.max(9, need / (Math.tan(R.fov * Math.PI / 360) * R.camera.aspect));
     out.p.lerp(v3.set(0, R.floorY + .6 + d * .6, 3.6 + d * .8), k); out.t.lerp(v3.set(0, R.floorY + .1, 3.5), k);
   }

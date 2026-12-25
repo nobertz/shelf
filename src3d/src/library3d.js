@@ -13,6 +13,8 @@ import { reflections, flicker } from './room.js';
 import { governor } from './perf.js';
 import * as Hall from './hall.js';
 import * as Things from './things.js';
+import * as Hammer from './hammer.js';
+import * as Dash from './dash.js';
 
 const S = 1.0;          // slot width
 const P = 1.42;         // shelf pitch (vertical)
@@ -352,7 +354,7 @@ function buildCase(rows) {
   // the floor may have moved: anything lying about has to fall to it, or be lifted onto it
   for (const e of [...R.tops, ...R.books.values()]) if (e.body && (e.out || e.state === 'loose')) { if (e.body.position.y < R.floorY + .35) e.body.position.y = R.floorY + .45; e.body.wakeUp(); }
   staticBox(W + 8, rows * P + 20, .2, 0, (top + bottom) / 2, -D / 2 - .12).userData = { wood: true };
-  staticBox(W + 8, rows * P + 24, .2, 0, (top + bottom) / 2, LANE_Z + 1.3);
+  staticBox(W + 8, rows * P + 24, .2, 0, (top + bottom) / 2, LANE_Z + 1.3, 8);   // (invisible: a throw is aimed straight past it)
   staticBox(W + 8, .2, 6, 0, top + 11, 0);   // (well out of sight)
 }
 /* ---------------- layout ---------------- */
@@ -496,24 +498,57 @@ function worldAt(x, y, z) {
 }
 // what you're holding hangs this far in front of you, so it's about the same size whichever way you're facing
 const camD = new THREE.Vector3();
-function holdPoint(x, y, out = new THREE.Vector3()) {
-  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); R.camera.getWorldDirection(camD); const d = R.w.room * (Quake.wrecked(R) ? 10.5 : FRONT_Z + R.dist - HOLD_Z) + R.w.nook * 14 + R.w.desk * (R.place.desk.x - .53 * Hall.K - R.camera.position.x);
+function holdPoint(x, y, out = new THREE.Vector3(), nook = 14) {
+  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); R.camera.getWorldDirection(camD); const d = R.w.room * (Quake.wrecked(R) ? 10.5 : FRONT_Z + R.dist - HOLD_Z) + R.w.nook * nook + R.w.desk * (R.place.desk.x - .53 * Hall.K - R.camera.position.x);
   return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, (d || 10) / Math.max(.3, ray.ray.direction.dot(camD)));
 }
 // Whatever is under your finger that can be picked up, besides a book standing on the shelf: {kind, ref, o, d}
 function pickAny(x, y, slack = 32) {
   const L = [], area = R.view, here = o => Things.areaOf(o.getWorldPosition(tmpV)) === area;
-  for (const b of R.books.values()) if (b.state === 'loose' && b.grp.visible && !b.ash && !b.ate && here(b.grp)) L.push({ kind: 'book', ref: b, o: b.grp });
-  for (const t of R.tops) if (!t.gone && !t.back && here(t.grp)) L.push({ kind: 'top', ref: t, o: t.grp });
-  for (const t of Things.list(R)) if (t.state !== 'back' && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
+  for (const b of R.books.values()) if (b.state === 'loose' && b.grp.visible && !b.thru && !b.ash && !b.ate && here(b.grp)) L.push({ kind: 'book', ref: b, o: b.grp });
+  for (const t of R.tops) if (!t.gone && !t.back && !t.outside && !t.thru && here(t.grp)) L.push({ kind: 'top', ref: t, o: t.grp });
+  for (const t of Things.list(R)) if (t.state !== 'back' && !t.outside && !t.thru && !(R.tool && R.tool.t === t) && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
   screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); let best = null; for (const q of L) { const h = ray.intersectObject(q.o, true)[0]; if (h && (!best || h.distance < best.d)) best = { ...q, d: h.distance }; }
   const w = area === 'room' && Quake.pickPiece(R, ray); if (w && (!best || w.d < best.d)) best = { kind: 'board', ref: w.p, o: w.p.mesh, d: w.d }; if (best || !slack) return best;
   // (small things and far away ones are easy to miss)
   const r = R.canvas.getBoundingClientRect(); let bd = slack; for (const q of L) { q.o.getWorldPosition(tmpV).project(R.camera); const d = Math.hypot((tmpV.x + 1) / 2 * r.width + r.left - x, (1 - tmpV.y) / 2 * r.height + r.top - y); if (d < bd) { bd = d; best = { ...q, d: 1e3 }; } } return best;
 }
 function grab(p) { clearTimeout(p.timer); if (R.pan || R.ptr !== p) return; if (p.book) { startHold(p); return; } if (p.any) p.any.kind === 'book' ? (p.book = p.any.ref, startHold(p)) : startCarry(p); }
+// With the hammer in your hand a tap swings it, holding winds it up, a flick throws it, and a slow drag still scrolls
+const toolOn = () => R.tool && R.active && !R.opening && !R.show && R.view !== 'hoops' && VIEW[R.mode] === R.view;
+function toolDown(e) { R.canvas.setPointerCapture?.(e.pointerId); if (R.pan) return; const p = R.ptr = { id: e.pointerId, tool: true, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), hist: [], mode: 'pending' }; R.scrollVel = 0; R.scrollTo = null; p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') { p.mode = 'wind'; Hammer.windUp(R, p.x, p.y); wake(4000); } }, 180); }
+function toolMove(p, e) {
+  const d = Math.hypot(e.clientX - p.sx, e.clientY - p.sy); if (d > (p.mode === 'wind' ? 26 : 10) && p.mode !== 'drag') { clearTimeout(p.timer); p.mode = 'drag'; Hammer.relax(R); }
+  if (p.mode === 'drag' && performance.now() - p.t > 170 && R.view === 'room' && !Quake.wrecked(R)) R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4); p.x = e.clientX; p.y = e.clientY;
+}
+function toolUp(p, e, v) {
+  R.cb.onTouchWood && R.cb.onTouchWood(); if (e.type === 'pointercancel') { Hammer.relax(R); return; }
+  if (p.mode !== 'drag') { Hammer.swing(R, p.x, p.y); return; } if (Math.hypot(v.vx, v.vy) > 650) throwHammer(e.clientX, e.clientY, v);
+}
+function throwHammer(x, y, v) {
+  const t = Hammer.drop(R); if (!t) return; holdPoint(x, y, t.grp.position); t.struck = -9; const far = R.view === 'room' && !Quake.wrecked(R); Things.loosen(R, t, Things.aim(R, t.grp.position, x, y, v, far ? 1 | 2 | 4 : 4), Things.spin(R, 1.5)); R.cb.onThump && R.cb.onThump('whoosh', 1); wake(3000);
+}
+// what the hammer lands on. p: 1 for a tap, 3 for all you've got
+function hammerHit(x, y, p) {
+  const boom = (k, v) => R.cb.onThump && R.cb.onThump(k, v), any = pickAny(x, y, 0); screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); const d = ray.ray.direction, r = () => Math.random() - .5; wake(2500); navigator.vibrate && navigator.vibrate(Math.round(8 + p * 9));
+  const wreck = R.view === 'room' && Quake.wrecked(R); if (wreck) { Quake.pokeHeap(R, ray, .8 + p * .8); boom('whack', .4 + p * .3); return; }
+  const send = q => { const vel = new CANNON.Vec3(d.x * (6 + 7 * p) + r() * 3, Math.max(2, d.y * 8) + 2.5 * p, d.z * (6 + 7 * p) + r() * 3), ang = new CANNON.Vec3(r() * 14, r() * 14, r() * 14); if (q.kind === 'thing') { Things.take(R, q.ref); Things.loosen(R, q.ref, vel, ang); } else if (q.kind === 'top') { Quake.takeTop(R, q.ref); Quake.letTop(R, q.ref, vel.toArray(), ang.toArray()); if (q.ref.breaks) q.ref.smash = true; } else { q.ref.fly = null; setLoose(q.ref, vel, ang); q.ref.coverVel += .5; } boom('whack', .35 + p * .25); };
+  if (R.view === 'room') {
+    const book = pickBook(x, y), w = worldAt(x, y, FRONT_Z), side = R.caseW / 2 + SIDE + .12; if (any && any.kind !== 'book' && !(book && pickBook.d < any.d)) { send(any); if (any.kind === 'top') Quake.hit(R, w.x, R.caseTop, p * .5, true); return; }
+    if (Math.abs(w.x) < side && w.y < R.caseTop + .45 && w.y > R.floorY) { if (book && book.state === 'loose') send({ kind: 'book', ref: book }); else if (book && !book.ash && !book.ate) Quake.drop(R, book, 1 + p); Quake.hit(R, clamp(w.x, -side, side), w.y, .7 + p * .85, true); return; }
+    if (book && book.state === 'loose') { send({ kind: 'book', ref: book }); return; } boom('thud', .5 + p * .25); return;
+  }
+  if (any) { send(any); return; }
+  if (R.view === 'nook') {
+    const G = R.nook.G, o = G.worldToLocal(tmpV.copy(ray.ray.origin)).clone(), q = G.worldToLocal(tmpV.copy(ray.ray.origin).add(d)).sub(o), t = (-.6 - o.z) / q.z, px = o.x + q.x * t, py = o.y + q.y * t; if (R.nook.win.inside(px, py, -.02)) { Things.shatter(R, px, py, .012 + .085 * (p - 1), p > 1.7 ? .05 * p : 0); return; }
+    boom(py < .75 && Math.abs(px) < 1.3 && py > .3 ? 'thump' : 'thud', .4 + p * .25); return;
+  }
+  if (ray.intersectObject(R.desk.man, true).length) { boom('whoosh', 1); R.cb.onDesk && R.cb.onDesk('dodge'); return; }
+  boom('whack', .4 + p * .3); for (const t of Things.list(R)) if (t.area === 'desk' && t.state === 'home') t.hop = { v: 2 + p * 1.7, y: 0, r: r() * 3 }; R.cb.onDesk && R.cb.onDesk('slam');
+}
 function onDown(e) {
-  if (R.drag || R.carry) return;   // (one thing at a time)
+  if (R.drag || R.carry || R.dash) return;   // (one thing at a time)
+  if (toolOn()) { toolDown(e); return; }
   if (R.active && R.view === 'hoops' && R.mode === 'hoops' && R.hoop && !R.xfading) {
     R.canvas.setPointerCapture?.(e.pointerId); R.hptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY };
     Hoop.hoopDown(R.hoop, e.clientX, e.clientY, e.timeStamp); return;
@@ -545,7 +580,7 @@ function onDown(e) {
 }
 function onMove(e) {
   if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY, e.timeStamp); return; }
-  const p = R.ptr; if (!p || p.id !== e.pointerId) return;
+  const p = R.ptr; if (!p || p.id !== e.pointerId) return; if (p.tool) { p.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() }); while (p.hist.length > 24) p.hist.shift(); toolMove(p, e); return; }
   const now = e.timeStamp || performance.now();
   p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 24) p.hist.shift();
   const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
@@ -575,12 +610,13 @@ function onUp(e) {
     Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt, e.timeStamp); return;
   }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
-  const v = fingerVel(p, e.timeStamp || performance.now());
+  const v = fingerVel(p, e.timeStamp || performance.now()); if (p.tool) { toolUp(p, e, v); return; }
+  if (p.mode === 'pending' && e.type !== 'pointercancel' && p.any && p.any.kind === 'thing' && p.any.ref.kind === 'hammer') { R.cb.onTouchWood && R.cb.onTouchWood(); Hammer.equip(R, p.any.ref); return; }
   if (p.homeOnly && p.any && p.mode === 'pending') { if (e.type !== 'pointercancel') { R.cb.onTouchWood && R.cb.onTouchWood(); const a = p.any; if (a.kind === 'thing') Things.poke(R, a.ref); else if (a.ref.body) { a.ref.body.wakeUp(); a.ref.body.velocity.set(0, 6, 0); a.ref.body.angularVelocity.set(Math.random() * 5, 2, Math.random() * 5); } wake(1500); } return; }
   if (p.desk && p.mode === 'pending') { ray.setFromCamera((screenToNdc(e.clientX, e.clientY), ndc), R.camera); R.cb.onDesk && R.cb.onDesk(ray.intersectObject(R.desk.head, true).length ? 'poke' : 'tap'); return; }
   if (p.mode === 'pending') {
     if (e.type === 'pointercancel') return;
-    if (p.heap) { screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); Quake.pokeHeap(R, ray); }
+    if (p.heap) { screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); const a = p.any && p.any.kind === 'book' && p.any.d < 900 ? p.any.ref : pickBook(e.clientX, e.clientY); if (a && a.state === 'loose') { R.cb.onOpen && R.cb.onOpen(a.id); return; } screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); Quake.pokeHeap(R, ray); }
     else if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id);
     else if (p.any && p.any.kind === 'thing') { R.cb.onTouchWood && R.cb.onTouchWood(); Things.poke(R, p.any.ref); wake(1500); }
     else if (p.top) { R.cb.onTouchWood && R.cb.onTouchWood(); Quake.pokeTop(R, p.top, worldAt(e.clientX, e.clientY, .1).x); }
@@ -659,6 +695,7 @@ function startCarry(p) {
 function endCarry(x, y, v) {
   const c = R.carry, t = c.ref, pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
   const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
+  if (t.kind === 'hammer') { if (speed > 500) { t.state = 'held'; R.tool = { t, k: 1 }; throwHammer(x, y, v); } else Hammer.equip(R, t); return; }
   if (still && c.was === 'home') { if (c.kind === 'top') Quake.setTop(R, t, t.x); else Things.sendHome(R, t); return; }
   if (speed > 500) {
     R.cb.onThrow && R.cb.onThrow(); if (R.view === 'room' && !Quake.wrecked(R)) { const f = flight(pos, v); go(f.vel, f.ang); swingOut(t); } else go(Things.aim(R, pos, x, y, v), Things.spin(R, Math.min(1.4, speed / 2200)));
@@ -688,13 +725,13 @@ function tickDesk(dt) {
 function removeFromOrder(id) { const k = R.order.indexOf(id); if (k >= 0) R.order.splice(k, 1); }
 function placeOnShelf(b, slot) {
   if (b.body) { R.world.removeBody(b.body); b.body = null; }
-  b.state = 'shelf';
+  b.state = 'shelf'; b.outside = b.thru = false; b.grp.visible = true;
   b.slot = slot != null && slot >= 0 && !occMap(b).has(slot) ? slot : firstFree(occMap(b));
   makeBody(b, 'kin');
 }
 function looseMap() {
   const m = {};
-  for (const b of R.books.values()) if (b.state === 'loose' && b.body && !b.fallen) {
+  for (const b of R.books.values()) if (b.state === 'loose' && b.body && !b.fallen && !b.outside && !b.thru) {
     const p = b.body.position, q = b.body.quaternion; m[b.id] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(v => +v.toFixed(3));
   }
   return m;
@@ -749,13 +786,19 @@ function tickShow(dt) {
   g.position.set(0, 0, 0).addScaledVector(s.p, q * q).addScaledVector(showM, 2 * q * e).addScaledVector(showP, e * e); g.quaternion.slerpQuaternions(s.q, showQ, e);
 }
 export function show(id, at) {
-  const b = R && R.books.get(id); if (!b || R.opening || R.drag || R.view !== 'room' || Quake.wrecked(R)) return false; if (R.show) putBack(true);
+  const b = R && R.books.get(id); if (!b || R.opening || R.drag || R.dash || R.view !== 'room' || (Quake.wrecked(R) && !b.grp.visible)) return false; const heap = Quake.wrecked(R); if (heap) b.heapAt = b.grp.position.clone(); if (b.outside) { b.outside = false; b.grp.visible = true; } if (R.show) putBack(true);
   if (b.body) { R.world.removeBody(b.body); b.body = null; } b.fallen = false; b.back = null; b.fly = null; b.rest = null; b.state = 'show'; b.hp = b.hv = b.tv = b.zo = b.tw = 0; R.follow = null; R.scrollVel = 0; R.scrollTo = null;
   R.show = { b, at, t: 0, p: b.grp.position.clone(), q: b.grp.quaternion.clone() }; if (!R.calm && !b.ash && !b.ate) b.coverVel += .22; Quake.notify(R); wake(1600); return true;
+}
+// back onto the pile it came from
+function toHeap(b, now) {
+  const to = b.heapAt || new THREE.Vector3(0, R.floorY + 1, 3), W = R.q.wreck, off = W && W.hidden.includes(b); b.fallen = true; b.rest = b.back = b.fly = null; if (off) { b.grp.visible = b.plate.visible = false; b.state = 'shelf'; return; }
+  const T = .6, p = b.grp.position; if (now) { p.copy(to); p.y += .5; b.grp.quaternion.setFromEuler(eTmp.set(-1.4, Math.random(), 0)); } setLoose(b, now ? null : new CANNON.Vec3((to.x - p.x) / T, (to.y - p.y) / T + 13 * T, (to.z - p.z) / T), now ? null : new CANNON.Vec3(-3, 1.5, 1)); wake(2500);
 }
 export function showAt(at) { if (R && R.show) { R.show.at = at; wake(); } }
 export function putBack(now) {
   const s = R && R.show; if (!s) return; R.show = null; const b = s.b, p = b.grp.position.clone(), q = b.grp.quaternion.clone();
+  if (Quake.wrecked(R)) { toHeap(b, now || R.calm); R.dim = now ? 0 : R.dim; wake(1600); return; }
   placeOnShelf(b, b.slot); ensureRows(); relayoutShelf(); b.rest = null;
   if (now || R.calm) { b.grp.position.copy(b.target); R.dim = 0; } else b.back = { p, q, t: 0 };
   emitOrder(); wake(1600);
@@ -763,7 +806,7 @@ export function putBack(now) {
 
 /* ---------------- opening animation ---------------- */
 function startOpen(id) {
-  if (R.books.has(id) && Quake.wrecked(R)) Quake.restore(R);
+  if (R.dash) finishDash(); Hammer.putBack(R); const pile = R.books.get(id); if (pile && Quake.wrecked(R)) { if (!pile.grp.visible) { pile.grp.visible = true; pile.grp.position.copy(R.camera.position).add(tmpV.set(0, -4, -6).applyQuaternion(R.camera.quaternion)); } else if (!R.show) pile.heapAt = pile.grp.position.clone(); } if (pile && pile.outside) { pile.outside = false; pile.grp.visible = true; }
   const b = R.books.get(id); if (!b || R.opening) return Promise.resolve(false);
   if (b.fallen) { b.fallen = false; Quake.notify(R); } b.back = null; b.rest = null;
   return new Promise(res => {
@@ -838,6 +881,7 @@ function resetAfterOpen(id) {
   const b = R.books.get(id); if (!b) return;
   clearSparks();
   b.coverAng = 0; b.backAng = 0; b.frontV = b.backV = 0; b.glow.material.opacity = 0; b.grp.scale.setScalar(1);
+  if (Quake.wrecked(R)) { if (b.state === 'opening') toHeap(b, true); R.dim = 0; R.fade = 0; wake(); return; }
   if (b.state === 'opening') { b.state = 'shelf'; if (b.slot < 0 || occMap(b).has(b.slot)) b.slot = firstFree(occMap(b)); makeBody(b, 'kin'); }
   relayoutShelf();
   const pos = b.target; b.grp.position.copy(pos);
@@ -858,7 +902,7 @@ function ensureHoop() {
 function letGo() { const h = R.drag || R.carry; if (!h) return; if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } (R.carry ? endCarry : endHold)(h.sx + 99, h.sy, { vx: 0, vy: 0 }); }
 function ensureNook() {
   if (R.nook) return R.nook;
-  R.nook = Nook.createNook(R, { glowTex: R.tex.glow }); Hall.fit(R, 'nook'); R.nook.props(); wake();
+  R.nook = Nook.createNook(R, { glowTex: R.tex.glow, dotTex: R.tex.dot, scale: Hall.K }); Hall.fit(R, 'nook'); R.nook.props(); R.nook.win.load(R.panes); wake();
   return R.nook;
 }
 // the repair desk and its librarian (librarian.js)
@@ -899,7 +943,7 @@ function frame(now) {
   R.raf = requestAnimationFrame(frame);
   const wantView = VIEW[R.mode] || 'room', gap = now - (R.last || now - 34);
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
-  if (Things.awake(R)) awake = true;
+  if (Things.awake(R)) awake = true; if (R.tool && R.tool.k < 1 || R.dash) awake = true;
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.carry || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
   const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
@@ -940,7 +984,7 @@ function frame(now) {
   if (R.view === 'hoops' && R.hoop && R.insetHoop) { const y = (1 - tmpV.set(Hoop.HX, 4, -.38).applyMatrix4(R.camera.matrixWorldInverse.copy(R.camera.matrixWorld.compose(R.camera.position, R.camera.quaternion, R.camera.scale)).invert()).applyMatrix4(R.camera.projectionMatrix).y) / 2 * ch, d = R.insetHoop + 10 - y; if (d > 0) R.camera.rotateX(Math.min(d, 120) / ch * R.camera.fov * Math.PI / 180); }
   // knocked books
   while (R.knock.length) {
-    const k = R.knock.shift(); if (k.soft) { Quake.shake(R, k.x, k.y, k.soft); continue; } if (k.p) { Quake.hit(R, k.x, k.y, k.p); continue; } if (k.b.state !== 'shelf') continue;
+    const k = R.knock.shift(); if (k.soft) { Quake.shake(R, k.x, k.y, k.soft); continue; } if (k.p) { Quake.hit(R, k.x, k.y, k.p, k.heavy); continue; } if (k.b.state !== 'shelf') continue;
     if (k.fell) k.b.fallen = true; const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
     if (k.fell) Quake.notify(R); else emitOrder();
   }
@@ -961,11 +1005,11 @@ function frame(now) {
       b.coverVel += clamp(vel.length() * .02, 0, .3) * dt * 8;
     }
   }
-  tickEdge(dt); tickDesk(dt);
+  tickEdge(dt); tickDesk(dt); Hammer.tick(R, dt); Dash.tick(R, dt, DASH);
   // physics
   const anyAwake = awake || (quake && (Quake.wrecked(R) || R.tops.some(t => t.body)));
   if (R.w.room || R.tops.some(t => t.body || t.back)) Quake.tick(R, dt); Things.tick(R, dt);
-  if (anyAwake || R.drag) { flyBooks(dt); if (Quake.wrecked(R)) R.world.step(1 / 90, dt, 4); else R.world.step(1 / 120, dt, 7); wake(); if (R.drag || [...R.books.values()].some(b => b.state === 'loose' && !b.fallen)) R.settled = false; }
+  if (anyAwake || R.drag) { if (R.seen.nook) Things.windowPane(R, [...R.books.values(), ...R.tops, ...Things.list(R)], dt); flyBooks(dt); if (Quake.wrecked(R)) R.world.step(1 / 90, dt, 4); else R.world.step(1 / 120, dt, 7); wake(); if (R.drag || [...R.books.values()].some(b => b.state === 'loose' && !b.fallen)) R.settled = false; }
   Quake.notify(R);
   if (!(anyAwake || R.drag) && !R.settled) { R.settled = true; if (!Quake.wrecked(R)) emitOrder(); }
   // books
@@ -1002,8 +1046,8 @@ function frame(now) {
   }
   tickShow(dt); tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
-  if (R.seen.desk || R.view === 'desk') Desk.deskTick(ensureDesk(), dt, R.time);
-  if (R.seen.nook) Nook.nookTick(R.nook, R.time);
+  if (R.seen.desk || R.view === 'desk' || R.dash) Desk.deskTick(ensureDesk(), dt, R.time);
+  if (R.seen.nook && Nook.nookTick(R.nook, R.time, dt)) R.moved = true;
   if (R.pan) flicker(R.hallLights, R.time);
   if (R.seen.room) { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
   // dust hangs in the air round the camera, at the size of whichever part of the room you're in
@@ -1043,12 +1087,14 @@ export function init(canvas, cb) {
   R.dust = makeDust(120); scene.add(R.dust);
   R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
   R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
-  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (R.carry || R.drag) letGo(); Things.tidy(R); }, busy: () => {   // (a slow roll doesn't count)
+  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (!R.keep) { if (R.carry || R.drag) letGo(); Hammer.putBack(R); } Things.tidy(R); if (R.q.wreck) homeFromAfar(); }, busy: () => {   // (a slow roll doesn't count)
       if (R.drag || R.carry || Things.list(R).some(t => t.state === 'back') || [...R.books.values(), ...R.tops, ...Things.list(R)].some(b => b.body && (b.out || b.state === 'loose') && b.body.sleepState !== CANNON.Body.SLEEPING && b.body.velocity.length() > .5)) R.busyAt = R.time; return R.time - (R.busyAt ?? -9) < .8; },
     // (what's his and still on his counter doesn't count: he sees to that himself)
     away: () => Things.list(R).filter(t => t.state === 'loose' && !(t.area === 'desk' && Things.areaOf(t.grp.position) === 'desk')).length + [...R.books.values()].filter(b => b.state === 'loose' && !b.fallen && Things.areaOf(b.grp.position) !== 'room').length,
     drop: () => { letGo(); if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } R.follow = null; R.scrollVel = 0; }, toppers: () => Case.toppers(TOP_Y), settled: () => { R.settled = true; emitOrder(); },
     shelve: (b, slot) => { placeOnShelf(b, slot); ensureRows(); relayoutShelf(); } });
+  Hammer.init({ K: Hall.K, wake, take: t => Things.take(R, t), home: t => Things.sendHome(R, t), hit: hammerHit, at: (x, y, o) => holdPoint(x, y, o, 7.5),
+    dock: () => { const h = R.canvas.clientHeight, b = R.view === 'desk' ? R.deskIn[1] + 26 : R.view === 'nook' ? 200 : R.insetBot + 66; return [R.canvas.clientWidth * .84, h - b - 44]; } });
   R.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   Hall.setup(R); reflections(R.renderer); buildCase(4);
   canvas.style.touchAction = 'none';
@@ -1063,10 +1109,7 @@ export function setBooks(list, opts = {}) {
   // the layout: a spot for every book, and with a chip on, which ones are in it (`group`) and where the others start (`rest`)
   R.key3 = opts.key; R.group = opts.group || null; R.groupEdit = !!opts.edit; R.rest = opts.rest || 0;
   for (const b of R.books.values()) b.inG = !!(R.group && R.group.has(b.id));
-  if (Quake.wrecked(R)) {   // leave the heap alone unless the books or the shelves have changed
-    if ((!opts.cols || opts.cols === R.cols) && ids.size === R.books.size && list.every(i => R.books.has(i.id) && dmgKey(R.books.get(i.id).info) === dmgKey(i))) { for (const b of R.books.values()) if (b.state !== 'held' && opts.slots && opts.slots[b.id] >= 0) b.slot = opts.slots[b.id]; return; }
-    Quake.restore(R);
-  }
+  if (Quake.wrecked(R)) { heapBooks(list, ids, opts); return; }
   if (opts.cols && opts.cols !== R.cols) { R.cols = opts.cols; R.rows = 0; }
   wake();
   for (const [id, b] of R.books) if (!ids.has(id)) { if (R.show && R.show.b === b) R.show = null; disposeBook(b); R.books.delete(id); }
@@ -1101,11 +1144,44 @@ export function setBooks(list, opts = {}) {
   if (fresh) { for (const b of R.books.values()) if (b.state === 'shelf') { b.grp.position.copy(b.target); } R.firstLayout = true; }
   for (const b of R.books.values()) if (b.state === 'shelf' && b.grp.position.lengthSq() === 0) b.grp.position.copy(b.target);
   wake();
+  if (opts.wreck && !R.relaid && list.length) { R.relaid = true; Quake.load(R, opts.wreck); }   // (it was down when the app was last closed)
 }
+// The bookcase is in pieces: whatever has changed changes on the pile, and new books land on top of it
+function heapBooks(list, ids, opts) {
+  const W = R.q.wreck; if (opts.cols && opts.cols !== R.cols) R.wantCols = opts.cols; wake();
+  for (const [id, b] of R.books) if (!ids.has(id)) { if (R.show && R.show.b === b) R.show = null; W.hidden = W.hidden.filter(q => q !== b); disposeBook(b); R.books.delete(id); W.moved = true; }
+  for (const info of list) {
+    let b = R.books.get(info.id); const at = b && (b.state === 'loose' || W.hidden.includes(b)) && dmgKey(b.info) !== dmgKey(info) ? { p: b.grp.position.clone(), q: b.grp.quaternion.clone(), slot: b.slot, hid: W.hidden.includes(b) } : null;
+    if (at) { if (R.hoop) Hoop.dropReady(R.hoop); W.hidden = W.hidden.filter(q => q !== b); disposeBook(b); R.books.delete(info.id); b = null; }
+    if (!b) { b = makeBook(info); R.books.set(info.id, b); b.fallen = true; b.slot = at ? at.slot : -1; if (at) { b.grp.position.copy(at.p); b.grp.quaternion.copy(at.q); } else b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5, 3 + Math.random() * 2); if (at && at.hid) { b.state = 'shelf'; b.grp.visible = b.plate.visible = false; W.hidden.push(b); } else { setLoose(b); W.moved = true; } }
+    else updateBookInfo(b, info);
+    b.inG = !!(R.group && R.group.has(b.id)); if (opts.slots && opts.slots[b.id] >= 0) b.slot = opts.slots[b.id];
+  }
+}
+// (what's lying at Home or on the Desk joins the pile, as there's no shelf to go back to)
+function homeFromAfar() { for (const b of R.books.values()) if (b.state === 'loose' && (b.outside || Things.areaOf(b.grp.position) !== 'room')) { b.outside = b.thru = false; b.grp.visible = true; b.fallen = true; b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5 + Math.random() * 2, 3 + Math.random() * 2); setLoose(b); } }
+
+/* ---------------- Cornelius puts things right ---------------- */
+const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && R.cb.onDash(k), ready: () => !Quake.wrecked(R), fix: () => { if (R.dash.area === 'room') return !Quake.wrecked(R) || Quake.fix(R); mendWindow(); } };
+function mendWindow() { if (R.nook) R.nook.win.mend(); R.panes = null; R.cb.onPanes && R.cb.onPanes(null, 0); wake(); }
+export function dash(area) {
+  if (!R || R.dash) return Promise.resolve(false); ensureDesk(); if (R.carry || R.drag) letGo(); if (area === 'nook') ensureNook();
+  if (R.calm) { area === 'room' ? Quake.restore(R) : mendWindow(); return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res));
+}
+// (you looked away before he was done, so it's just done)
+export function finishDash() { const d = R && R.dash; if (!d) return; const f = d.done, area = d.area; Dash.stop(R); if (area === 'room') { if (Quake.wrecked(R)) Quake.restore(R); } else if (R.panes || R.nook.win.count()) mendWindow(); f && f(false); }
+export const wrecked = () => !!(R && Quake.wrecked(R));
+export const broken = () => R && R.nook ? R.nook.win.count() : 0;
+export function setPanes(s) { if (!R) return; R.panes = s; if (R.nook) R.nook.win.load(s); }
+export function takeHammer() { if (R) { const t = Things.list(R).find(t => t.kind === 'hammer'); if (t && !R.tool) { if (t.outside) { t.outside = false; t.grp.visible = true; } Hammer.equip(R, t); } } }
+export function dropHammer() { if (R) { if (R.ptr && R.ptr.tool) { clearTimeout(R.ptr.timer); R.ptr = null; } Hammer.putBack(R); } }
+export const holding = () => !!(R && R.tool);
+export const _swing = (x, y, p = 1) => { if (R.tool) { R.tool.wind = p > 1 ? { t: (p - 1.2) / 1.8 * 1.1, x, y } : null; Hammer.swing(R, x, y); } };
+export const _fix = () => R && Quake.fix(R);
 // a chip was pressed: whatever is lying about goes home, and the view goes up to the top shelf to meet it
 export function gather() {
-  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) R.q.wreck.top = true;
-  if (Quake.wrecked(R) || [...R.books.values()].some(b => b.state === 'loose') || Things.out(R) || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
+  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) { Hammer.putBack(R); Things.tidy(R); homeFromAfar(); return; }
+  if (R.tool || [...R.books.values()].some(b => b.state === 'loose') || Things.out(R) || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
 // how much of the screen the controls cover, for whichever view is on
 export function setInsets(top, bot, hoop) { if (!R) return; if (R.mode === 'repair') R.deskIn = [top, bot]; else if (R.mode === 'hoops') R.insetHoop = hoop || 0; else if (R.mode === 'library') { R.insetTop = top; R.insetBot = bot; } fitCamera(); }
@@ -1133,6 +1209,10 @@ export function bookRect(id) {
 }
 // put everything back
 export function tidy() { if (R) { letGo(); Quake.tidy(R); } }
+// Cornelius has been round: whatever's lying about goes home, except what's in your hand. Says how many things there were
+export function tidyUp() {
+  if (!R || R.q.wreck) return 0; const n = Things.out(R) + R.tops.filter(t => (t.out && !t.held) || t.gone).length + [...R.books.values()].filter(b => b.state === 'loose').length; if (n) { R.keep = true; Quake.tidy(R); R.keep = false; } return n;
+}
 export function mess() { return R ? R.q.told : ''; }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
 export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }
@@ -1178,4 +1258,4 @@ export function _dropAt(id, slot) {
 }
 export function _bookCloseup(id) { const b = R.books.get(id); R.closeup = b; }
 // test hook: knock on the bookcase
-export function _hit(p, x = (Math.random() - .5) * 2) { Quake.hit(R, x, R.camera.position.y, p); }
+export function _hit(p, x = (Math.random() - .5) * 2, heavy = false) { Quake.hit(R, x, R.camera.position.y, p, heavy); }

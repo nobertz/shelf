@@ -91,11 +91,11 @@ const L = { room: mk(), nook: mk(), hoops: mk(), desk: mk() }, tmp = V(), dir = 
 // a place inside Home or the Desk, in the shared room
 export const world = (R, v, p) => p.multiplyScalar(K).applyAxisAngle(UP, TURN[v]).add(R.place[v]);
 function lookAtRoom(R, o) {
-  const cy = o.p.y - .12, wreck = Quake.wrecked(R); o.s = 1; o.wide = wreck;
+  const cy = o.p.y - .12, wreck = Quake.wrecked(R) || !!(R.dash && R.dash.area === 'room'); o.s = 1; o.wide = wreck;
   // the light always comes from the same direction, so it (and the shadows) only need moving along now and then
   if (R.keyY == null || Math.abs(cy - R.keyY) > .55) { R.keyY = cy; R.renderer.shadowMap.needsUpdate = true; }
   o.kp.set(-3.2, R.keyY + 4.5, 4.5); o.kt.set(.3, R.keyY - .6, 0); o.l.set(-R.caseW / 2 - .42, cy + 1.2, .75); o.r.set(R.caseW / 2 + .42, cy - .9, .75); o.box.set(6, 7, 4);
-  const h = R.visH / 2 + .8; o.sh = [h, -h, -2.8, 2.8, 20]; o.fog = [R.dist + 1.5, R.dist + 14];
+  const h = R.visH / 2 + .8; o.sh = [h, -h, -2.8, 2.8, 20]; const e = Math.max(0, o.p.z - R.dist - 1); o.fog = [R.dist + 1.5 + e, R.dist + 14 + e];   // (it doesn't go dark when the view is further back)
   if (wreck) { const f = R.floorY; R.keyY = null; o.kp.set(-4.5, f + 11, 9); o.kt.set(.4, f + 1.5, 3); o.l.set(-2.4, f + 3, 3); o.r.set(2.4, f + 2.6, 5); o.sh = [7, -7, -6, 6, 26]; o.fog = [40, 90]; }
 }
 const metres = (R, v, o) => { for (const q of [o.kp, o.kt, o.l, o.r]) world(R, v, q); o.sh = o.sh.map(q => q * K); o.fog = o.fog.map(q => q * K); o.s = K; };

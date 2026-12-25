@@ -54,8 +54,8 @@ const Stats=(()=>{
   }
   function tilesHTML(){
     const w=week().map(k=>({s:sec(k),now:k===key()})),mx=Math.max(60,...w.map(x=>x.s)),G=goals().books,y=new Date().getFullYear(),n=finishedBetween(+new Date(y,0,1),+new Date(y+1,0,1)).length,all=[...days().values()],c=chaos();
-    const tile=(k,name,big,sub,art)=>`<button class="tile" data-sh="${k}"><span class="tn">${name}</span><b>${big}</b><i>${sub}</i>${art}</button>`,wrecked=c.fire+c.soak+c.eaten+c.bites+c.torn+(c.topple||0);
-    const top=[['🔥',c.fire],['💧',c.soak],['🐕',c.eaten],['🦷',c.bites],['📄',c.torn],['💥',c.topple||0]].filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(' ');
+    const tile=(k,name,big,sub,art)=>`<button class="tile" data-sh="${k}"><span class="tn">${name}</span><b>${big}</b><i>${sub}</i>${art}</button>`,wrecked=c.fire+c.soak+c.eaten+c.bites+c.torn+(c.topple||0)+(c.panes||0);
+    const top=[['🔥',c.fire],['💧',c.soak],['🐕',c.eaten],['🦷',c.bites],['📄',c.torn],['💥',c.topple||0],['🪟',c.panes||0]].filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(' ');
     return`<div class="tiles">${tile('time','Reading time',minT(w.reduce((a,x)=>a+x.s,0)),'this week',`<span class="mb">${w.map(x=>`<u class="${x.now?'now':''}" style="height:${x.s?Math.max(12,x.s/mx*100):6}%"></u>`).join('')}</span>`)}
       ${tile('books','Books',`${n}<small> of ${G}</small>`,`finished in ${y}`,`<span class="mp"><u style="width:${Math.min(100,n/G*100)}%"></u></span>`)}
       ${tile('records','All time',minT(all.reduce((a,d)=>a+d.s,0)),`over ${all.filter(d=>d.s>=60).length} days`,'')}
@@ -132,7 +132,7 @@ const Stats=(()=>{
   }
   function wreck(k,n=1){if(!(n>0))return;const c=chaos();c[k]=(c[k]||0)+n;saveSettings();Repair.rattle(k,n);}
   function chaosHTML(){
-    const c=chaos(),it=[['🔥',c.fire,'into the fire'],['💧',c.soak,'soaked'],['🐕',c.eaten,'eaten whole'],['🦷',c.bites,'dog bites'],['📄',c.torn,'pages torn'],['💥',c.topple||0,(c.topple||0)===1?'bookcase toppled':'bookcases toppled'],['🏀',c.hoops,'baskets'],['🩹',c.fixed,'repaired']];
+    const c=chaos(),it=[['🔥',c.fire,'into the fire'],['💧',c.soak,'soaked'],['🐕',c.eaten,'eaten whole'],['🦷',c.bites,'dog bites'],['📄',c.torn,'pages torn'],['💥',c.topple||0,(c.topple||0)===1?'bookcase toppled':'bookcases toppled'],['🪟',c.panes||0,(c.panes||0)===1?'pane broken':'panes broken'],['🏀',c.hoops,'baskets'],['🩹',c.fixed,'repaired']];
     return`<section><div class="chs">${it.map(([e,n,l])=>`<div><span>${e}</span><b>${n}</b><i>${l}</i></div>`).join('')}</div></section>`;
   }
   function render(v){

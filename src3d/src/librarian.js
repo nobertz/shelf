@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { spinesTex } from './decor.js';
 import { make } from './props.js';
+import { hammerModel, HALF } from './hammer.js';
 
 export const WALL = -.95, FROM = 2.93;             // where his wall is, and about how far away you stand (hall.js)
 const TOP = 1.06;                                  // counter top
@@ -117,6 +118,9 @@ const MOOD = {
   wince: { smile: -.35, gr: .75, cl: 1, sq: .8, mw: .066, wob: .1, lid: .3, low: .5, by: .012, ba: -.85, hx: -.05, hz: -.08, shake: 0, zoom: .7, hands: 'hold' },
   strain: { smile: .75, gr: .95, cl: 1, sq: .8, mw: .09, wob: .5, eye: 1.2, lid: .04, low: .25, pup: .7, tw: 1, by: .024, ba: -.35, bs: .4, shake: .25, sweat: .6, hair: .15, zoom: .85, hands: 'rest' },
   settle: { smile: .35, mw: .05, wob: 0, lid: .95, low: .2, by: .01, ba: -.25, hx: -.04, shake: 0, zoom: .4, hands: 'rest' },
+  reach: { smile: .3, mw: .05, wob: 0, ba: -.3, by: .006, ly: -1, hx: .34, hz: .12, y: -.36, shake: 0, hands: 'down' },
+  dash: { jaw: .75, gr: .5, sq: .4, mw: .08, smile: -.3, wob: .6, eye: 1.45, lid: 0, low: 0, pup: .45, by: .04, ba: -.7, hair: .9, tie: 1, sweat: .9, shake: .5, hands: 'beside' },
+  jog: { smile: .5, gr: .7, cl: 1, sq: .6, mw: .08, wob: .3, eye: 1.05, by: .014, ba: -.35, hair: .25, sweat: .8, tie: .4, shake: .05, hands: 'run' },
   pass: { smile: .5, mw: .06, wob: 0, ba: -.2, by: .008, ly: -.35, hx: .07, shake: 0, hands: 'take' },
   pleased: { smile: .95, mw: .078, wob: 0, low: .3, by: .016, ba: -.12, hx: -.04, hz: .06, shake: 0, zoom: .15, hands: 'show' },
   thumbs: { smile: .95, mw: .076, wob: 0, low: .3, by: .014, ba: -.15, hz: .08, shake: 0, zoom: .3, hands: 'thumb' },
@@ -142,7 +146,7 @@ const HAND = {
   nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
   peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
   swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
-  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -173,8 +177,10 @@ export function createDesk(R, H) {
   mesh(cyl, brass, 0, .01, 0, lamp).scale.set(.05, .02, .05); mesh(cyl, brass, 0, .13, 0, lamp).scale.set(.006, .24, .006);
   const shade = mesh(new THREE.CylinderGeometry(.045, .045, .17, 24, 1, true, 0, Math.PI), std(0x2f8a5c, .25, { emissive: 0x1d6a40, emissiveIntensity: .8, side: THREE.DoubleSide }), 0, .245, 0, lamp, false); shade.rotation.set(0, 0, Math.PI / 2);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(.5, .4, 1); glow.position.set(0, .2, .03); lamp.add(glow);
+  // his hammer, lying ready by the mat
+  const ham = hammerModel(); ham.position.set(.275, TOP + .019, .6); ham.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.22)); G.add(ham);
   // what you can pick up (once it's all in the room, so the sizes are right)
-  const props = () => { make(R, G, [bell], { kind: 'bell', area: 'desk', mass: .4, snd: 'clang', ring: true }); make(R, G, [pot, lab, br], { kind: 'pot', area: 'desk', mass: .5, snd: 'tock' }); make(R, G, [lamp], { kind: 'lamp', area: 'desk', mass: .8, snd: 'clang', half: [.085, .145, .05] }); for (const b of pile) make(R, G, b, { kind: 'book', area: 'desk', mass: .7 }); };
+  const props = () => { make(R, G, [bell], { kind: 'bell', area: 'desk', mass: .4, snd: 'clang', ring: true }); make(R, G, [pot, lab, br], { kind: 'pot', area: 'desk', mass: .5, snd: 'tock' }); make(R, G, [lamp], { kind: 'lamp', area: 'desk', mass: .8, snd: 'clang', half: [.085, .145, .05] }); make(R, G, [ham], { kind: 'hammer', area: 'desk', mass: 4, snd: 'thud', heavy: true, half: HALF, like: { position: ham.position.clone(), quaternion: ham.quaternion.clone() } }); for (const b of pile) make(R, G, b, { kind: 'book', area: 'desk', mass: .7 }); };
 
   /* him */
   const man = new THREE.Group(); G.add(man); pi = 0;
@@ -191,6 +197,11 @@ export function createDesk(R, H) {
   const tie = new THREE.Group(); tie.position.set(0, 1.388, .112); man.add(tie);
   { const m = canvasTex(64, 128, (g, w, h) => { g.fillStyle = '#8e2836'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6b65a'; for (let j = 0; j < 9; j++) for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(i * 18 + (j % 2 ? 9 : 0), j * 15 + 6, 3, 0, 7); g.fill(); } }); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.repeat.set(12, 6);
     const tm = std(0xffffff, .7, { map: m }), s = new THREE.Shape(); s.moveTo(-.013, 0); s.lineTo(.013, 0); s.lineTo(.034, -.125); s.lineTo(0, -.16); s.lineTo(-.034, -.125); mesh(new THREE.ExtrudeGeometry(s, { depth: .006, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 2 }), tm, 0, 0, 0, tie); mesh(ball, std(0x8e2836, .7), 0, .004, .006, tie).scale.set(.02, .017, .013); }
+
+  // legs: nobody sees them until he comes out from behind the counter
+  const legs = new THREE.Group(); legs.visible = false; man.add(legs); const trou = std(0x4a3a30, .95), shoe = std(0x1d1410, .35);
+  const hips = mesh(ball, trou, 0, .78, -.1, legs); hips.scale.set(.3, .15, .205);
+  const leg = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(s * .125, .78, -.1); legs.add(a); mesh(new THREE.CapsuleGeometry(.098, .27, 6, 14), trou, 0, -.18, 0, a); const b = new THREE.Group(); b.position.y = -.37; a.add(b); mesh(new THREE.CapsuleGeometry(.072, .25, 6, 14), trou, 0, -.16, 0, b); const f = mesh(ball, shoe, 0, -.365, .045, b); f.scale.set(.062, .045, .12); return { s, a, b }; });
 
   // head
   const head = new THREE.Group(); man.add(head); const face = new THREE.Group(); face.position.y = -NECK; head.add(face);
@@ -266,7 +277,7 @@ export function createDesk(R, H) {
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
-  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
+  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', legs, leg, out: null, bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     nerve: 0, hunt: false, talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   mouth(D); hairPose(D, 0); setMood(D, 'rest', 0); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
   return D;
@@ -320,6 +331,7 @@ function armTo(D, A, dt, sh) {
   if (name === 'nails') { tg.y += Math.sin(t * 24 + s * 1.6) * .0055; tg.x += Math.sin(t * 19) * .003; }
   if (name === 'poke') tg.y += Math.max(0, Math.sin(t * 5)) * .035;
   if (name === 'hair') tg.x += Math.sin(t * 12) * .008 * s;
+  if (name === 'run') { const a = Math.sin(D.stride + (s > 0 ? Math.PI : 0)); tg.z += a * .2; tg.y += Math.abs(a) * .07; }
   if (name === 'wave') { const a = Math.sin(t * 9); tg.x += a * .03; rz -= a * .3; }
   if (name === 'thumb') { tg.y += Math.sin(t * 13) * .006; rz += Math.sin(t * 17) * .05; }
   if (name === 'swoon') tg.y += Math.sin(t * 2) * .006;
@@ -348,6 +360,7 @@ export function deskTick(D, dt, time) {
   const pant = .35 + K.sweat.v * .65, br = Math.sin(time * (1.7 + K.sweat.v * 4)), T = K.shake.v, sh = T * Math.sin(time * 47) * .005, sh2 = T * Math.sin(time * 39 + 1) * .017, sw = K.sway.v * Math.sin(time * 1.9);
   if (D.work) K.y.t = -.76 + Math.abs(Math.sin(time * 6.3)) * .05 + (Math.sin(time * 1.9) > .75 ? .2 : 0);
   D.man.position.set(sh + sw * .04 + (D.work ? Math.sin(time * 2.3) * .06 : 0), K.y.v, 0); D.man.rotation.z = 0;
+  if (D.out) { const o = D.out, st = D.stride = o.stride; D.man.position.copy(o.p); D.man.position.y += Math.abs(Math.sin(st)) * .045 * o.k * o.s; D.man.rotation.set(.12 * o.k, o.yaw, Math.sin(st) * .05 * o.k, 'YXZ'); for (const l of D.leg) { const a = Math.sin(st + (l.s > 0 ? 0 : Math.PI)), c = Math.cos(st + (l.s > 0 ? 0 : Math.PI)); l.a.rotation.x = -a * .85 * o.k; l.b.rotation.x = (.25 + Math.max(0, c) * 1.35) * o.k; } }
   const pf = clamp(K.puff.v, -.1, 1.2); D.torso.rotation.x = K.fw.v * .5; D.torso.scale.set(1 + br * .007 * pant + pf * .02, 1, .7 * (1 + br * .014 * pant + pf * .04));
   D.head.position.set(sw * .02, HEAD.y + NECK + br * .003 * pant - Math.abs(K.fw.v) * .1, HEAD.z + K.fw.v); D.head.rotation.set(K.hx.v + sh2 * .4 + (D.talk ? Math.sin(time * 7) * .018 : 0), K.hy.v + sh2, K.hz.v + sw * .1 + (D.talk ? Math.sin(time * 4.3) * .025 : 0));
   D.chin2.position.z = -.005 + K.fw.v * .5; D.tie.position.z = .112 + K.jaw.v * .05 + K.fw.v * .2; D.tie.position.y = 1.388 - K.jaw.v * .1; D.tie.rotation.set(-.5 - clamp(K.tie.v, 0, 1.3) * .75 + Math.sin(time * 33) * .1 * K.tie.v * T, 0, Math.sin(time * 21) * .12 * K.tie.v);
@@ -419,6 +432,9 @@ function stepBits(D, dt) {
   if (D.sparkT < 1.3) { D.sparkT += dt; const a = D.spark.geometry.attributes.position; for (let i = 0; i < a.count; i++) { const v = D.sparkV[i]; a.setXYZ(i, a.getX(i) + v.x * dt, a.getY(i) + v.y * dt, a.getZ(i) + v.z * dt); v.y -= .8 * dt; } a.needsUpdate = true; D.spark.material.opacity = Math.max(0, 1 - D.sparkT / 1.2); } else D.spark.visible = false;
 }
 export function sparkle(D) { const a = D.spark.geometry.attributes.position; D.sparkV = []; for (let i = 0; i < a.count; i++) { const an = Math.random() * 6.28, s = .15 + Math.random() * .5; a.setXYZ(i, Math.cos(an) * .06, 1.3 + Math.sin(an) * .1, .4); D.sparkV.push(V(Math.cos(an) * s, Math.sin(an) * s + .2, Math.random() * .3)); } D.sparkT = 0; D.spark.visible = true; }
+// out from behind the counter and into the shared room, or back again
+export function comeOut(D, scene, s) { if (D.out) return; scene.add(D.man); D.man.scale.setScalar(s); D.legs.visible = true; D.out = { p: V(0, 0, 0), yaw: 0, k: 0, stride: 0, s }; D.K.y.v = D.K.y.t = D.K.y.d = 0; }
+export function goBack(D) { if (!D.out) return; D.out = null; D.G.add(D.man); D.man.scale.setScalar(1); D.man.rotation.set(0, 0, 0); D.legs.visible = false; D.K.y.v = -.9; D.K.y.t = 0; }
 export function setWork(D, on, hunt) { D.work = on; D.hunt = !!hunt; if (on) D.hands = 'down'; else D.K.y.t = 0; }
 export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };
 export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), t: 1.4 }; }

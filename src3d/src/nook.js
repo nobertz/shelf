@@ -3,19 +3,21 @@
 import * as THREE from 'three';
 import { rng } from './foliage.js';
 import { make } from './props.js';
+import { createWindow } from './panes.js';
 import { MAHOGANY, DARK, PANEL, woodMat, brassMat, cloth, plank, merge, around, straight, follow, archPath, panelling, lathe, PROFILE, candle, flicker, bookRows, beamMat, rugTex } from './room.js';
 
 export const WALL = -.62, EAST = 2.87, FROM = 8.2;   // where its wall is, how far it goes to the corner by the bookcase, and how far away you stand (hall.js)
 const WW = 1.62, WH = 2.75, WY = .96;   // the window
 
 // Leaded glass, drawn pane by pane: a rose at the top, a border of small panes, and shards between them.
-let _glass; function glassTex() {
-  if (_glass) return _glass; const w = 960, h = Math.round(w * WH / WW), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), r = rng(41), R = w / 2, cx = R, cy = R * 1.06, rose = R * .62, bd = 74;
+// Each pane is noted down as it's painted, so it can be broken later (panes.js).
+let _glass; function glassTex(again) {
+  if (_glass && !again) return _glass; const panes = []; let clip = null, out = null; const w = 960, h = Math.round(w * WH / WW), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), r = rng(41), R = w / 2, cx = R, cy = R * 1.06, rose = R * .62, bd = 74;
   const pal = ['#f0a92c', '#e2851f', '#f7cf6a', '#79ad3f', '#3f8a38', '#235f34', '#b5361f', '#d2602a', '#2f64a8', '#f5e4a8', '#9fcb52', '#c98a22'], arch = o => { g.beginPath(); g.moveTo(o, h - o); g.lineTo(o, R); g.arc(R, R, R - o, Math.PI, 0); g.lineTo(w - o, h - o); g.closePath(); };
   const hex = q => [1, 3, 5].map(i => parseInt(q.slice(i, i + 2), 16)), mix = (q, k) => `rgb(${hex(q).map(v => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k))))).join()})`;
   // one pane: colour that's never quite even, with streaks and seeds in the glass, darker where it meets the lead
   const pane = (pts, col, lead = 7) => {
-    const k = (r() - .5) * .3, X = pts.reduce((a, p) => a + p[0], 0) / pts.length, Y = pts.reduce((a, p) => a + p[1], 0) / pts.length, S = Math.max(...pts.map(p => Math.hypot(p[0] - X, p[1] - Y))); const path = () => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); };
+    const k = (r() - .5) * .3, X = pts.reduce((a, p) => a + p[0], 0) / pts.length, Y = pts.reduce((a, p) => a + p[1], 0) / pts.length, S = Math.max(...pts.map(p => Math.hypot(p[0] - X, p[1] - Y))); panes.push({ pts, col, X, Y, clip, out }); const path = () => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); };
     g.save(); path(); g.clip(); const gr = g.createRadialGradient(X - S * .2, Y - S * .25, S * .05, X, Y, S * 1.05); gr.addColorStop(0, mix(col, .34 + k)); gr.addColorStop(.55, mix(col, k * .5)); gr.addColorStop(1, mix(col, -.36)); g.fillStyle = gr; g.fillRect(X - S, Y - S, S * 2, S * 2);
     const a = r() * 3; g.translate(X, Y); g.rotate(a); for (let i = 0; i < 9; i++) { g.fillStyle = r() < .55 ? `rgba(255,250,220,${.05 + r() * .1})` : `rgba(40,14,0,${.04 + r() * .08})`; g.beginPath(); g.ellipse((r() - .5) * S, (r() - .5) * S * 2, S * (.5 + r() * .7), S * (.02 + r() * .06), (r() - .5) * .3, 0, 7); g.fill(); } for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(255,255,240,.35)'; g.beginPath(); g.arc((r() - .5) * S * 1.4, (r() - .5) * S * 1.4, 1 + r() * 1.6, 0, 7); g.fill(); } g.restore();
     path(); g.lineJoin = 'round'; g.strokeStyle = '#120b06'; g.lineWidth = lead + 3; g.stroke(); g.strokeStyle = '#2c2018'; g.lineWidth = lead * .55; g.stroke(); g.strokeStyle = 'rgba(255,214,150,.16)'; g.lineWidth = 1.4; g.stroke();
@@ -23,7 +25,10 @@ let _glass; function glassTex() {
   g.fillStyle = '#120b06'; g.fillRect(0, 0, w, h); g.save(); arch(0); g.clip();
   // shards: each point's cell is the page cut down by the line halfway to every other point
   const P = []; for (let t = 0; P.length < 74 && t < 4000; t++) { const p = [r() * w, r() * h]; if (P.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) > 92) && Math.hypot(p[0] - cx, p[1] - cy) > rose * .84) P.push(p); }
+  clip = g => { g.beginPath(); g.moveTo(bd, h - bd); g.lineTo(bd, R); g.arc(R, R, R - bd, Math.PI, 0); g.lineTo(w - bd, h - bd); g.closePath(); g.clip(); g.beginPath(); g.rect(0, 0, w, h); g.arc(cx, cy, rose + 6, 0, 7); g.clip('evenodd'); };
+  out = (x, y) => Math.hypot(x - cx, y - cy) < rose || x < bd || x > w - bd || y > h - 6 || (y < R && Math.hypot(x - R, y - R) > R - bd);   // (this bit of it is behind something else)
   for (const p of P) { let c0 = [[0, 0], [w, 0], [w, h], [0, h]]; for (const q of P) { if (q === p) continue; const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, nx = q[0] - p[0], ny = q[1] - p[1], out = []; for (let i = 0; i < c0.length; i++) { const A = c0[i], B = c0[(i + 1) % c0.length], a = (A[0] - mx) * nx + (A[1] - my) * ny, b = (B[0] - mx) * nx + (B[1] - my) * ny; if (a <= 0) out.push(A); if (a * b < 0) { const t = a / (a - b); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } c0 = out; } if (c0.length > 2) { const low = p[1] / h; pane(c0, pal[Math.floor(r() * pal.length * (low > .75 ? .85 : 1))]); } }
+  clip = out = null;
   // the rose
   const seg = (n, a, b, ph, col, bulge = 0) => { for (let i = 0; i < n; i++) { const t0 = (i + ph) / n * Math.PI * 2, t1 = (i + 1 + ph) / n * Math.PI * 2, pts = []; for (let k = 0; k <= 8; k++) { const t = t0 + (t1 - t0) * k / 8, q = b + bulge * Math.sin(k / 8 * Math.PI); pts.push([cx + Math.cos(t) * q, cy + Math.sin(t) * q]); } for (let k = 8; k >= 0; k--) { const t = t0 + (t1 - t0) * k / 8; pts.push([cx + Math.cos(t) * a, cy + Math.sin(t) * a]); } pane(pts, col(i), 6); } };
   g.beginPath(); g.arc(cx, cy, rose, 0, 7); g.fillStyle = '#120b06'; g.fill();
@@ -32,7 +37,10 @@ let _glass; function glassTex() {
   // the border
   const bp = []; const step = 92; for (let y = h - 6; y > R; y -= step) bp.push([[6, y], [bd, y], [bd, Math.max(R, y - step)], [6, Math.max(R, y - step)]], [[w - 6, y], [w - bd, y], [w - bd, Math.max(R, y - step)], [w - 6, Math.max(R, y - step)]]); const n = 16; for (let i = 0; i < n; i++) { const a0 = Math.PI + i / n * Math.PI, a1 = Math.PI + (i + 1) / n * Math.PI, q = (a, o) => [R + Math.cos(a) * (R - o), R + Math.sin(a) * (R - o)], am = (a0 + a1) / 2; bp.push([q(a0, 6), q(am, 6), q(a1, 6), q(a1, bd), q(am, bd), q(a0, bd)]); }
   bp.forEach((p, i) => pane(p, ['#c98a22', '#b5361f', '#f0a92c', '#235f34'][Math.floor(i / 2) % 4])); g.lineWidth = 13; g.strokeStyle = '#120b06'; arch(bd); g.stroke(); arch(5); g.lineWidth = 12; g.stroke(); g.restore();
-  _glass = new THREE.CanvasTexture(c); _glass.colorSpace = THREE.SRGBColorSpace; _glass.anisotropy = 8; return _glass;
+  // the lead round some panes again, once their glass is gone
+  const lead = (g, list) => { for (const i of list) { const q = panes[i]; g.save(); if (q.clip) q.clip(g); g.beginPath(); q.pts.forEach((p, k) => g[k ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#120b06'; g.lineWidth = 9; g.stroke(); g.strokeStyle = '#3a2c20'; g.lineWidth = 3.4; g.stroke(); g.restore(); }
+    g.save(); g.beginPath(); g.moveTo(0, h); g.lineTo(0, R); g.arc(R, R, R, Math.PI, 0); g.lineTo(w, h); g.closePath(); g.clip(); g.strokeStyle = '#120b06'; g.lineWidth = 15; g.beginPath(); g.arc(cx, cy, rose, 0, 7); g.stroke(); const A = o => { g.beginPath(); g.moveTo(o, h - o); g.lineTo(o, R); g.arc(R, R, R - o, Math.PI, 0); g.lineTo(w - o, h - o); g.closePath(); g.stroke(); }; g.lineWidth = 13; A(bd); g.lineWidth = 12; A(5); g.restore(); };
+  if (_glass) _glass.dispose(); _glass = new THREE.CanvasTexture(c); _glass.userData = { canvas: c, panes, lead }; _glass.colorSpace = THREE.SRGBColorSpace; _glass.anisotropy = 8; return _glass;
 }
 
 export function createNook(R, H) {
@@ -44,7 +52,7 @@ export function createNook(R, H) {
   const rug = add(new THREE.CircleGeometry(1.3, 72), new THREE.MeshStandardMaterial({ map: rugTex(), roughness: 1 }), -.1, .008, 1.75, false); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.3, 1, 1);
   add(panelling(-3 * EAST, EAST, 0, 6.2, WALL, 8, [[4.1, 5.9]], 1.4), wallM, 0, 0, 0, false);
   // the window: glass, bars, and a carved arch round it
-  const glass = add(new THREE.PlaneGeometry(WW, WH), new THREE.MeshBasicMaterial({ map: glassTex(), toneMapped: false, fog: false }), 0, WY + WH / 2, -.6, false); glass.receiveShadow = false; const p = glass.geometry.attributes.position; glass.geometry = new THREE.ShapeGeometry((() => { const s = new THREE.Shape(), r = WW / 2; s.moveTo(-r, -WH / 2); s.lineTo(r, -WH / 2); s.lineTo(r, WH / 2 - r); s.absarc(0, WH / 2 - r, r, 0, Math.PI, false); s.lineTo(-r, -WH / 2); return s; })(), 48); const q = glass.geometry.attributes; for (let i = 0; i < q.position.count; i++) q.uv.setXY(i, q.position.getX(i) / WW + .5, q.position.getY(i) / WH + .5);
+  const glass = add(new THREE.PlaneGeometry(WW, WH), new THREE.MeshBasicMaterial({ map: glassTex(), toneMapped: false, fog: false, alphaTest: .5 }), 0, WY + WH / 2, -.6, false); glass.receiveShadow = false; const p = glass.geometry.attributes.position; glass.geometry = new THREE.ShapeGeometry((() => { const s = new THREE.Shape(), r = WW / 2; s.moveTo(-r, -WH / 2); s.lineTo(r, -WH / 2); s.lineTo(r, WH / 2 - r); s.absarc(0, WH / 2 - r, r, 0, Math.PI, false); s.lineTo(-r, -WH / 2); return s; })(), 48); const q = glass.geometry.attributes; for (let i = 0; i < q.position.count; i++) q.uv.setXY(i, q.position.getX(i) / WW + .5, q.position.getY(i) / WH + .5);
   const bars = [plank(.03, WH - WW * .82, .05, 'y', 0, WY + (WH - WW * .82) / 2, -.58, .01)]; for (const y of [.52, 1.04]) bars.push(plank(WW, .026, .045, 'x', 0, WY + y, -.58, .01)); add(merge(bars), iron);
   const path = archPath(WW, WH, WY, 48), pr = [[-.012, 0, 1], [-.012, .06, 1], [.012, .085], [.04, .09], [.055, .075, 1], [.075, .075, 1], [.085, .11], [.115, .125], [.145, .11], [.155, .075, 1], [.2, .075, 1], [.21, .1], [.235, .105], [.25, .08], [.25, 0]]; add(follow(pr, path, -.62), wood);
   const beads = []; for (let i = 0; i < 46; i++) { const a = i / 45 * Math.PI, s = new THREE.SphereGeometry(.0115, 8, 6); s.translate(Math.cos(a) * (WW / 2 + .178), WY + WH - WW / 2 + Math.sin(a) * (WW / 2 + .178), -.542); beads.push(s); } beads.push(plank(.17, .24, .16, 'y', 0, WY + WH + .13, -.55, .03), plank(.22, .04, .2, 'x', 0, WY + WH + .26, -.55, .014)); add(merge(beads), wood);
@@ -100,10 +108,13 @@ export function createNook(R, H) {
   const rays = new THREE.Group(); G.add(rays); [0xffd08a, 0xffe2a8, 0xe6e89a, 0xffb866, 0xffe0a8].forEach((c, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55 + (i % 3) * .16, 5.4).translate(0, -2.7, 0), beamMat(c, .09)); m.position.set(-.5 + i * .25, WY + WH * .74 - (i % 2) * .35, -.45); m.rotation.set(-.98 - (i % 3) * .07, (i - 2) * .06, .1 - i * .05); m.renderOrder = 3; rays.add(m); });
   const pool = add(new THREE.PlaneGeometry(1.7, 2.7), new THREE.MeshBasicMaterial({ map: glassTex(), transparent: true, opacity: .05, depthWrite: false, blending: THREE.AdditiveBlending }), .1, .014, 1.95, false); pool.rotation.x = -Math.PI / 2; pool.rotation.z = .15;
 
-  return { G, props, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(.3, 1.6, .7) };
+  let first = true; const win = createWindow({ G, glass, WW, WH, WY, Z: -.6 }, () => { const t = first ? glassTex() : glassTex(true); first = false; glass.material.map = pool.material.map = t; return { ...t.userData, sheet: t }; }, { dot: H.dotTex, scale: H.scale });
+
+  return { G, props, win, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(.3, 1.6, .7) };
 }
-export function nookTick(N, t) {
+export function nookTick(N, t, dt = 0) {
   N.rays.children.forEach((m, i) => { m.material.uniforms.k.value = .085 + Math.sin(t * .35 + i * 1.9) * .03; }); flicker(N.lights, t); N.halo.material.opacity = .22 + Math.sin(t * .4) * .04;
+  const on = N.win.tick(t, dt);
   if (N.hit > 0) { N.hit = Math.max(0, N.hit - .035); N.halo.material.opacity += N.hit * .3; }   // (something hit the glass)
-  const f = .94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012; N.lampGlow.material.opacity = .8 * f; N.shade.material.emissiveIntensity = 1.5 * f;
+  const f = .94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012; N.lampGlow.material.opacity = .8 * f; N.shade.material.emissiveIntensity = 1.5 * f; return on;
 }

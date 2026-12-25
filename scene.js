@@ -339,6 +339,13 @@ const Snd = {
     else if (kind === 'smash') { this.noise(this.white, t, .16, 'highpass', 2400, .7, .4, .001); for (let i = 0; i < 16; i++) { const a = t + Math.pow(r(), 1.6) * .6, f = 1900 + r() * 3600; this.tone(a, .06 + r() * .08, f, f * .98, .035 + r() * .04, null, 'triangle'); } }
     else if (kind === 'glass') { for (const [f, v] of [[1240, .1], [2310, .07], [3680, .04]]) this.tone(t, .16 + .2 * k, f * (.97 + r() * .06), f * .97, v * (.3 + k)); this.noise(this.brown, t, .08, 'bandpass', 380, 1, .5 * k, .001); }
     else if (kind === 'whoosh') this.swish();
+    else if (kind === 'whack') { this.tone(t, .2, 190, 62, .34 * k); this.tone(t, .09, 900, 860, .05 * k, null, 'triangle'); this.noise(this.white, t, .05, 'bandpass', 1300, .9, .5 * k, .001); this.noise(this.brown, t, .16, 'lowpass', 420, .8, .8 * k, .001); }
+    else if (kind === 'thud') this.thud(Math.min(1.4, k));
+    else if (kind === 'step') { this.tone(t, .07, 120, 62, .2); this.noise(this.brown, t, .05, 'lowpass', 700, .7, .45, .001); }
+    else if (kind === 'poof') { const n = this.noise(this.white, t, .7, 'lowpass', 900, .6, .32, .03); n.fl.frequency.setValueAtTime(1500, t); n.fl.frequency.exponentialRampToValueAtTime(240, t + .6); }
+    else if (kind === 'tap') { const f = 240 + r() * 90; this.tone(t, .1, f, f * .5, .24); this.tone(t, .07, f * 7.6, f * 7.2, .03, null, 'triangle'); this.noise(this.white, t, .035, 'bandpass', 1500, 1.2, .3, .001); }
+    else if (kind === 'saw') { for (let i = 0; i < 2; i++) this.noise(this.white, t + i * .17, .14, 'bandpass', i ? 1400 : 2100, 2.4, .2, .04); }
+    else if (kind === 'snow') { this.noise(this.brown, t + .35, .22, 'lowpass', 340, .7, .4, .03); }
   },
   tap() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, .05, 'bandpass', 2400, 1, .12); },
   swish() { if (!this.ok()) return; const t = this.ctx.currentTime; const n = this.noise(this.white, t, .28, 'bandpass', 1500, .9, .07, .06); n.fl.frequency.setValueAtTime(900, t); n.fl.frequency.linearRampToValueAtTime(2600, t + .25); },
@@ -358,7 +365,6 @@ const Snd = {
   // on a calm day: humming to himself, a soft brush, and boxes being shifted about in the back
   hum() { if (!this.ok()) return; const t = this.ctx.currentTime, k = [[0, 4, 7, 4], [7, 5, 4, 0], [0, 2, 4, 7]][Math.random() * 3 | 0]; k.forEach((n, i) => { const f = 147 * Math.pow(2, n / 12); this.tone(t + i * .3, .34, f * .98, f, .13, null, 'triangle'); this.tone(t + i * .3, .3, f * 2, f * 2, .025); }); },
   brush() { if (!this.ok()) return; const t = this.ctx.currentTime; for (let i = 0; i < 4; i++) { const n = this.noise(this.white, t + i * .3, .24, 'bandpass', 2600, .8, .055, .09); n.fl.frequency.setValueAtTime(i % 2 ? 3000 : 2200, t + i * .3); n.fl.frequency.linearRampToValueAtTime(i % 2 ? 2200 : 3000, t + i * .3 + .22); } },
-  boxes() { if (!this.ok()) return; const t = this.ctx.currentTime; [0, .34, .8].forEach(d => { const k = .8 + Math.random() * .4; this.noise(this.brown, t + d, .3, 'bandpass', 360 * k, 1.1, .5, .07); this.tone(t + d + .24, .12, 120 * k, 70, .3); }); },
   chime() { if (!this.ok()) return; const t = this.ctx.currentTime; [1047, 1319, 1568, 2093].forEach((f, i) => { this.tone(t + i * .085, .9, f, f, .1); this.tone(t + i * .085, .5, f * 2.01, f * 2, .025); }); },
   // a sunny afternoon in the park: a breeze through the leaves, birds all round, a bike bell now and then
   parkStart() {
