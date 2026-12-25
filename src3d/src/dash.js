@@ -8,8 +8,8 @@ const K = Hall.K, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 // in metres from the foot of the wall you're looking at. `near`: he stays on your side of whatever he's mending
 // spots: where he works, in turn: [across, how high he reaches (-1 to 1), how low he crouches, seconds]
 const PLAN = {
-  room: { in: [1.75, 1.35], z: .88, y: 0, spots: [[.5, -.2, 1, 1.35], [-.5, .1, .35, 1.35], [.46, .75, 0, 1.3], [-.44, 1, 0, 1.2]], cloud: [0, .3, .6], size: [.75, .3, .35] },
-  nook: { in: [2.1, 1.95], z: -.02, y: .69, spots: [[.34, .1, 0, 1.15], [-.3, .8, 0, 1.25], [.1, .3, 0, 1.15]], cloud: [0, .95, .2], size: [.7, .25, .3] },
+  room: { in: [1.75, 1.35], z: .88, y: 0, spots: [[.5, -.2, 1, .5], [-.46, .2, .2, .5], [.42, .95, 0, .5]], cloud: [0, .3, .6], size: [.75, .3, .35] },
+  nook: { in: [2.1, 1.95], z: -.02, y: .69, spots: [[.32, .1, 0, .55], [-.3, .8, 0, .6]], cloud: [0, .95, .2], size: [.7, .25, .3] },
 };
 const put = (R, area, x, y, z, o) => area === 'room' ? o.set(x * K, R.floorY + y * K, z * K) : Hall.world(R, area, o.set(x, y, z));
 
@@ -35,18 +35,18 @@ function toss(R, d) {
 export function tick(R, dt, hook) {
   const d = R.dash; if (!d) return; const P = d.P, D = d.D, o = D.out; if (!o) return stop(R); d.t += dt; R.moved = true; const to = (v, w, k) => v + (w - v) * (1 - Math.exp(-dt * k));
   if (d.phase === 'in') {   // arms up, legs going like anything
-    if (R.pan) d.t = 0; const T = 1.15, k = clamp(d.t / T, 0, 1), x1 = d.spots[0][0]; d.x = P.in[0] + (x1 - P.in[0]) * k; d.z = P.in[1] + (P.z + .35 - P.in[1]) * sm(k); o.stride += dt * 15; place(R, 1, -1.15 + .3 * k); if ((d.snd -= dt) < 0) { d.snd = .21; hook.say('step'); }
+    if (R.pan && R.pan.k < .6) d.t = 0; const T = .55, k = clamp(d.t / T, 0, 1), x1 = d.spots[0][0]; d.x = P.in[0] + (x1 - P.in[0]) * k; d.z = P.in[1] + (P.z + .35 - P.in[1]) * sm(k); o.stride += dt * 24; place(R, 1, -1.15 + .3 * k); if ((d.snd -= dt) < 0) { d.snd = .21; hook.say('step'); }
     if (k >= 1) { d.phase = 'work'; d.t = 0; d.face = -.85; d.beat = 0; Desk.setMood(D, 'tinker'); hook.begin(d.spots.reduce((a, q) => a + q[3], 0)); hook.say('poof'); d.pts = cloud(R, P, d.area); }
-  } else if (d.phase === 'work') {   // his back's to you now: he hammers at one spot, shuffles along to the next, and once looks round to see if you're watching
-    const q = d.spots[Math.min(d.i, d.spots.length - 1)], away = Math.abs(q[0] - d.x), walk = away > .06; const was = d.x; d.x += clamp(q[0] - d.x, -dt * 1.5, dt * 1.5); d.z = to(d.z, P.z, 6); d.y = to(d.y, P.y, 9); if (walk) o.stride += dt * 13;
-    const peek = d.i === 1 && d.t > q[3] - .62 || (d.i >= d.spots.length), turn = peek ? Math.PI * .3 : Math.PI + (walk ? -Math.sign(q[0] - was) * .55 : -q[0] * .35); d.face = to(d.face < 0 ? d.face + Math.PI * 2 : d.face, turn, 11); if (peek !== d.peek) { d.peek = peek; Desk.setMood(D, peek ? 'grimace' : 'tinker'); }
-    o.low = to(o.low, walk || peek ? 0 : q[2], 9); o.reach = to(o.reach, walk ? 0 : q[1], 8); place(R, walk ? .75 : 0, d.face); if (q[1] > .5 && !walk) o.p.y += .05 * K;   // (on tiptoe)
+  } else if (d.phase === 'work') {   // his back's to you now: he hammers at one spot, shuffles along to the next,
+    const q = d.spots[Math.min(d.i, d.spots.length - 1)], away = Math.abs(q[0] - d.x), walk = away > .06; const was = d.x; d.x += clamp(q[0] - d.x, -dt * 6, dt * 6); d.z = to(d.z, P.z, 16); d.y = to(d.y, P.y, 20); if (walk) o.stride += dt * 26;
+    const peek = false, turn = peek ? Math.PI * .3 : Math.PI + (walk ? -Math.sign(q[0] - was) * .55 : -q[0] * .35); d.face = to(d.face < 0 ? d.face + Math.PI * 2 : d.face, turn, 26); if (peek !== d.peek) { d.peek = peek; Desk.setMood(D, peek ? 'grimace' : 'tinker'); }
+    o.low = to(o.low, walk || peek ? 0 : q[2], 22); o.reach = to(o.reach, walk ? 0 : q[1], 20); place(R, walk ? .75 : 0, d.face); if (q[1] > .5 && !walk) o.p.y += .05 * K;   // (on tiptoe)
     // up slowly, down hard
-    if (walk || peek) o.beat = to(o.beat, 0, 10); else { const f = d.beat += dt * 2.9, c = f % 1, b = c < .55 ? 1 - sm(c / .55) : c < .7 ? Math.pow((c - .55) / .15, 2) : 1; if (o.beat < .8 && b >= .8 && c > .5) { hook.knock(d.x - q[0] * .5, 1.45 + q[1] * .4 - q[2] * .35 + d.y); hook.say(d.i % 2 && Math.random() < .3 ? 'saw' : 'tap'); if (Math.random() < .5) toss(R, d); } o.beat = b; }
-    if (!walk && d.t > q[3] && d.i < d.spots.length) { d.i++; d.t = 0; } if (d.i >= d.spots.length && d.t > .25 && hook.ready()) { d.phase = 'done'; d.t = 0; Desk.setMood(D, 'thumb'); hook.say('done'); }
-  } else if (d.phase === 'done') { o.beat = 0; o.low = to(o.low, 0, 9); o.reach = 0; d.y = to(d.y, 0, 8); d.z = to(d.z, Math.max(P.z, .75) + .35, 6); d.face = to(d.face, 0, 9); place(R, 0, d.face); if (d.t > 1.35) { d.phase = 'out'; d.t = 0; d.x0 = d.x; d.z0 = d.z; d.y = 0; Desk.setMood(D, 'jog'); } }
-  else { const T = .55 + (P.in[0] - d.x0) * .33, k = clamp(d.t / T, 0, 1); d.x = d.x0 + (P.in[0] + .3 - d.x0) * k; d.z = d.z0 + (P.in[1] - d.z0) * sm(k); o.stride += dt * 11; place(R, 1, 1.25); if ((d.snd -= dt) < 0) { d.snd = .29; hook.say('step'); } if (k >= 1) { const f = d.done; stop(R); f && f(true); return; } }
+    if (walk || peek) o.beat = to(o.beat, 0, 10); else { const f = d.beat += dt * 6.2, c = f % 1, b = c < .55 ? 1 - sm(c / .55) : c < .7 ? Math.pow((c - .55) / .15, 2) : 1; if (o.beat < .8 && b >= .8 && c > .5) { hook.knock(d.x - q[0] * .5, 1.45 + q[1] * .4 - q[2] * .35 + d.y); hook.say(d.i % 2 && Math.random() < .3 ? 'saw' : 'tap'); if (Math.random() < .5) toss(R, d); } o.beat = b; }
+    if (!walk && d.t > q[3] && d.i < d.spots.length) { d.i++; d.t = 0; } if (d.i >= d.spots.length && hook.ready()) { d.phase = 'done'; d.t = 0; Desk.setMood(D, 'thumb'); hook.say('done'); }
+  } else if (d.phase === 'done') { o.beat = 0; o.low = to(o.low, 0, 9); o.reach = 0; d.y = to(d.y, 0, 18); d.z = to(d.z, Math.max(P.z, .75) + .35, 14); d.face = to(d.face, 0, 20); place(R, 0, d.face); if (d.t > .6) { d.phase = 'out'; d.t = 0; d.x0 = d.x; d.z0 = d.z; d.y = 0; Desk.setMood(D, 'jog'); } }
+  else { const T = .3 + (P.in[0] - d.x0) * .17, k = clamp(d.t / T, 0, 1); d.x = d.x0 + (P.in[0] + .3 - d.x0) * k; d.z = d.z0 + (P.in[1] - d.z0) * sm(k); o.stride += dt * 22; place(R, 1, 1.25); if ((d.snd -= dt) < 0) { d.snd = .29; hook.say('step'); } if (k >= 1) { const f = d.done; stop(R); f && f(true); return; } }
   if (d.pts) { const u = d.pts.material.uniforms, w = d.phase === 'work' ? .8 : 0; u.t.value += dt; u.h.value = hook.px() / 2; u.k.value += (w - u.k.value) * (1 - Math.exp(-dt * (w ? 7 : 2.6))); }
   for (const b of d.bits) { b.t += dt; if (b.t > 1.1) { b.m.visible = false; continue; } b.v.y -= 8 * K * dt * .8; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.w.x * dt; b.m.rotation.y += b.w.y * dt; b.m.rotation.z += b.w.z * dt; if (b.m.position.y < R.floorY + .1) b.t = 9; }
 }
-export function stop(R) { const d = R.dash; if (!d) return; R.dash = null; if (d.pts) { R.scene.remove(d.pts); d.pts.geometry.dispose(); d.pts.material.dispose(); } for (const b of d.bits) { R.scene.remove(b.m); if (b.m.isMesh) { b.m.geometry.dispose(); b.m.material.dispose(); } } { const h = (R.things || []).find(t => t.kind === 'hammer'); if (h) h.grp.visible = true; } Desk.goBack(d.D); Desk.setMood(d.D, 'rest', d.D.nerve); }
+export function stop(R) { const d = R.dash; if (!d) return; R.dash = null; if (d.pts) { R.scene.remove(d.pts); d.pts.geometry.dispose(); d.pts.material.dispose(); } for (const b of d.bits) { R.scene.remove(b.m); if (b.m.isMesh) { b.m.geometry.dispose(); b.m.material.dispose(); } } { const h = (R.things || []).find(t => t.kind === 'hammer'); if (h && !h.outside) h.grp.visible = true; } Desk.goBack(d.D); Desk.setMood(d.D, 'rest', d.D.nerve); }

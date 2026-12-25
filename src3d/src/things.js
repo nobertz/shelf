@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import * as Hall from './hall.js';
 import * as Quake from './quake.js';
+import { LX, LZ } from './nook.js';
 
 const K = Hall.K, G = 26, SOLID = 4, PANE = 8;   // collision groups: things in the room, and the invisible sides that keep it all in view
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a = -1, b = 1) => a + Math.random() * (b - a), V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -57,20 +58,28 @@ function lampTick(R, t, dt) {
 }
 
 /* ---------------- back where it belongs ---------------- */
+// what's been thrown out of the window: `R.far` lists it ('book:id', 'top:globe', 'thing:nook/0'), and it stays out there until
+// everything is mended (user, Dec 24)
+export const keyOf = o => o.info ? 'book:' + o.id : o.key ? 'thing:' + o.key : 'top:' + o.kind;
+export function goOut(R, o, quiet) {
+  if (o.body) { R.world.removeBody(o.body); if (o.info || o.key || o.kind) o.body = o.cut ? o.body : null; } const g = o.grp || o.mesh; g.visible = false; o.outside = true; o.thru = false; o.fly = null; if (o.cut) { o.body.sleep(); return; }
+  if (!o.info && !o.key) { o.gone = true; o.out = false; g.removeFromParent(); } else { o.state = 'loose'; if (o.plate) o.plate.visible = false; } R.far.add(keyOf(o)); if (!quiet) R.cb.onFar && R.cb.onFar([...R.far]);
+}
 function rest(R, t) { t.outside = t.thru = false; t.grp.visible = true; if (t.body) { R.world.removeBody(t.body); t.body = null; } t.parent.add(t.grp); t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); t.grp.scale.setScalar(1); t.state = 'home'; t.back = t.hop = null; if (t.fixed) lampSolid(R); }
-export function sendHome(R, t, wait = 0) { if (t.state === 'home' || t.state === 'back') return; t.outside = t.thru = false; t.grp.visible = true; if (t.grp.parent !== R.scene) R.scene.attach(t.grp); if (t.body) { R.world.removeBody(t.body); t.body = null; } t.state = 'back'; t.back = { p: t.grp.position.clone(), q: t.grp.quaternion.clone(), t: -wait }; }
+export function sendHome(R, t, wait = 0) { if (t.state === 'home' || t.state === 'back' || t.outside) return; t.outside = t.thru = false; t.grp.visible = true; if (t.grp.parent !== R.scene) R.scene.attach(t.grp); if (t.body) { R.world.removeBody(t.body); t.body = null; } t.state = 'back'; t.back = { p: t.grp.position.clone(), q: t.grp.quaternion.clone(), t: -wait }; }
 export function tidy(R, which = () => true) { let i = 0; for (const t of list(R)) if (t.state === 'loose' && which(t)) sendHome(R, t, i++ * .06); return i; }
-export const out = R => list(R).filter(t => t.state === 'loose').length;
+export const out = R => list(R).filter(t => t.state === 'loose' && !t.outside).length;
 export function tick(R, dt) {
   for (const t of list(R)) {
     if (t.fixed) lampTick(R, t, dt);
+    if (t.outside) continue;
     if (t.state === 'loose') { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); if (t.body.position.y < R.floorY - 3 && !t.outside) sendHome(R, t); else if (t.body.sleepState !== CANNON.Body.SLEEPING) R.moved = true; }
     else if (t.state === 'back') { R.moved = true; t.back.t += dt / .6; const k = clamp(t.back.t, 0, 1), e = k * k * (3 - 2 * k); t.parent.updateWorldMatrix(true, false); v3.copy(t.at).applyMatrix4(t.parent.matrixWorld); t.parent.getWorldQuaternion(q4).multiply(t.turn); t.grp.position.lerpVectors(t.back.p, v3, e); t.grp.position.y += Math.sin(k * Math.PI) * 1.6; t.grp.quaternion.slerpQuaternions(t.back.q, q4, e); if (k >= 1) { rest(R, t); say(R, t.soft ? 'thump' : 'tock', .22); } }
     else if (t.hop) { const h = t.hop; R.moved = true; h.v -= G * dt; h.y += h.v * dt; if (h.y <= 0) { if (h.v < -1.4) { h.y = 0; h.v *= -.35; } else { t.hop = null; t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); continue; } } t.grp.position.copy(t.at); t.grp.position.y += h.y / K; t.grp.quaternion.copy(t.turn).multiply(q4.setFromAxisAngle(s3.set(0, 0, 1), Math.sin(h.y * 2) * h.r * .12)); }
   }
 }
 // Cornelius keeps his own counter tidy: once you've turned away, what's his and still over there is back in place
-export function deskAway(R) { for (const t of list(R)) if (t.area === 'desk' && t.state === 'loose' && areaOf(t.grp.position) === 'desk') rest(R, t); }
+export function deskAway(R) { for (const t of list(R)) if (t.area === 'desk' && t.state === 'loose' && !t.outside && areaOf(t.grp.position) === 'desk') rest(R, t); }
 // anything that drops behind his counter gets tossed back over it
 export function tossBack(R, body, o, dt) {
   const l = local(R, 'desk', v3.copy(body.position)); if (l.y > TOP - .12 || l.z > .2) { o.lost = 0; return false; } o.lost = (o.lost || 0) + dt; if (o.lost < 1) return false; o.lost = 0;
@@ -87,13 +96,13 @@ export function solids(R) {
   const post = (v, x, y0, y1, z, r) => box(v, x, (y0 + y1) / 2, z, r * 1.7, y1 - y0, r * 1.7);
   // Home: the wall, the window in it, the seat and sill, the shelves, the lamp and the staircase
   box('nook', 0, 3.1, -.87, 12, 8, .5); box('nook', 0, .96 + 1.375, -.7, 1.62, 2.75, .4, { glass: true }); box('nook', 0, .34, -.25, 2.6, .68, .78); box('nook', 0, .92, -.42, 2.3, .09, .44);
-  box('nook', -1.86, 2.4, -.4, 1.56, 4.8, .5); box('nook', 1.86, 2.4, -.4, 1.56, 4.8, .5); R.lampBodies = [box('nook', -1.36, .9, .5, .12, 1.75, .12, { lamp: true }), box('nook', -1.36, 1.95, .5, .44, .36, .44, { lamp: true })]; lampSolid(R); post('nook', 1.2, 0, 5, .85, .12);
+  box('nook', -1.86, 2.4, -.4, 1.56, 4.8, .5); box('nook', 1.86, 2.4, -.4, 1.56, 4.8, .5); R.lampBodies = [box('nook', LX, .9, LZ, .12, 1.75, .12, { lamp: true }), box('nook', LX, 1.95, LZ, .44, .36, .44, { lamp: true })]; lampSolid(R); post('nook', 1.2, 0, 5, .85, .12);
   for (let i = 0; i < 9; i++) { const a = 3.3 + i * .6; box('nook', 1.2 + Math.cos(a) * .33, (i * 2 + 1) * .185, .85 - Math.sin(a) * .33, .4, .06, .4); }
   // the Desk: the wall, his shelves, the counter, and him
   box('desk', 0, 3.1, -1.2, 12, 8, .5); box('desk', -.95, 1.7, -.85, 1.36, 3.4, .5); box('desk', .95, 1.7, -.85, 1.36, 3.4, .5); box('desk', 0, TOP / 2, .44, 3.4, TOP, .6);
   add(new CANNON.Sphere(.19 * K), Hall.world(R, 'desk', V(0, 1.62, .0)), null, SOLID, { man: true }); add(new CANNON.Sphere(.29 * K), Hall.world(R, 'desk', V(0, 1.16, -.12)), null, SOLID, { man: true });
   // the edges of what you can see, so nothing rolls out of sight
-  for (const [v, fov, lim, near, len] of [['nook', 50, 15, 12, 40], ['desk', 34, 17, 5, 18]]) {
+  for (const [v, fov, lim, near, len] of [['nook', 50, 15, 13.6, 40], ['desk', 34, 17, 5, 18]]) {
     const a = Math.min(lim * Math.PI / 180, Math.atan(Math.tan(fov * Math.PI / 360) * asp) * .97), c = R.place[v], out = v === 'nook' ? -1 : 1, Y = R.floorY + 14;
     for (const s of [-1, 1]) { const dx = Math.cos(a) * out, dz = Math.sin(a) * s, m = near * .6 + len / 2; add(new CANNON.Box(new CANNON.Vec3(len / 2, 16, .5)), V(dx * m - 0, Y, c.z + dz * m + s * .5), q4.setFromAxisAngle(s3.set(0, 1, 0), Math.atan2(-dz, dx)), PANE); }
     const x = v === 'nook' ? -near : Hall.world(R, 'desk', V(0, 0, .76)).x; add(new CANNON.Box(new CANNON.Vec3(.5, 16, 7)), V(x - out * .5, Y, c.z), null, PANE);
@@ -108,14 +117,14 @@ export function windowPane(R, list, dt) {
   const N = R.nook; if (!N) return;
   for (const o of list) {
     const b = o.body; if (!b || o.held || o.fixed || o.outside || o.state === 'held' || b.sleepState === CANNON.Body.SLEEPING || areaOf(b.position) !== 'nook') continue; const l = local(R, 'nook', l3.copy(b.position));
-    if (o.thru) { o.thru += dt; if (l.z < -1.25 || o.thru > 1.6) { b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.type = CANNON.Body.STATIC; b.sleep(); o.outside = true; o.thru = false; o.grp.visible = false; say(R, 'snow', 1); } continue; }
+    if (o.thru) { o.thru += dt; if (l.z < -1.25 || o.thru > 1.6) { goOut(R, o); say(R, 'snow', 1); } continue; }
     lv.copy(b.velocity).applyAxisAngle(s3.set(0, 1, 0), -Math.PI / 2).divideScalar(K); if (lv.z > -.4) continue; const h = o.half || { x: (o.w || .6) / 2, y: (o.h || 1) / 2, z: (o.t || .2) / 2 }, d = [h.x, h.y, h.z].sort((a, b) => a - b), r = d[1] / K, t = (l.z - d[0] / K - PLANE) / -lv.z; if (l.z < PLANE - .1 || t > dt * 1.6 + .03) continue;
     const x = l.x + lv.x * Math.max(0, t), y = l.y + lv.y * Math.max(0, t); if (!N.win.inside(x, y, r * .6)) continue; const open = N.win.open(x, y, r); if (!open && (o.soft || -lv.z < 2.4)) continue;
     if (!open) shatter(R, x, y, r * 1.15, r * 1.3); o.thru = .001; b.collisionFilterMask = 0; b.velocity.scale(.8, b.velocity);
   }
 }
 export function shatter(R, x, y, r, through, quiet) {
-  const n = R.nook.win.hit(x, y, r, through); if (quiet && !n) return 0; R.nook.hit = 1; say(R, n || through ? 'smash' : 'glass', Math.min(1, .5 + n * .1)); R.moved = true; if (n || through) R.cb.onPanes && R.cb.onPanes(R.nook.win.state(), n); return n;
+  const n = R.nook.win.hit(x, y, r, through); R.panes = R.nook.win.state(); if (quiet && !n) return 0; R.nook.hit = 1; say(R, n || through ? 'smash' : 'glass', Math.min(1, .5 + n * .1)); R.moved = true; if (n || through) R.cb.onPanes && R.cb.onPanes(R.nook.win.state(), n); return n;
 }
 
 /* ---------------- throwing into the room ---------------- */

@@ -6,7 +6,7 @@ import { make } from './props.js';
 import { createWindow } from './panes.js';
 import { MAHOGANY, DARK, PANEL, woodMat, brassMat, cloth, plank, merge, around, straight, follow, archPath, panelling, lathe, PROFILE, candle, flicker, bookRows, beamMat, rugTex } from './room.js';
 
-export const WALL = -.62, EAST = 2.87, FROM = 8.2;   // where its wall is, how far it goes to the corner by the bookcase, and how far away you stand (hall.js)
+export const WALL = -.62, EAST = 2.87, FROM = 6, LX = -.95, LZ = .55;   // where its wall is, how far it goes to the corner by the bookcase, and how far away you stand (hall.js), and where the lamp is
 const WW = 1.62, WH = 2.75, WY = .96;   // the window
 
 // Leaded glass, drawn pane by pane: a rose at the top, a border of small panes, and shards between them.
@@ -77,7 +77,7 @@ export function createNook(R, H) {
   add(merge(fr), dark); G.add(bookRows(rows, 12));
 
   // floor lamp
-  const lx = -1.36, lz = .5, ly = 1.8; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.02, .12], [.0145, .2], [.0145, .8], [.03, .82], [.034, .845], [.02, .87], [.0135, .9], [.0135, 1.66], [.024, 1.68], [.01, 1.72], [0, 1.72]], 36), brass, lx, 0, lz); const lampBits = [G.children[G.children.length - 1]];
+  const lx = LX, lz = LZ, ly = 1.8; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.02, .12], [.0145, .2], [.0145, .8], [.03, .82], [.034, .845], [.02, .87], [.0135, .9], [.0135, 1.66], [.024, 1.68], [.01, 1.72], [0, 1.72]], 36), brass, lx, 0, lz); const lampBits = [G.children[G.children.length - 1]];
   const sg = new THREE.CylinderGeometry(.13, .255, .32, 96, 6, true), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) { const a = Math.atan2(sp.getZ(i), sp.getX(i)), r = Math.hypot(sp.getX(i), sp.getZ(i)), v = sp.getY(i) / .32 + .5, k = r * (1 + .022 * Math.sin(a * 32)) - .03 * Math.sin(v * Math.PI); sp.setX(i, Math.cos(a) * k); sp.setZ(i, Math.sin(a) * k); } sg.computeVertexNormals();
   const shade = add(sg, new THREE.MeshStandardMaterial({ color: 0xe8b56a, emissive: 0xffa24a, emissiveIntensity: 1.5, side: THREE.DoubleSide, roughness: .9 }), lx, ly + .12, lz, false); const rim = add(merge([new THREE.TorusGeometry(.254, .0075, 8, 64), new THREE.TorusGeometry(.13, .006, 8, 48).translate(0, 0, .32)]), brass, lx, ly - .04, lz, false); rim.rotation.x = -Math.PI / 2;
   const fg = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; fg.push(new THREE.CylinderGeometry(.0028, .004, .045, 5).translate(Math.cos(a) * .254, -.028, Math.sin(a) * .254)); } add(merge(fg), cloth(0xc98a2e), lx, ly - .04, lz, false);
@@ -105,7 +105,7 @@ export function createNook(R, H) {
 
   let first = true; const win = createWindow({ G, glass, WW, WH, WY, Z: -.6 }, () => { const t = first ? glassTex() : glassTex(true); first = false; glass.material.map = pool.material.map = t; return { ...t.userData, sheet: t }; }, { dot: H.dotTex, scale: H.scale });
 
-  const N = { G, props: () => { N.lampT = props(); }, win, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampUp: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampT: null, out: 0, lamp2: new THREE.Vector3(.3, 1.6, .7) }; return N;
+  const N = { G, props: () => { N.lampT = props(); }, win, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, 1.1, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampUp: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampT: null, out: 0, lamp2: new THREE.Vector3(.3, 1.6, .7) }; return N;
 }
 const w1 = new THREE.Vector3();
 export function nookTick(N, t, dt = 0) {

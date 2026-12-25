@@ -303,18 +303,18 @@ const Repair=(()=>{
   const mutter=(n=5,p=1.3)=>{for(let i=0;i<n;i++)setTimeout(()=>sfx('mumble',p),i*95);};
   async function rescue(area){
     if(fixing||now||!L3.ok||(area==='room'?!SET.wreck:!SET.panes))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
-    const me=++run,home=area==='nook';now={id:null};fixing=area;fast=false;clearTimeout(pokeT);pokeT=0;const lv=level();panel();
+    const me=++run,home=area==='nook';now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
     try{
-      await ready(me);D('deskMood',home&&!lv?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(420,me);
-      await speak(pick(home?'draught':'ohno'),me,{pitch:1.25,cls:home?'':'mad',auto:700});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:600});}
-      hush();D('deskDuck');await wait(320,me);
+      await ready(me);D('deskMood',home&&!lv?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
+      await speak(pick(home?'draught':'ohno'),me,{pitch:1.25,cls:home?'':'mad',all:true,auto:700});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,all:true,auto:420});}
+      hush();D('deskDuck');await wait(140,me);
     }catch(e){if(now&&me===run)leave();fixing='';if(e!==gone)console.error(e);return;}
     // (from here on it's nothing to do with the page: going to another part of the room just finishes the job)
     now=null;tapped=null;$('#rpDlg')?.remove();const tab=home?'home':'library';if(!home&&SET.view==='list'){SET.view='shelf';}
     goTab(tab);if(home)setLow(true);document.body.classList.add('rescue');const p=Lib3D.dash(area);crn(pick('run'));mutter(7,1.4);
-    const w1=setTimeout(()=>{if(fixing===area)crn(pick('fixing'));},2100);const seen=await p;clearTimeout(w1);
+    const w1=setTimeout(()=>{if(fixing===area)crn(pick('fixing'));},1500);const seen=await p;clearTimeout(w1);
     fixing='';document.body.classList.remove('rescue');rattle('fixed');Stats.wreck('fixed');
-    if(seen){setTimeout(()=>{if(!fixing)crn('');},1500);}else crn('');
+    if(seen){setTimeout(()=>{if(!fixing)crn('');},900);}else crn('');
     if(home)SET.panes=null;else SET.wreck=null;saveSettings();window.render();
     const b=after;after=null;if(b&&seen&&!R.open)setTimeout(()=>{if(SET.tab===tab)bring(book(b));},900);
   }

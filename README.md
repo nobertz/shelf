@@ -66,7 +66,7 @@ When the bookcase comes down it stays down, even after you close the app, until 
 
 ## The window
 
-The stained glass at Home breaks where you hit it, with the hammer or anything hard you throw. It's snowing outside. Whatever goes out of the window comes back when you press a chip or visit Cornelius, and he'll mend the glass, pane by pane, if you ask him at Service. The lamp can be knocked over as well.
+The stained glass at Home breaks where you throw something hard at it: the hammer, a book, the clock. (You can't reach it with the hammer in your hand.) It's snowing outside. Whatever goes out of the window stays out there until everything is mended, though you can still read a book that's out there from Home or Search, and he'll mend the glass, pane by pane, if you ask him at Service. The lamp can be knocked over as well.
 
 ## One room
 

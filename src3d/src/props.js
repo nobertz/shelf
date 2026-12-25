@@ -13,5 +13,5 @@ export function make(R, parent, objs, o) {
   parent.add(grp); grp.updateWorldMatrix(true, false); for (const q of objs) grp.attach(q);
   const half = o.half ? V(...o.half) : box.getSize(V(0, 0, 0)).multiplyScalar(.5);
   const t = { snd: 'thump', mass: .6, ...o, grp, parent, half: half.multiplyScalar(K), at: grp.position.clone(), turn: grp.quaternion.clone(), state: 'home', body: null };
-  (R.things = R.things || []).push(t); return t;
+  R.things = R.things || []; t.key = o.area + '/' + R.things.filter(q => q.area === o.area).length; R.things.push(t); return t;
 }

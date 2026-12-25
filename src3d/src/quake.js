@@ -94,9 +94,14 @@ export function setTop(R, t, x) {
   R.scene.remove(t.grp); R.caseGroup.add(t.grp); t.out = t.held = false; t.body = null; t.back = { p: t.grp.position.clone(), t: .45 }; t.slide = 0; R.q.live = true;
 }
 // a broken board
-export function pickPiece(R, ray) { const W = R.q.wreck; if (!W || W.phase !== 'heap') return null; let best = null; for (const p of W.pieces) { const h = ray.intersectObject(p.mesh, true)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, p }; } return best; }
+// (`px` gives a board's place on the screen: they're thin, so a near miss counts too)
+export function pickPiece(R, ray, here, px) {
+  const W = R.q.wreck; if (!W || W.phase !== 'heap') return null; let best = null; const L = W.pieces.filter(p => !p.outside && !p.held && here(p.mesh)); for (const p of L) { const h = ray.intersectObject(p.mesh, true)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, p }; }
+  if (!best && px) { let m = 44; for (const p of L) { const d = px(p.mesh); if (d < m) { m = d; best = { d: 1e3, p }; } } } return best;
+}
 export function takePiece(R, p) { R.world.removeBody(p.body); p.held = true; }
-export function letPiece(R, p, vel, ang) { const b = p.body; b.position.copy(p.mesh.position); b.quaternion.copy(p.mesh.quaternion); b.velocity.copy(vel); b.angularVelocity.copy(ang); b.linearDamping = .05; b.angularDamping = .1; b.collisionFilterMask = H.ALL; R.world.addBody(b); b.wakeUp(); p.held = false; if (R.q.wreck) R.q.wreck.t = Math.min(R.q.wreck.t, 1.5); }
+export function letPiece(R, p, vel, ang) { const b = p.body; p.thru = false; if (Math.abs(p.mesh.position.x) < 6.2) { p.mesh.position.x = clamp(p.mesh.position.x, -R.caseW / 2 - 1.1, R.caseW / 2 + 1.1); p.mesh.position.z = clamp(p.mesh.position.z, .3, 8.2); }   // (inside the walls, or it's stuck behind them)
+  b.position.copy(p.mesh.position); b.quaternion.copy(p.mesh.quaternion); b.velocity.copy(vel); b.angularVelocity.copy(ang); b.linearDamping = .05; b.angularDamping = .1; b.collisionFilterMask = H.ALL; R.world.addBody(b); b.wakeUp(); p.held = false; if (R.q.wreck) { R.q.wreck.t = 0; R.q.wreck.lull = 0; } }
 function smash(R, t) {   // the glass goes, the clock doesn't
   t.smash = false; const gl = t.grp.children[0].userData.glass; if (!gl.visible) return; gl.visible = false; gl.getWorldPosition(v3); const at = v3.clone(), mat = gl.material.clone(); mat.opacity = .5; mat.side = THREE.DoubleSide;
   for (let i = 0; i < 12; i++) { const s = new THREE.Mesh(new THREE.CircleGeometry(.03 + Math.random() * .045, 3 + i % 2), mat); s.position.copy(at); s.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 3, 2 + Math.random() * 3, rnd() * 3), w: new THREE.Vector3(rnd() * 12, rnd() * 12, rnd() * 12), rest: false, flat: true }); }
@@ -152,7 +157,7 @@ function comeApart(R, s) {
     body.addShape(new CANNON.Box(new CANNON.Vec3(b.half.x, Math.max(.035, b.half.y), Math.max(.035, b.half.z)))); body.position.copy(v3); body.quaternion.copy(q4);
     body.velocity.set(rnd() * 1.1 * j, -w * rz * .9 + rnd() * j, w * ry * .8 + rnd() * j); body.angularVelocity.set(w + rnd() * .8 * j, rnd() * .7 * j, rnd() * .9 * j);
     body.addEventListener('collide', e => { let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } if (v > 2.4) W.crash = Math.max(W.crash, v); });
-    R.world.addBody(body); W.pieces.push({ ...b, body });
+    R.world.addBody(body); W.pieces.push({ ...b, body, cut: true, grp: b.mesh });
   }
   for (const t of R.tops) if (!t.out && !t.gone) { const g = t.grp; g.updateWorldMatrix(true, false); const y = g.matrixWorld.elements[13] - F.y, z = g.matrixWorld.elements[14] - F.z; dropTop(R, t, 1, [rnd(), -w * z * .8, w * y * .9], [w + rnd() * 3, rnd() * 3, rnd() * 3]); }
   for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.allowSleep = true;
@@ -203,7 +208,7 @@ export function fix(R, span = 1.3) {
   const q = R.q, W = q.wreck; q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null;
   if (W) {
     if (W.phase !== 'heap') return false; H.drop(); W.phase = 'fix'; W.t = 0; const order = { plinth: 0, post: 1, back: 2, shelf: 3, crown: 4, sconce: 5 };
-    W.pieces.sort((a, b) => order[a.kind] - order[b.kind] || a.at.y - b.at.y).forEach((p, i) => { R.world.removeBody(p.body); p.p0 = p.mesh.position.clone(); p.q0 = p.mesh.quaternion.clone(); p.wait = i * Math.min(span > 2 ? 9 : .075, span / W.pieces.length); p.set = false; });
+    W.pieces.sort((a, b) => order[a.kind] - order[b.kind] || a.at.y - b.at.y).forEach((p, i) => { R.world.removeBody(p.body); p.p0 = p.mesh.position.clone(); p.q0 = p.mesh.quaternion.clone(); p.wait = i * span / W.pieces.length; p.set = false; p.outside = false; p.mesh.visible = true; });
     for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.sleep(); say(R, 'whoosh', 1); H.wake(6000); return true;
   }
   return false;
@@ -211,20 +216,20 @@ export function fix(R, span = 1.3) {
 function putBack(R) {
   H.tidyThings();
   R.q.calm = 0;
-  let i = 0; const list = [...R.books.values()].filter(b => b.state === 'loose').sort((a, b) => (a.slot < 0 ? 1e6 : a.slot) - (b.slot < 0 ? 1e6 : b.slot));
+  let i = 0; const list = [...R.books.values()].filter(b => b.state === 'loose' && !b.outside).sort((a, b) => (a.slot < 0 ? 1e6 : a.slot) - (b.slot < 0 ? 1e6 : b.slot));
   for (const b of list) { const p = b.grp.position.clone(), qn = b.grp.quaternion.clone(), s = b.slot; b.fallen = false; b.slot = -1; H.shelve(b, s); b.back = { p, q: qn, t: -i++ * Math.min(.06, 1.8 / list.length), hush: i > 14 }; b.grp.visible = true; }
-  const old = R.tops.filter(t => t.out || t.gone), from = new Map(old.map(t => [t.kind, t.gone ? null : t.grp.position.clone()]));
+  const old = R.tops.filter(t => (t.out || t.gone) && !t.outside), from = new Map(old.map(t => [t.kind, t.gone ? null : t.grp.position.clone()]));
   if (old.length) { const keep = R.tops.filter(t => !old.includes(t)); clearTops(R); const made = H.toppers(); R.tops = keep; for (const t of keep) R.caseGroup.add(t.grp); for (const t of made) if (from.has(t.kind)) { R.caseGroup.add(t.grp); R.tops.push(t); const p = from.get(t.kind) || new THREE.Vector3(t.x, t.y + 1.6, 1.2); t.back = { p, t: -(i++) * .05 }; } }
   if (list.length) say(R, 'whoosh', .6); R.q.live = true; R.q.calm = 3; H.settled(); notify(R); H.wake(2500);
 }
 // straight back to normal, no show: the shelf is needed for something else
 export function restore(R) {
   const q = R.q, W = q.wreck; if (W) { if (W.body) R.world.removeBody(W.body); for (const p of W.pieces) { R.world.removeBody(p.body); R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); R.cb.onWreck && R.cb.onWreck(null); }
-  putBack(R); for (const b of R.books.values()) if (b.back) { b.back = null; b.rest = b.target.clone(); b.restQ = null; b.grp.position.copy(b.target); } for (const t of R.tops) t.back = null; q.cam = 0; q.shake = 0;
+  putBack(R); for (const b of R.books.values()) if (b.back && b.state === 'shelf') { b.back = null; b.rest = b.target.clone(); b.restQ = null; b.grp.position.copy(b.target); } for (const t of R.tops) t.back = null; q.cam = 0; q.shake = 0;
 }
 function rebuild(R, W) {
   clearTops(R); R.q.wreck = null; R.q.th = R.q.v = R.q.ph = R.q.pv = 0; pose(R);
-  const down = R.books, dy = (R.rows !== W.rows) ? Math.floor(W.scroll / H.P) * H.P : 0; if (R.wantCols) { R.cols = R.wantCols; R.wantCols = 0; } H.build(W.rows); for (const t of R.tops) t.back = { p: new THREE.Vector3(t.x, t.y + 1.8, 1.4), t: -.5 - Math.random() * .3 };
+  const down = R.books, dy = (R.rows !== W.rows) ? Math.floor(W.scroll / H.P) * H.P : 0; if (R.wantCols) { R.cols = R.wantCols; R.wantCols = 0; } H.build(W.rows); for (const t of R.tops) if (R.far.has('top:' + t.kind)) { t.gone = t.outside = true; t.grp.visible = false; } else t.back = { p: new THREE.Vector3(t.x, t.y + 1.8, 1.4), t: -.5 - Math.random() * .3 };
   for (const b of W.hidden) b.grp.visible = true; if (dy) for (const b of down.values()) if (!W.hidden.includes(b)) b.grp.position.y -= Math.min(dy, Math.max(0, W.rows - TALL) * H.P);
   R.scroll = W.scroll; H.fit(); R.keyY = null; if (W.top) R.scrollTo = 0;
 }
@@ -241,10 +246,10 @@ export function tick(R, dt) {
     if (q.th > OVER) topple(R);
     else if (q.calm > 5 && Math.abs(q.th) + Math.abs(q.v) < .0006 && Math.abs(q.ph) + Math.abs(q.pv) < .0006) { q.live = false; q.th = q.v = q.ph = q.pv = q.weak = 0; }
   }
-  q.jolt *= Math.exp(-dt * 13); q.shake *= Math.exp(-dt * 3.4);
+  q.jolt *= Math.exp(-dt * 13); q.shake *= Math.exp(-dt * 6.5);
   if (q.live || q.wind || W || !q.still) { pose(R); if (!W || W.phase === 'tip') { R.caseGroup.matrix.copy(M); R.caseGroup.matrixWorldNeedsUpdate = true; } q.still = !(q.live || q.wind || W); }
   tickTops(R, dt); tickBits(R, dt); if (W || q.live) notify(R);
-  const want = W && W.phase !== 'fix' || R.dash && R.dash.area === 'room' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want > q.cam ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / 1.3);
+  const want = W && W.phase !== 'fix' || R.dash && R.dash.area === 'room' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want > q.cam ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / .9);
 }
 function tickWreck(R, W, dt) {
   const q = R.q; W.t += dt;
@@ -252,16 +257,16 @@ function tickWreck(R, W, dt) {
     q.v += (5.4 * Math.sin(q.th) + .25) * dt; W.body.quaternion.setFromEuler(q.th, 0, 0); W.body.angularVelocity.set(q.v, 0, 0); W.body.position.copy(W.foot); q.th += q.v * dt; q.ph *= Math.exp(-dt * 4);
     if (q.th > BREAK) comeApart(R);
   } else if (W.phase === 'heap') {
-    if (W.crash > 0) { const k = Math.min(1, W.crash / 12); if (!W.boom && W.crash > 4) { W.boom = true; burst(R, W); q.shake = 1; say(R, 'boom', 1); puff(R, 60, R.caseW / 2 + 1, R.floorY + .2, 4, 1.6); } else if (!W.quiet || W.quiet < R.time) { say(R, 'crash', k); q.shake = Math.max(q.shake, k * .4); W.quiet = R.time + .07; } W.crash = 0; }
+    if (W.crash > 0) { const k = Math.min(1, W.crash / 12); if (!W.boom && W.crash > 4) { W.boom = true; burst(R, W); q.shake = .7; say(R, 'boom', 1); puff(R, 60, R.caseW / 2 + 1, R.floorY + .2, 4, 1.6); } else if (!W.quiet || W.quiet < R.time) { say(R, 'crash', k); W.quiet = R.time + .07; } W.crash = 0; }
     // help it come to rest
-    if (W.t > 2.4) { const d = Math.min(.85, (W.t - 2.4) * .3); for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = d; for (const b of R.books.values()) if (b.body && b.fallen) b.body.linearDamping = b.body.angularDamping = d; }
-    for (const p of W.pieces) if (!p.held) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); }
+    if (W.t > 1.5) { const d = Math.min(.985, .25 + (W.t - 1.5) * .42); for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = d; for (const b of R.books.values()) if (b.body && b.fallen) b.body.linearDamping = b.body.angularDamping = d; }
+    for (const p of W.pieces) if (!p.held && !p.outside) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); }
     // (a pile keeps nudging itself awake, so once nothing's really moving it all goes to sleep together)
-    if (W.t > 4 && W.moved) { const L = [...W.pieces.map(p => p.held ? null : p.body), ...R.tops.map(t => t.body), ...[...R.books.values()].map(b => b.fallen && b.state === 'loose' ? b.body : null)].filter(Boolean); if (L.every(o => o.velocity.length() < .55 && o.angularVelocity.length() < 1.2)) { if ((W.lull = (W.lull || 0) + dt) > .5) for (const o of L) o.sleep(); } else W.lull = 0; }
+    if (W.t > 2.2 && W.moved) { const L = [...W.pieces.map(p => p.held ? null : p.body), ...R.tops.map(t => t.body), ...[...R.books.values()].map(b => b.fallen && b.state === 'loose' ? b.body : null)].filter(Boolean); const calm = o => o.velocity.length() < .7 && o.angularVelocity.length() < 1.6; if (L.every(calm)) { if ((W.lull = (W.lull || 0) + dt) > .2) for (const o of L) o.sleep(); } else { W.lull = 0; if (W.t > 4.5) for (const o of L) if (calm(o) || W.t > 7) o.sleep(); } }
     const up = o => o && o.sleepState !== CANNON.Body.SLEEPING; if (W.pieces.some(p => p.held || up(p.body)) || [...R.books.values()].some(b => b.state === 'held' || b.fallen && up(b.body)) || R.tops.some(t => t.held || up(t.body))) { W.moved = true; W.still = 0; } else if (W.moved && (W.still += dt) > .4) { W.moved = false; R.cb.onWreck && R.cb.onWreck(save(R)); }
   } else if (W.phase === 'fix') {
-    let left = 0; for (const p of W.pieces) { const t = clamp((W.t - p.wait) / .5, 0, 1), k = back(t); if (t < 1) left++; else if (!p.set) { p.set = true; say(R, 'tock', p.kind === 'shelf' ? .6 : 1); } p.mesh.position.lerpVectors(p.p0, p.at, k); p.mesh.position.z += Math.sin(t * Math.PI) * 1.1; p.mesh.position.y += Math.sin(t * Math.PI) * .5; p.mesh.quaternion.slerpQuaternions(p.q0, q4.identity(), smooth(t)); }
-    if (!left && W.t > .6) { for (const p of W.pieces) { R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); putBack(R); R.cb.onWreck && R.cb.onWreck(null); }
+    let left = 0; for (const p of W.pieces) { const t = clamp((W.t - p.wait) / .32, 0, 1), k = back(t); if (t < 1) left++; else if (!p.set) { p.set = true; say(R, 'tock', p.kind === 'shelf' ? .6 : 1); } p.mesh.position.lerpVectors(p.p0, p.at, k); p.mesh.position.z += Math.sin(t * Math.PI) * 1.1; p.mesh.position.y += Math.sin(t * Math.PI) * .5; p.mesh.quaternion.slerpQuaternions(p.q0, q4.identity(), smooth(t)); }
+    if (!left && W.t > .35) { for (const p of W.pieces) { R.scene.remove(p.mesh); p.mesh.geometry.dispose(); } rebuild(R, W); putBack(R); R.cb.onWreck && R.cb.onWreck(null); }
   }
 }
 function tickTops(R, dt) {
@@ -300,7 +305,7 @@ export function camera(R, out) {
   if (q.shake > .01 && !R.calm) { out.p.x += rnd() * q.shake * .12; out.p.y += rnd() * q.shake * .16; out.t.y += rnd() * q.shake * .08; }
 }
 export function notify(R) {
-  const q = R.q, W = q.wreck; let n = 0; for (const b of R.books.values()) if (b.fallen && b.state === 'loose') n++; for (const t of R.tops) if (t.out && !t.held || t.gone) n++; n += H.away();
+  const q = R.q, W = q.wreck; let n = 0; for (const b of R.books.values()) if (b.fallen && b.state === 'loose' && !b.outside) n++; for (const t of R.tops) if ((t.out && !t.held || t.gone) && !t.outside) n++; n += H.away();
   // (only once things have gone quiet, or the button turns up under a finger that's still knocking)
   const s = W ? W.phase === 'heap' && W.t > 2 ? 'wreck' : '' : n && q.calm > 1.4 && !H.busy() ? 'mess' : ''; if (s !== q.told) { q.told = s; R.cb.onMess && R.cb.onMess(s); }
 }
