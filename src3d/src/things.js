@@ -47,8 +47,8 @@ export function poke(R, t) {   // just a tap: it hops
 const lampSolid = R => { const t = list(R).find(t => t.kind === 'floorlamp'); for (const b of R.lampBodies || []) b.collisionResponse = !t || t.state === 'home'; };
 export function tip(R, t, vel) {
   const sp = Math.hypot(vel.x, vel.z) || 1, dx = vel.x / sp, dz = vel.z / sp, k = Math.min(1, sp / 14); if (t.state === 'loose') { t.body.wakeUp(); t.body.velocity.set(dx * 5 * k, 3 * k, dz * 5 * k); t.body.angularVelocity.set(dz * 3 * k + rnd(), rnd() * 2, -dx * 3 * k + rnd()); return; }
-  // (whichever way it was hit it goes down along the floor in front of the window, not back against the shelves)
-  if (t.state !== 'home') return; take(R, t); t.sway = null; const f = V(1, 0, .3 + rnd(0, .15)).normalize().applyAxisAngle(s3.set(0, 1, 0), Math.PI / 2), g = 1 + 1.6 * k; loosen(R, t, V(f.x * g, .2, f.z * g), V(f.z * g * .8, rnd() * .3, -f.x * g * .8)); t.fall = { x: f.z, z: -f.x, t: 0 }; lampSolid(R); say(R, 'clang', .7); say(R, 'creak', .3); R.cb.onLamp && R.cb.onLamp();
+  // (whichever way it was hit it comes down out in the room, clear of the shelves and the stairs)
+  if (t.state !== 'home') return; take(R, t); t.sway = null; const f = V(.68 + rnd(-.05, .05), 0, .73).normalize().applyAxisAngle(s3.set(0, 1, 0), Math.PI / 2), g = 1 + 1.6 * k; loosen(R, t, V(f.x * g, .2, f.z * g), V(f.z * g * .8, rnd() * .3, -f.x * g * .8)); t.fall = { x: f.z, z: -f.x, t: 0 }; lampSolid(R); say(R, 'clang', .7); say(R, 'creak', .3); R.cb.onLamp && R.cb.onLamp();
 }
 function lampTick(R, t, dt) {
   const h = R.tipped; if (h) { R.tipped = null; if (t.state === 'home') { if (h.v > 4.2) tip(R, t, h.vel); else if (h.v > 1.2) { const l = h.vel.clone().applyAxisAngle(s3.set(0, 1, 0), -Math.PI / 2); t.sway = { a: 0, v: clamp(-l.x * .12, -1.1, 1.1) || .5 }; say(R, 'clang', .25); } } }
@@ -78,8 +78,6 @@ export function tick(R, dt) {
     else if (t.hop) { const h = t.hop; R.moved = true; h.v -= G * dt; h.y += h.v * dt; if (h.y <= 0) { if (h.v < -1.4) { h.y = 0; h.v *= -.35; } else { t.hop = null; t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); continue; } } t.grp.position.copy(t.at); t.grp.position.y += h.y / K; t.grp.quaternion.copy(t.turn).multiply(q4.setFromAxisAngle(s3.set(0, 0, 1), Math.sin(h.y * 2) * h.r * .12)); }
   }
 }
-// Cornelius keeps his own counter tidy: once you've turned away, what's his and still over there is back in place
-export function deskAway(R) { for (const t of list(R)) if (t.area === 'desk' && t.state === 'loose' && !t.outside && areaOf(t.grp.position) === 'desk') rest(R, t); }
 // anything that drops behind his counter gets tossed back over it
 export function tossBack(R, body, o, dt) {
   const l = local(R, 'desk', v3.copy(body.position)); if (l.y > TOP - .12 || l.z > .2) { o.lost = 0; return false; } o.lost = (o.lost || 0) + dt; if (o.lost < 1) return false; o.lost = 0;
@@ -98,6 +96,8 @@ export function solids(R) {
   box('nook', 0, 3.1, -.87, 12, 8, .5); box('nook', 0, .96 + 1.375, -.7, 1.62, 2.75, .4, { glass: true }); box('nook', 0, .34, -.25, 2.6, .68, .78); box('nook', 0, .92, -.42, 2.3, .09, .44);
   box('nook', -1.86, 2.4, -.4, 1.56, 4.8, .5); box('nook', 1.86, 2.4, -.4, 1.56, 4.8, .5); R.lampBodies = [box('nook', LX, .9, LZ, .12, 1.75, .12, { lamp: true }), box('nook', LX, 1.95, LZ, .44, .36, .44, { lamp: true })]; lampSolid(R); post('nook', 1.2, 0, 5, .85, .12);
   for (let i = 0; i < 9; i++) { const a = 3.3 + i * .6; box('nook', 1.2 + Math.cos(a) * .33, (i * 2 + 1) * .185, .85 - Math.sin(a) * .33, .4, .06, .4); }
+  // (the railing round the outside of the stairs, and the post it starts from)
+  for (let t = -.75; t < 13; t += .5) { const a = 3.3 + t * .3, y = Math.max(0, (t + 1) * .185 - .2); box('nook', 1.2 + Math.cos(a) * .575, y + .6, .85 - Math.sin(a) * .575, .17, 1.2, .17); }
   // the Desk: the wall, his shelves, the counter, and him
   box('desk', 0, 3.1, -1.2, 12, 8, .5); box('desk', -.95, 1.7, -.85, 1.36, 3.4, .5); box('desk', .95, 1.7, -.85, 1.36, 3.4, .5); box('desk', 0, TOP / 2, .44, 3.4, TOP, .6);
   add(new CANNON.Sphere(.19 * K), Hall.world(R, 'desk', V(0, 1.62, .0)), null, SOLID, { man: true }); add(new CANNON.Sphere(.29 * K), Hall.world(R, 'desk', V(0, 1.16, -.12)), null, SOLID, { man: true });

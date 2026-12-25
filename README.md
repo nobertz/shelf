@@ -74,7 +74,7 @@ You stand in the middle of the library: the Shelf is in front of you, Home's win
 
 ## Picking things up
 
-Books, the globe, the clock, broken boards, the pillows on the window seat and everything on Cornelius's desk can be picked up and thrown: hold and drag. To carry something to another part of the room, hold it against the side of the screen for a second. Put a damaged book on Cornelius's desk and he mends it. At Home, the arrow above the cards slides them out of the way. Anything you leave lying about goes back when you press a chip, or when you go to Cornelius. Throwing things at the bookcase shakes it, but only his hammer brings it down.
+Books, the globe, the clock, broken boards, the pillows on the window seat and everything on Cornelius's desk can be picked up and thrown: hold and drag. To carry something to another part of the room, hold it against the side of the screen for a second. Put a damaged book on Cornelius's desk and he mends it. At Home, the arrow above the cards slides them out of the way. Chips bring your books back. Pillows, the lamp and everything else stay where they end up until you ask Cornelius to **Tidy Up**, at Service. Throwing things at the bookcase shakes it, but only his hammer brings it down.
 
 ## Repairs
 

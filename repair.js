@@ -86,10 +86,11 @@ const Repair=(()=>{
     slam:[['That’s a very old counter, you know.','Goodness. Was there a nail?'],['Please don’t. You’ll dent it.','Everything JUMPED! I jumped!'],['STOP HITTING THINGS!','My COUNTER!']],
     ohno:[['Hello! What can I… is that… is that my BOOKCASE?!','Oh. Oh no. Oh, no no no. The BOOKCASE!'],['I KNEW it! I knew that was the BOOKCASE!','That noise. That was the BOOKCASE, wasn’t it?!'],['NOT THE BOOKCASE! NOT MY BEAUTIFUL BOOKCASE!','IT’S ALL OVER THE FLOOR! ALL OF IT!']],
     draught:[['There’s quite a draught. I’ll see to that window.','Ah. It’s snowing indoors. Leave it to me.'],['The window? The big one? It’s FREEZING out there!','I thought I could feel a draught. Right. Right!'],['THE WINDOW?! That’s four hundred years OLD!','There’s SNOW! On the CUSHIONS!']],
-    tidied:[['You left a few things lying about. I’ve popped them back.','I’ve just been round and tidied up. No trouble at all.'],['I found things on the FLOOR. They’re back now.','I’ve put it all away again. ALL of it.'],['There were books EVERYWHERE! I’ve only just finished!','Do you know how LONG that took to tidy?']],
+    tidied:[['There. Everything back in its place.','All tidy. No trouble at all.'],['Back where they belong. Let’s leave them there.','There. I’d only just dusted those.'],['Everything has a PLACE! That was its PLACE!','There! Now nobody MOVE anything!']],
+    untidy:[['Oh, has something fallen over? I’ll pop round.','Things lying about? Leave it to me.'],['What do you mean, on the FLOOR?','Right. I’ll see to it. Again.'],['The PILLOWS? What did the PILLOWS ever do?!','I had it all just SO! Just SO!']],
+    neat:['There. Everything back in its place.','Plumped and dusted. Lovely.','That’s better. A tidy room is a tidy mind.'],
     minetoo:['And I’ll be having my hammer back, thank you.'],
     run:['Coming through! Mind out! COMING THROUGH!','Nobody touch ANYTHING! I’m coming!','Hold on, books! HOLD ON!'],
-    fixing:['(“left a bit… left a bit… THERE.”)','(hammering. “Ow.” More hammering)','(“not THAT way up. THAT way up.”)','(humming, with nails in his mouth)'],
     stands:['There. Solid as a rock. Nobody breathe on it.','Phew. Good as new. Please don’t lean on it.','All standing! I’m going back to sit down.'],
     snug:['There. Snug again. Mind it, please.','Every piece back where it was. Phew.','No more snow on the cushions. There.'],
     // when you ask him for a new book
@@ -147,7 +148,7 @@ const Repair=(()=>{
   }
 
   /* ---------- the page ---------- */
-  let run=0,now=null,away=true,fast=false,tapped=null,say='',saidFor='',pokeT=0,bonkT=-1e5;
+  let shown=0,run=0,now=null,away=true,fast=false,tapped=null,say='',saidFor='',pokeT=0,bonkT=-1e5;
   const D=(f,...a)=>{if(L3.ok&&Lib3D[f])return Lib3D[f](...a);};
   const sfx=(n,...a)=>{if(!SET.sceneSound||!window.Hearth)return;try{const f=Hearth.snd[n];f&&f.apply(Hearth.snd,a);}catch(e){}};
   const broken=()=>BOOKS.filter(isDamaged).sort((a,b)=>severity(b)-severity(a));
@@ -155,18 +156,20 @@ const Repair=(()=>{
     if(now&&$('#rpDlg'))return;          // he's busy: leave the scene alone
     if(SET.wreck&&L3.ok&&away&&!fixing){away=false;setTimeout(()=>rescue('room'),0);}
     const pn=SET.panes&&L3.ok?(SET.panes.p||[]).length||1:0;
+    const un=L3.ok&&!pn?Lib3D.untidy().n:0;shown=un;
     const l=broken(),key=l.length||pn?'hello':'clean',lv=level(),came=away;away=!L3.ok;
-    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=w?WHY[q.why][lv-1]:pick(key);if(came&&L3.ok&&!SET.wreck&&Lib3D.tidyUp()>1)say=pick('tidied');saidFor=key;}
-    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
+    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=w?WHY[q.why][lv-1]:pick(key);saidFor=key;}
+    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${un===1?'One thing':un+' things'} out of place</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
     if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
   // back to standing about, in a moment
-  function later(ms){clearTimeout(pokeT);pokeT=setTimeout(()=>{pokeT=0;if(!now)ease();},ms);}
+  function later(ms){clearTimeout(pokeT);pokeT=setTimeout(()=>{pokeT=0;if(now)return;if(SET.tab==='repair'&&L3.ok&&!SET.panes&&Lib3D.untidy().n!==shown)window.render();ease();},ms);}
   // how much of the screen he has to himself
   const insets=()=>{const h=$('#view .hdr'),p=$('#rpPan')||$('#rpDlg');return[h?h.getBoundingClientRect().bottom-14:70,p?innerHeight-p.getBoundingClientRect().top+4:240];};
   function click(t){
     const f=t.closest('[data-fix]');if(f){visit(book(f.dataset.fix));return true;}
     if(t.closest('[data-rp=new]')){fetchNew();return true;}
+    if(t.closest('[data-rp=mess]')){if(Lib3D.untidy().home)rescue('nook');else{Lib3D.tidyUp();react('tidied',['nod','greet','greet']);}return true;}
     if(t.closest('[data-rp=window]')){rescue('nook');return true;}
     if(t.closest('[data-rp=skip]')){fast=true;tapped&&tapped();return true;}
     if(t.closest('#rpDlg')){tapped&&tapped();return true;}
@@ -274,7 +277,7 @@ const Repair=(()=>{
     const said=()=>{const n=got.added.length+got.back.length;return n===1?`“${cut(book([...got.added,...got.back][0])?.title||'Your book')}” is on your shelf`:n?`${n} books added to your shelf`:'';};
     try{
       await ready(me);const line=(t,o)=>speak(t,me,{pitch:voice,...o}),name=b=>`“${cut(b.title)}”${b.author&&b.author!=='Unknown Author'&&b.author.length<32?` by ${b.author}`:''}`.replace(/\.”?$/,m=>m.replace('.',''));
-      D('deskMood',lv?'greet':'nod');await line(pick('look'),{auto:250});
+      D('deskMood',lv?'greet':'nod');await line(pick('look'),{auto:1100});
       // down he reaches, and it's in his hand when he straightens up (with a big file he has to look a bit longer)
       hush();D('deskMood','reach');await wait(620,me);
       for(let i=0;!got;i++){narrate(at||pick('hunt'));for(let k=0;k<8&&!got;k++){await new Promise(r=>setTimeout(r,140));if(me!==run)throw gone;}}
@@ -282,7 +285,7 @@ const Repair=(()=>{
       // up he comes with it, or with the first three of them
       for(let i=0;i<Math.min(3,list.length);i++){
         const [id,k]=list[i],b=book(id);if(i){D('deskMove','gone');await wait(330,me);}D('deskBook',l3Books([b])[0],'down');await wait(i?160:60,me);D('deskMove','show');D('deskMood',lv<2?'pleased':'proud');await wait(260,me);
-        await line(pick(i&&k==='found'?'and':k).replace('{t}',name(b)),{auto:i?700:1100});
+        await line(pick(i&&k==='found'?'and':k).replace('{t}',name(b)),{auto:i?1100:1700});
       }
       if(!list.length){D('deskMood',lv?'startled':'hmm');await wait(350,me);}
       if(list.length>3)await line(`And ${list.length-3} more, all on your shelf.`,{auto:900});
@@ -298,27 +301,27 @@ const Repair=(()=>{
   }
   /* ---------- to the rescue ---------- */
   // The bookcase is down, or the window's broken: he panics, runs over and puts it right (dash.js), and you go with him.
-  let fixing='',after=null;
+  let fixing='',after=null,tidyOnly=false;
   const crn=t=>{let e=$('#crn');if(!t){if(e){e.classList.add('out');setTimeout(()=>e.remove(),220);}return;}if(!e||e.classList.contains('out')){e&&e.remove();e=el(`<div id="crn" role="status"><div class="rnm">${NAME}</div><p></p></div>`);document.body.append(e);}const p=$('p',e);p.className=t[0]==='('?'nar':'';p.textContent=t;};
   const mutter=(n=5,p=1.3)=>{for(let i=0;i<n;i++)setTimeout(()=>sfx('mumble',p),i*95);};
   async function rescue(area){
-    if(fixing||now||!L3.ok||(area==='room'?!SET.wreck:!SET.panes))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
-    const me=++run,home=area==='nook';now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
+    if(fixing||now||!L3.ok||(area==='room'?!SET.wreck:!SET.panes&&!Lib3D.untidy().n))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
+    const me=++run,home=area==='nook',glass=home&&!!SET.panes;tidyOnly=home&&!glass;now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
     try{
-      await ready(me);D('deskMood',home&&!lv?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
-      await speak(pick(home?'draught':'ohno'),me,{pitch:1.25,cls:home?'':'mad',all:true,auto:700});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,all:true,auto:420});}
+      await ready(me);D('deskMood',home&&(!lv||!glass)?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
+      await speak(pick(home?glass?'draught':'untidy':'ohno'),me,{pitch:1.25,cls:home?'':'mad',auto:1500});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:1300});}
       hush();D('deskDuck');await wait(140,me);
     }catch(e){if(now&&me===run)leave();fixing='';if(e!==gone)console.error(e);return;}
     // (from here on it's nothing to do with the page: going to another part of the room just finishes the job)
     now=null;tapped=null;$('#rpDlg')?.remove();const tab=home?'home':'library';if(!home&&SET.view==='list'){SET.view='shelf';}
     goTab(tab);if(home)setLow(true);document.body.classList.add('rescue');const p=Lib3D.dash(area);crn(pick('run'));mutter(7,1.4);
-    const w1=setTimeout(()=>{if(fixing===area)crn(pick('fixing'));},1500);const seen=await p;clearTimeout(w1);
-    fixing='';document.body.classList.remove('rescue');rattle('fixed');Stats.wreck('fixed');
-    if(seen){setTimeout(()=>{if(!fixing)crn('');},900);}else crn('');
+    const seen=await p;
+    fixing='';document.body.classList.remove('rescue');if(!tidyOnly){rattle('fixed');Stats.wreck('fixed');}
+    if(seen)setTimeout(()=>{if(!fixing)crn('');},2600);else crn('');
     if(home)SET.panes=null;else SET.wreck=null;saveSettings();window.render();
     const b=after;after=null;if(b&&seen&&!R.open)setTimeout(()=>{if(SET.tab===tab)bring(book(b));},900);
   }
-  function dashed(k){if(k==='done'&&fixing){crn(pick(fixing==='nook'?'snug':'stands'));mutter(5,1.1);sfx('chime');}}
+  function dashed(k){if(k==='done'&&fixing){crn(pick(tidyOnly?'neat':fixing==='nook'?'snug':'stands'));mutter(5,1.1);sfx('chime');}}
   // from anywhere else in the app: shut the book, go to his desk and hand it over
   async function bring(b){
     if(!b)return;if(R.open)await closeReader();closeOverlays();closePicker();putBack(true);

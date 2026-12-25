@@ -66,7 +66,7 @@ export function createNook(R, H) {
     for (const s of [-1, 1]) for (const t of [-1, 1]) { const d = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), cloth(trim)); d.position.set(s * .225, t * .21, 0); m.add(d); } };
   pillow(-.8, -.085, 0x2f5a2a, .1); pillow(-.47, -.03, 0xa86e22, -.12, .82, 0x6a2418); pillow(.8, -.085, 0x7a2418, -.1);
   // (they're put in the room first, so their size is right)
-  const props = () => { for (const [m, k] of loose) { const like = { position: m.position.clone(), quaternion: m.quaternion.clone() }; make(R, G, [m], { kind: 'pillow', area: 'nook', mass: .5, soft: true, half: [.21 * k, .195 * k, .085 * k], like }); } return make(R, G, lampBits, { kind: 'floorlamp', area: 'nook', fixed: true, mass: 5, snd: 'clang', shapes: [[.17, .025, .17, .025], [.028, .86, .028, .88], [.2, .16, .2, 1.92]] }); };
+  const props = () => { for (const [m, k] of loose) { const like = { position: m.position.clone(), quaternion: m.quaternion.clone() }; make(R, G, [m], { kind: 'pillow', area: 'nook', mass: .5, soft: true, half: [.21 * k, .195 * k, .085 * k], like }); } return make(R, G, lampBits, { kind: 'floorlamp', area: 'nook', fixed: true, mass: 5, snd: 'clang', shapes: [[.176, .025, .176, .025], [.028, .86, .028, .88], [.245, .165, .245, 1.92]] }); };
 
   // shelves of old books on either side
   const rows = [], fr = []; for (const s of [-1, 1]) {

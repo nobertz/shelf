@@ -27,16 +27,16 @@ export function lift(g, k) { g.traverse(o => { const L = o.userData.mats; if (L 
 /* ---------------- loose in your grip ---------------- */
 // You're only holding the end of the handle. The head has weight of its own, so it lags behind when you set off, swings
 // past when you stop, and bounces back off whatever it hits. z: from side to side, x: toward you and away
-const SPRING = 46, LOOSE = 3.1, REST = -.14, FAR = 1.9;
+const SPRING = 120, LOOSE = 13, REST = -.14, FAR = 1.5, GIVE = .62;   // (a firm grip with some give: it swings past about once, then steadies)
 const Z = V(0, 0, 1), X = V(1, 0, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), v1 = V(0, 0, 0);
 export function swing(R, h, dt, K) {
   const cam = R.camera, W = R.canvas.clientHeight || 800, d = Math.max(1, v1.copy(h.goal).sub(cam.position).length()), arm = (GRIP + TOPH) * K / (2 * d * Math.tan(cam.fov * Math.PI / 360)) * W;   // (the length of it, in screen pixels)
   const s = h.sw = h.sw || { z: REST, x: .1, wz: 0, wx: 0, px: h.sx, py: h.sy, vx: 0, vy: 0, gx: h.sx, gy: h.sy };
   if (dt > 0) {
     const k = 1 - Math.exp(-dt / .018), nx = (h.sx - s.px) / dt, ny = (h.sy - s.py) / dt, ax = (nx - s.vx) * k, ay = (ny - s.vy) * k; s.px = h.sx; s.py = h.sy; s.vx += ax; s.vy += ay;
-    if (!R.pan) { s.wz += (ax * Math.cos(s.z) + ay * Math.sin(s.z)) / arm; s.wx += clamp(ay / arm * .35, -9, 9); }
-    if (h.bounce) { s.wz = -s.wz * .45 - h.bounce.x * 2.2; s.wx -= 5 + h.bounce.p * 2.4; h.bounce = null; }
-    const n = Math.max(1, Math.ceil(dt / .004)), t = dt / n; for (let i = 0; i < n; i++) { s.wz += (-SPRING * Math.sin((s.z - REST) * .8) - LOOSE * s.wz) * t; s.z += s.wz * t; s.wx += (-95 * (s.x - .1) - 8 * s.wx) * t; s.x += s.wx * t; if (Math.abs(s.z) > FAR) { s.z = Math.sign(s.z) * FAR; s.wz *= -.3; } s.x = clamp(s.x, -1.2, .8); }
+    if (!R.pan) { s.wz += (ax * Math.cos(s.z) + ay * Math.sin(s.z)) / arm * GIVE; s.wx += clamp(ay / arm * .35, -9, 9); }
+    if (h.bounce) { s.wz = -s.wz * .3 - h.bounce.x * 1.6; s.wx -= 5 + h.bounce.p * 2.2; h.bounce = null; }
+    const n = Math.max(1, Math.ceil(dt / .004)), t = dt / n; for (let i = 0; i < n; i++) { s.wz += (-SPRING * Math.sin((s.z - REST) * .8) - LOOSE * s.wz) * t; s.z += s.wz * t; s.wx += (-95 * (s.x - .1) - 14 * s.wx) * t; s.x += s.wx * t; if (Math.abs(s.z) > FAR) { s.z = Math.sign(s.z) * FAR; s.wz *= -.3; } s.x = clamp(s.x, -1.2, .8); }
     if (Math.abs(s.wz) + Math.abs(s.wx) > .02) R.moved = true;
   }
   h.q = (h.q || new THREE.Quaternion()).copy(cam.quaternion).multiply(qa.setFromAxisAngle(Z, s.z)).multiply(qb.setFromAxisAngle(X, s.x)).multiply(h.q0); h.goal.add(v1.set(0, GRIP * K, 0).applyQuaternion(h.q));   // (turning about where your finger is)

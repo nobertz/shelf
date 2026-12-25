@@ -709,7 +709,6 @@ function tickDesk(dt) {
     // a book that has come to rest on his counter: he has a look at it
     o.restT = o.body.velocity.length() < .35 && Things.local(R, 'desk', tmpV.copy(o.body.position)).y > 1.05 ? (o.restT || 0) + dt : Math.min(0, o.restT || 0); if (o.restT > .45) { if (R.cb.onGive && R.cb.onGive(o.id) === false) o.restT = -1; else o.given = true; }
   }
-  if (!R.w.desk) Things.deskAway(R);
 }
 function removeFromOrder(id) { const k = R.order.indexOf(id); if (k >= 0) R.order.splice(k, 1); }
 function placeOnShelf(b, slot) {
@@ -1080,7 +1079,7 @@ export function init(canvas, cb) {
   R.dust = makeDust(120); scene.add(R.dust);
   R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
   R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
-  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (!R.keep) { if (R.carry || R.drag) letGo(); } Things.tidy(R); if (R.q.wreck) homeFromAfar(); }, busy: () => {   // (a slow roll doesn't count)
+  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (!R.keep) { if (R.carry || R.drag) letGo(); } if (R.allBack) Things.tidy(R); if (R.q.wreck) homeFromAfar(); }, busy: () => {   // (a slow roll doesn't count)
       if (R.drag || R.carry || Things.list(R).some(t => t.state === 'back') || [...R.books.values(), ...R.tops, ...Things.list(R)].some(b => b.body && (b.out || b.state === 'loose') && b.body.sleepState !== CANNON.Body.SLEEPING && b.body.velocity.length() > .5)) R.busyAt = R.time; return R.time - (R.busyAt ?? -9) < .8; },
     // (what's his and still on his counter doesn't count: he sees to that himself)
     away: () => Things.list(R).filter(t => t.state === 'loose' && !t.outside && !(t.area === 'desk' && Things.areaOf(t.grp.position) === 'desk')).length + [...R.books.values()].filter(b => b.state === 'loose' && !b.outside && !b.fallen && Things.areaOf(b.grp.position) !== 'room').length,
@@ -1146,7 +1145,7 @@ function leaveOut() {
 function bringIn() {
   if (!R.far.size || R.dash || R.opening || Quake.wrecked(R) || R.panes) return; const L = Things.list(R).filter(t => t.outside), at = Hall.world(R, 'nook', new THREE.Vector3(0, 1.9, -.3)); R.far.clear();
   for (const b of R.books.values()) if (b.outside) { b.outside = false; b.grp.visible = true; b.grp.position.copy(at); } for (const t of L) { t.outside = false; t.grp.visible = true; t.grp.position.copy(at); Things.sendHome(R, t); } for (const t of R.tops) if (t.outside) t.outside = false;
-  R.keep = true; Quake.tidy(R); R.keep = false; R.cb.onFar && R.cb.onFar([]); wake(3000);
+  R.keep = R.allBack = true; Quake.tidy(R); R.keep = R.allBack = false; R.cb.onFar && R.cb.onFar([]); wake(3000);
 }
 export function setFar(list) { if (R) { R.far = new Set(list || []); leaveOut(); } }
 export const far = () => R ? [...R.far] : [];
@@ -1167,17 +1166,17 @@ function heapBooks(list, ids, opts) {
 function homeFromAfar() { for (const b of R.books.values()) if (b.state === 'loose' && !b.outside && Things.areaOf(b.grp.position) !== 'room') { b.outside = b.thru = false; b.grp.visible = true; b.fallen = true; b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5 + Math.random() * 2, 3 + Math.random() * 2); setLoose(b); } }
 
 /* ---------------- Cornelius puts things right ---------------- */
-const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && R.cb.onDash(k), ready: () => { if (R.dash.area === 'nook') { mendWindow(); return true; } if (Quake.wrecked(R)) { if (R.q.wreck.phase === 'heap') Quake.fix(R); return false; } return true; },
+const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && R.cb.onDash(k), ready: () => { if (R.dash.area === 'nook') { if (R.panes) mendWindow(); return !Things.list(R).some(t => t.state === 'back'); } if (Quake.wrecked(R)) { if (R.q.wreck.phase === 'heap') Quake.fix(R); return false; } return true; },
   // (it's timed so that the last board, or the last pane, goes in as he finishes)
-  begin: secs => { R.dash.left = Math.ceil(secs * 5); if (R.dash.area === 'room') Quake.fix(R, Math.max(.8, secs - .3)); else R.nook.win.ready(); },
+  begin: secs => { R.dash.left = Math.ceil(secs * 5); if (R.dash.area === 'room') Quake.fix(R, Math.max(.8, secs - .3)); else { Things.tidy(R); if (R.nook.win.count()) R.nook.win.ready(); } },
   knock: (x, y) => { const d = R.dash; if (d.area === 'nook') { const w = R.nook.win, n = w.count(); d.left = Math.max(1, d.left - 1); if (n) { w.heal(Math.max(1, Math.ceil(n / d.left)), x, y); R.cb.onThump && R.cb.onThump('glass', .25); wake(); } } } };
 function mendWindow() { if (R.nook) R.nook.win.mend(); R.panes = null; R.cb.onPanes && R.cb.onPanes(null, 0); wake(); }
 export function dash(area) {
   if (!R || R.dash) return Promise.resolve(false); ensureDesk(); if (R.carry || R.drag) letGo(); if (area === 'nook') ensureNook();
-  if (R.calm) { area === 'room' ? Quake.restore(R) : mendWindow(); return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res, area === 'nook' ? R.nook.win.middle() : 0));
+  if (R.calm) { if (area === 'room') Quake.restore(R); else { Things.tidy(R); if (R.panes) mendWindow(); } return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res, area === 'nook' ? R.nook.win.middle() : 0));
 }
 // (you looked away before he was done, so it's just done)
-export function finishDash() { const d = R && R.dash; if (!d) return; const f = d.done, area = d.area; Dash.stop(R); if (area === 'room') { if (Quake.wrecked(R)) Quake.restore(R); } else if (R.panes || R.nook.win.count()) mendWindow(); f && f(false); }
+export function finishDash() { const d = R && R.dash; if (!d) return; const f = d.done, area = d.area; Dash.stop(R); if (area === 'room') { if (Quake.wrecked(R)) Quake.restore(R); } else { Things.tidy(R); if (R.panes || R.nook.win.count()) mendWindow(); } f && f(false); }
 export const wrecked = () => !!(R && Quake.wrecked(R));
 export const broken = () => R && R.nook ? R.nook.win.count() : 0;
 export function setPanes(s) { if (!R) return; R.panes = s; if (R.nook) R.nook.win.load(s); }
@@ -1186,7 +1185,7 @@ export function hammerBack() { const t = R && Things.list(R).find(t => t.kind ==
 export const _fix = () => R && Quake.fix(R);
 // a chip was pressed: whatever is lying about goes home, and the view goes up to the top shelf to meet it
 export function gather() {
-  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) { Things.tidy(R); homeFromAfar(); return; }
+  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) { homeFromAfar(); return; }
   if ([...R.books.values()].some(b => b.state === 'loose') || Things.out(R) || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
 // how much of the screen the controls cover, for whichever view is on
@@ -1215,10 +1214,10 @@ export function bookRect(id) {
 }
 // put everything back
 export function tidy() { if (R) { letGo(); Quake.tidy(R); } }
-// Cornelius has been round: whatever's lying about goes home, except what's in your hand. Says how many things there were
-export function tidyUp() {
-  if (!R || R.q.wreck) return 0; const n = Things.out(R) + R.tops.filter(t => ((t.out && !t.held) || t.gone) && !t.outside).length + [...R.books.values()].filter(b => b.state === 'loose' && !b.outside).length; if (n) { R.keep = true; Quake.tidy(R); R.keep = false; } return n;
-}
+// The pillows, the lamp, what's on his desk: once moved they stay where they are, whichever tab you go to, until Cornelius is
+// asked to tidy up (user, Dec 24). `untidy` says how many there are, and whether any of it is over at Home
+export function untidy() { const L = R ? Things.list(R).filter(t => t.state === 'loose' && !t.outside) : []; return { n: L.length, home: L.some(t => t.area === 'nook' || Things.areaOf(t.grp.position) !== 'desk') }; }
+export function tidyUp() { if (R) { Things.tidy(R); wake(1500); } }
 export function mess() { return R ? R.q.told : ''; }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
 export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }

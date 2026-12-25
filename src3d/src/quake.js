@@ -249,7 +249,7 @@ export function tick(R, dt) {
   q.jolt *= Math.exp(-dt * 13); q.shake *= Math.exp(-dt * 6.5);
   if (q.live || q.wind || W || !q.still) { pose(R); if (!W || W.phase === 'tip') { R.caseGroup.matrix.copy(M); R.caseGroup.matrixWorldNeedsUpdate = true; } q.still = !(q.live || q.wind || W); }
   tickTops(R, dt); tickBits(R, dt); if (W || q.live) notify(R);
-  const want = W && W.phase !== 'fix' || R.dash && R.dash.area === 'room' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want > q.cam ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / .9);
+  const want = W && W.phase !== 'fix' || R.dash && R.dash.area === 'room' ? 1 : W && W.t < 1.2 ? 1 : 0; q.cam = want ? Math.min(1, q.cam + dt / 1.5) : Math.max(0, q.cam - dt / .9);   // (once it's there it stays put: this used to step back and forth every frame, and the whole view shook)
 }
 function tickWreck(R, W, dt) {
   const q = R.q; W.t += dt;
