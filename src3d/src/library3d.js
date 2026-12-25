@@ -26,7 +26,7 @@ const FRONT_Z = D / 2;  // front edge of shelves
 const HOLD_Z = FRONT_Z + 0.55;
 const LANE_Z = FRONT_Z + 1.0;   // thrown books fly up in front of the bookcase, clear of the shelves
 const TOP_Y = Case.TOP;                // the top of the bookcase, where things stand
-const HEAD = 1.33;                 // room left above the shelves for them
+const HEAD = 1.5;                  // room left above the shelves for them
 const LOOK_UP = 2.4;             // how far above the bookcase the view will follow one
 const CASE = 2;                 // collision group for the shelves themselves
 const DIM = .5;                 // how far back in the dark the other books stand when a chip is on
@@ -780,7 +780,7 @@ export function show(id, at) {
 }
 // back onto the pile it came from
 function toHeap(b, now) {
-  const to = b.heapAt || new THREE.Vector3(0, R.floorY + 1, 3), W = R.q.wreck, off = W && W.hidden.includes(b); b.fallen = true; b.rest = b.back = b.fly = null; if (off) { b.grp.visible = b.plate.visible = false; b.state = 'shelf'; return; }
+  const to = b.heapAt || new THREE.Vector3(0, R.floorY + 1, 3), W = R.q.wreck, off = W && W.hidden.includes(b); b.fallen = true; b.fresh = .3; b.rest = b.back = b.fly = null; if (off) { b.grp.visible = b.plate.visible = false; b.state = 'shelf'; return; }
   const T = .6, p = b.grp.position; if (now) { p.copy(to); p.y += .5; b.grp.quaternion.setFromEuler(eTmp.set(-1.4, Math.random(), 0)); } setLoose(b, now ? null : new CANNON.Vec3((to.x - p.x) / T, (to.y - p.y) / T + 13 * T, (to.z - p.z) / T), now ? null : new CANNON.Vec3(-3, 1.5, 1)); wake(2500);
 }
 export function showAt(at) { if (R && R.show) { R.show.at = at; wake(); } }
@@ -974,8 +974,9 @@ function frame(now) {
   // knocked books
   while (R.knock.length) {
     const k = R.knock.shift(); if (k.soft) { Quake.shake(R, k.x, k.y, k.soft); continue; } if (k.p) { Quake.hit(R, k.x, k.y, k.p, k.heavy); continue; } if (k.b.state !== 'shelf') continue;
-    if (k.fell) k.b.fallen = true; const v = k.v; setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
-    if (k.fell) Quake.notify(R); else emitOrder();
+    if (k.fell) { Quake.nudge(R, k.b, clamp(Math.hypot(k.v.x, k.v.y, k.v.z) * .1, .3, 1)); continue; } const v = k.v;   // (one falling past only sets it teetering)
+    setLoose(k.b, new CANNON.Vec3(v.x * .5, v.y * .3 + 1, v.z * .5), new CANNON.Vec3(Math.random() * 3, Math.random() * 3, Math.random() * 3));
+    emitOrder();
   }
   // what you're holding follows your finger, and turns with you
   const hold = R.drag || R.carry;
@@ -1014,10 +1015,10 @@ function frame(now) {
       eTmp.set(b.lean, b.yaw, 0); qTmp.setFromEuler(eTmp); b.restQ.slerp(qTmp, 1 - Math.pow(.0005, dt));
       Quake.place(R, b, dt);
       g.scale.setScalar(lerp(g.scale.x, 1, 1 - Math.pow(.001, dt)));
-      if (b.body) { b.body.position.copy(b.target); b.body.quaternion.copy(qTmp); }
+      if (b.body && b.state === 'shelf') { b.body.position.copy(b.target); b.body.quaternion.copy(qTmp); }
       b.plate.visible = g.visible && !b.back; b.plate.position.set(b.target.x, b.target.y - b.h / 2 - Case.LIP / 2 - .003, D / 2 + .027); if (!R.q.still) { b.plate.position.applyMatrix4(Quake.M); b.plate.quaternion.copy(Quake.MQ); } else b.plate.quaternion.identity();
     } else {
-      b.rest = null;
+      b.rest = null; b.tp = b.tpv = 0;
       b.plate.visible = false;
       if (b.state === 'loose' && b.body) {
         b.grp.position.copy(b.body.position); b.grp.quaternion.copy(b.body.quaternion);
@@ -1156,7 +1157,7 @@ function heapBooks(list, ids, opts) {
   for (const info of list) {
     let b = R.books.get(info.id); const at = b && (b.state === 'loose' || W.hidden.includes(b)) && dmgKey(b.info) !== dmgKey(info) ? { p: b.grp.position.clone(), q: b.grp.quaternion.clone(), slot: b.slot, hid: W.hidden.includes(b) } : null;
     if (at) { if (R.hoop) Hoop.dropReady(R.hoop); W.hidden = W.hidden.filter(q => q !== b); disposeBook(b); R.books.delete(info.id); b = null; }
-    if (!b) { b = makeBook(info); R.books.set(info.id, b); b.fallen = true; b.slot = at ? at.slot : -1; if (at) { b.grp.position.copy(at.p); b.grp.quaternion.copy(at.q); } else b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5, 3 + Math.random() * 2); if (at && at.hid) { b.state = 'shelf'; b.grp.visible = b.plate.visible = false; W.hidden.push(b); } else { setLoose(b); W.moved = true; } }
+    if (!b) { b = makeBook(info); R.books.set(info.id, b); b.fallen = true; b.slot = at ? at.slot : -1; if (at) { b.grp.position.copy(at.p); b.grp.quaternion.copy(at.q); } else b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5, 3 + Math.random() * 2); if (at && at.hid) { b.state = 'shelf'; b.grp.visible = b.plate.visible = false; W.hidden.push(b); } else { setLoose(b); b.fresh = .3; W.moved = true; } }
     else updateBookInfo(b, info);
     b.inG = !!(R.group && R.group.has(b.id)); if (opts.slots && opts.slots[b.id] >= 0) b.slot = opts.slots[b.id];
   }

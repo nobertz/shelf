@@ -1,6 +1,6 @@
 // Cornelius's hammer. You pick it up, carry it and throw it like anything else (library3d.js), but while it's in your hand
 // you can ram it into things: move it back and forth and it strikes at the end of each stroke, as hard as you were going
-// (user, Dec 24: not by tapping). It's the only thing that can bring the bookcase down.
+// (user, Dec 24: not by tapping). It brings the bookcase down far sooner than your knuckles do.
 import * as THREE from 'three';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));

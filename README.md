@@ -1,30 +1,30 @@
-# Shelf: a PDF library and reader for your iPhone
+# Bad Books: a library and reader for your iPhone
 
 All the files in this folder go together. Keep them side by side, with no subfolders.
 
 ## Put it online (free, from your iPhone, about 10 minutes)
 
-1. **Unzip.** In the Files app, tap `Shelf.zip`. You get a `Shelf` folder.
+1. **Unzip.** In the Files app, tap `BadBooks.zip`. You get a `BadBooks` folder.
 2. **Make a repository.** Go to github.com and sign in or create a free account. Tap **+ → New repository** and fill in:
    - Name: `shelf`
    - Set it to **Public**
    - Tick **Add a README file**
    - Tap **Create repository**
-3. **Upload the files.** In the new repository, tap **Add file → Upload files → choose your files**. Open the `Shelf` folder, select all the files, then tap **Commit changes**.
+3. **Upload the files.** In the new repository, tap **Add file → Upload files → choose your files**. Open the `BadBooks` folder, select all the files, then tap **Commit changes**.
 4. **Turn on hosting.** Go to **Settings → Pages**. Under *Build and deployment*, set Source to **Deploy from a branch**, Branch to **main**, and folder to **/ (root)**, then tap **Save**.
    After a minute or two, your app is live at `https://YOUR-USERNAME.github.io/shelf/`.
 5. **Add it to your Home Screen.** Open that link in **Safari**, tap **Share → Add to Home Screen**, keep **Open as Web App** on, and tap **Add**.
-6. **Import books from the Home Screen icon.** Open Shelf from the icon and tap **Import PDFs**. The Home Screen app keeps its own storage, separate from Safari's, so books added in a Safari tab won't appear in it.
+6. **Import books from the Home Screen icon.** Open Bad Books from the icon and tap **Import PDFs**. The Home Screen app keeps its own storage, separate from Safari's, so books added in a Safari tab won't appear in it.
 
 Privacy: only the app's code is public. Your PDFs, highlights and notes stay on your phone and are never uploaded.
 
 ## Updating the app later
 
-Upload the new `index.html` to the same repository, replacing the old one. Then edit `sw.js` and change `shelf-v1` to `shelf-v2` (then v3, and so on) so your phone picks up the change. To load the new version, close Shelf fully and reopen it.
+Upload the new `index.html` to the same repository, replacing the old one. (iPhones keep the name and icon an app was added with, so a new icon only shows when it's added to the Home Screen again.) Then edit `sw.js` and change `shelf-v1` to `shelf-v2` (then v3, and so on) so your phone picks up the change. To load the new version, close Bad Books fully and reopen it.
 
 ## Book formats
 
-Tap **Import Books** and pick files in the Files app. Shelf opens:
+Tap **Import Books** and pick files in the Files app. Bad Books opens:
 
 - **Books:** PDF, EPUB, Kindle books (MOBI, AZW, AZW3, PRC) and FictionBook (FB2).
 - **Documents:** Word (DOCX), OpenDocument (ODT), RTF, plain text (TXT, including Project Gutenberg files), Markdown and web pages (HTML).
@@ -32,7 +32,7 @@ Tap **Import Books** and pick files in the Files app. Shelf opens:
 
 Everything except PDFs and comics is laid out into real book pages, with chapters in Contents (built from the headings when the file has no table of contents), its own cover or a cloth title page, and everything the PDF reader does: search, highlights, notes, bookmarks, ink, and the 3D rooms. **Aa → Text Size and Font** (Serif or Sans) re-lay out the book in place; your place, highlights, bookmarks and torn-out pages move with the text.
 
-Books bought from Kindle or Apple Books are copy-protected (DRM) and can't be opened; Shelf says so when you try. DRM-free books from Project Gutenberg, Standard Ebooks and many indie stores work. Old Word files (.doc) aren't supported; save them as .docx.
+Books bought from Kindle or Apple Books are copy-protected (DRM) and can't be opened; Bad Books says so when you try. DRM-free books from Project Gutenberg, Standard Ebooks and many indie stores work. Old Word files (.doc) aren't supported; save them as .docx.
 
 CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT, see `vendor-unrar-LICENSE.md`).
 
@@ -60,7 +60,7 @@ Press a chip at the top of the Shelf and its books fly to the top shelf in the o
 
 ## Knocking on the bookcase
 
-Tap the wood and the bookcase rocks; hold, then let go, to knock harder. Books jump and fall and things slide off the top, but knocking alone never brings it down. That takes **Cornelius's hammer**: pick it up from his desk like anything else, carry it over, and while you're holding it ram it back and forth into whatever you want to smash. The faster you go, the harder it hits. You can throw it too.
+Tap the wood and the bookcase rocks; hold, then let go, to knock harder. Books teeter and tip off the shelves, and things slide off the top. Keep at it for long enough (45 taps or so, without a long rest) and it works loose, creaks, and finally comes down. **Cornelius's hammer** is much quicker: pick it up from his desk like anything else, carry it over, and while you're holding it ram it back and forth into whatever you want to smash. The faster you go, the harder it hits. You can throw it too.
 
 When the bookcase comes down it stays down, even after you close the app, until you go to **Service**. Cornelius panics, comes running and hammers it back together board by board. Until then you can still read: tap a book on the pile.
 
@@ -74,7 +74,7 @@ You stand in the middle of the library: the Shelf is in front of you, Home's win
 
 ## Picking things up
 
-Books, the globe, the clock, broken boards, the pillows on the window seat and everything on Cornelius's desk can be picked up and thrown: hold and drag. To carry something to another part of the room, hold it against the side of the screen for a second. Put a damaged book on Cornelius's desk and he mends it. At Home, the arrow above the cards slides them out of the way. Chips bring your books back. Pillows, the lamp and everything else stay where they end up until you ask Cornelius to **Tidy Up**, at Service. Throwing things at the bookcase shakes it, but only his hammer brings it down.
+Books, the globe, the clock, the potted plant, broken boards, the pillows on the window seat and everything on Cornelius's desk can be picked up and thrown: hold and drag. To carry something to another part of the room, hold it against the side of the screen for a second. Put a damaged book on Cornelius's desk and he mends it. At Home, the arrow above the cards slides them out of the way. Chips bring your books back. Pillows, the lamp and everything else stay where they end up until you ask Cornelius to **Tidy Up**, at Service. Throwing things at the bookcase shakes it, but only his hammer brings it down.
 
 ## Repairs
 

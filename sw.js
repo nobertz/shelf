@@ -1,28 +1,28 @@
-// Shelf service worker: makes the app open offline.
+// Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v63';
+const VERSION = 'shelf-v64';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png',
-  './icon-512.png',
-  './apple-touch-icon.png',
-  './lib3d.js?v=63',
-  './scene.js?v=63',
-  './books.js?v=63',
-  './stats.js?v=63',
-  './repair.js?v=63',
-  './arrange.js?v=63',
+  './icon-192.png?v=64',
+  './icon-512.png?v=64',
+  './apple-touch-icon.png?v=64',
+  './lib3d.js?v=64',
+  './scene.js?v=64',
+  './books.js?v=64',
+  './stats.js?v=64',
+  './repair.js?v=64',
+  './arrange.js?v=64',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=63',
-  './assets/scene-rain.jpg?v=63',
-  './assets/scene-park.jpg?v=63'
+  './assets/scene-fire.jpg?v=64',
+  './assets/scene-rain.jpg?v=64',
+  './assets/scene-park.jpg?v=64'
 ];
 
 self.addEventListener('install', e => {
