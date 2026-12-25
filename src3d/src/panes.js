@@ -31,7 +31,7 @@ void main(){
 
 // N: {G, glass, WW, WH, WY, Z}, draw() -> {canvas, panes: [{pts, col, clip}], lead(ctx), sheet (the texture)}
 export function createWindow(N, draw, o = {}) {
-  const { G, glass, WW, WH, WY } = N, Z = N.Z; let pic = draw(); const w = pic.canvas.width, h = pic.canvas.height, K = w / WW, broken = new Set(), holes = [];
+  const { G, glass, WW, WH, WY } = N, Z = N.Z; let pic = draw(); const w = pic.canvas.width, h = pic.canvas.height, K = w / WW, broken = new Set(), holes = []; let whole = null;
   const px = (x, y) => [(x / WW + .5) * w, (1 - (y - WY) / WH) * h];
   const out = new THREE.Mesh(glass.geometry, new THREE.ShaderMaterial({ uniforms: { t: { value: 0 } }, vertexShader: 'varying vec3 vP; varying vec3 vC; void main(){ vP = (vec4(position, 1.)).xyz + vec3(0., ' + (WY + WH / 2).toFixed(4) + ', 0.); vC = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz + vec3(0., ' + (WY + WH / 2).toFixed(4) + ', 0.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: SNOW }));
   out.position.set(0, WY + WH / 2, Z - .011); out.visible = false; G.add(out);
@@ -62,7 +62,16 @@ export function createWindow(N, draw, o = {}) {
     count: () => broken.size + (broken.size ? 0 : holes.length),
     state: () => broken.size || holes.length ? { p: [...broken], h: holes.map(q => [...q]) } : null,
     load(s) { if (!s) return; for (const i of s.p || []) if (pic.panes[i]) broken.add(i); holes.push(...(s.h || [])); paint([...broken], holes); },
-    mend() { broken.clear(); holes.length = 0; pic = draw(); out.visible = drift.visible = false; for (const b of bits) b.m.removeFromParent(); bits.length = 0; return pic; },
+    // a bit at a time, nearest the spot he's working on first. Call `ready` once before, as it paints a whole window to copy from
+    ready() { const keep = [...broken], hs = holes.map(q => [...q]); pic = draw(); whole = document.createElement('canvas'); whole.width = w; whole.height = h; whole.getContext('2d').drawImage(pic.canvas, 0, 0); if (keep.length || hs.length) paint(keep, hs); },
+    heal(n, x, y) {
+      if (!whole) return; const g = pic.canvas.getContext('2d'), p = px(x, y), L = [...broken].sort((a, b) => Math.hypot(pic.panes[a].X - p[0], pic.panes[a].Y - p[1]) - Math.hypot(pic.panes[b].X - p[0], pic.panes[b].Y - p[1])).slice(0, n); for (const i of L) { const q = pic.panes[i]; broken.delete(i); g.save(); if (q.clip) q.clip(g); g.beginPath(); q.pts.forEach((v, k) => g[k ? 'lineTo' : 'moveTo'](v[0], v[1])); g.closePath(); g.lineJoin = 'round'; g.clip(); g.drawImage(whole, 0, 0); g.restore(); }
+      if (holes.length) { holes.sort((a, b) => Math.hypot(b[0] - x, b[1] - y) - Math.hypot(a[0] - x, a[1] - y)); const [hx, hy, r] = holes.pop(), [X, Y] = px(hx, hy); g.save(); g.beginPath(); g.arc(X, Y, r * K * 1.25, 0, 7); g.clip(); g.drawImage(whole, 0, 0); g.restore(); const back = [...broken].filter(i => away([X, Y], pic.panes[i].pts) < r * K * 1.3); if (back.length) paint(back, holes); }
+      pic.sheet.needsUpdate = true; return L.length;
+    },
+    // where the damage is, from side to side
+    middle() { const L = [...[...broken].map(i => (pic.panes[i].X / w - .5) * WW), ...holes.map(q => q[0])]; return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 0; },
+    mend() { whole = null; broken.clear(); holes.length = 0; pic = draw(); out.visible = drift.visible = false; for (const b of bits) b.m.removeFromParent(); bits.length = 0; return pic; },
     tick(t, dt) {
       let on = false; if (out.visible) { out.material.uniforms.t.value = t % 2000;
         // a few flakes blow in through the holes, float over the seat and melt

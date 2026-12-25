@@ -60,13 +60,13 @@ Press a chip at the top of the Shelf and its books fly to the top shelf in the o
 
 ## Knocking on the bookcase
 
-Tap the wood and the bookcase rocks; hold, then let go, to knock harder. Books jump and fall and things slide off the top, but knocking alone never brings it down. That takes **Cornelius's hammer**: tap the hammer on his desk to pick it up, and it stays in your hand wherever you turn. Tap to swing it, hold to swing harder, flick to throw it, and tap **Put Down** when you've had enough.
+Tap the wood and the bookcase rocks; hold, then let go, to knock harder. Books jump and fall and things slide off the top, but knocking alone never brings it down. That takes **Cornelius's hammer**: pick it up from his desk like anything else, carry it over, and while you're holding it ram it back and forth into whatever you want to smash. The faster you go, the harder it hits. You can throw it too.
 
-When the bookcase comes down it stays down, even after you close the app, until you go to the Desk. Cornelius panics, comes running and puts it back up in a cloud of dust. Until then you can still read: tap a book on the pile.
+When the bookcase comes down it stays down, even after you close the app, until you go to **Service**. Cornelius panics, comes running and hammers it back together board by board. Until then you can still read: tap a book on the pile.
 
 ## The window
 
-The stained glass at Home breaks where you hit it, with the hammer or anything hard you throw. It's snowing outside. Whatever goes out of the window comes back when you press a chip or visit Cornelius, and he'll mend the glass if you ask him at the Desk.
+The stained glass at Home breaks where you hit it, with the hammer or anything hard you throw. It's snowing outside. Whatever goes out of the window comes back when you press a chip or visit Cornelius, and he'll mend the glass, pane by pane, if you ask him at Service. The lamp can be knocked over as well.
 
 ## One room
 
@@ -78,7 +78,7 @@ Books, the globe, the clock, broken boards, the pillows on the window seat and e
 
 ## Repairs
 
-The **Desk** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, kind man who has a look at it, ducks behind the counter and mends it. He can even fix a heap of ashes. But everything you wreck gets on his nerves: burn, soak, tear and throw enough, or bring the bookcase down, and he starts to twitch, then goes through every bit of damage with a different horrified face and panics (he faints if it's really bad). Leave things alone for a while, or let him mend something, and he calms down again. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
+The **Service** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, kind man who has a look at it, ducks behind the counter and mends it. He can even fix a heap of ashes. But everything you wreck gets on his nerves: burn, soak, tear and throw enough, or bring the bookcase down, and he starts to twitch, then goes through every bit of damage with a different horrified face and panics (he faints if it's really bad). Leave things alone for a while, or let him mend something, and he calms down again. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
 
 Tap **New Book** and choose a file, and Cornelius picks it up from behind the counter and hands it to you. **Read It** opens it straight away. (Import Books is still on the Shelf too.)
 

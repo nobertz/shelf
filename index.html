@@ -543,11 +543,7 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 .hmsg.miss{font-size:30px;color:#d8c19c;text-shadow:0 2px 10px #000}
 .hmsg.show{opacity:1;transform:scale(1)}
 #tabbar .tab{font-size:10px}
-body.opening3d #tool{display:none}
-/* the hammer in your hand, and Cornelius shouting on his way past */
-#tool{position:fixed;left:16px;bottom:calc(var(--sb) + 156px);z-index:12;display:flex;align-items:center;gap:7px;padding:10px 15px 10px 11px;border-radius:21px;background:rgba(42,24,12,.94);border:1px solid rgba(240,196,106,.45)!important;color:var(--gold);font-weight:600;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.45);animation:fade .25s}
-#tool svg{width:20px;height:20px}body:has(#view.desk) #tool{bottom:calc(var(--sb) + 372px)}
-body:has(#view.dimroom) #tool{display:none}body:has(#view.dash:not(.low)) #tool{display:none}body.rescue #tool{display:none}
+/* Cornelius, shouting on his way past */
 #crn{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 88px);max-width:640px;margin:0 auto;padding:22px 20px 16px;border-radius:20px;background:linear-gradient(180deg,rgba(42,24,12,.94),rgba(22,12,6,.96));border:1px solid rgba(240,196,106,.4);box-shadow:0 14px 40px rgba(0,0,0,.6);z-index:11;animation:fade .2s;pointer-events:none}
 #crn.out{opacity:0;transition:opacity .2s}#crn p{margin:0;font:500 19px/1.3 var(--serif);color:#fff4dc}#crn p.nar{font-style:italic;color:var(--ink2);text-align:center}
 .rwin{color:var(--gold)}.rwin svg{width:44px;height:56px}
@@ -622,12 +618,12 @@ body:has(#view.dimroom) #tool{display:none}body:has(#view.dash:not(.low)) #tool{
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=60"></script>
-<script src="books.js?v=60"></script>
-<script src="stats.js?v=60"></script>
-<script src="repair.js?v=60"></script>
-<script src="arrange.js?v=60"></script>
-<script src="lib3d.js?v=60" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=61"></script>
+<script src="books.js?v=61"></script>
+<script src="stats.js?v=61"></script>
+<script src="repair.js?v=61"></script>
+<script src="arrange.js?v=61"></script>
+<script src="lib3d.js?v=61" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -662,7 +658,6 @@ const I={
  sunS:sv('<circle cx="12" cy="12" r="3"/><path d="M12 5v1M12 18v1M5 12h1M18 12h1M7 7l.7.7M16.3 16.3l.7.7M7 17l.7-.7M16.3 7.7l.7-.7"/>',{s:20}),
  sun:sv('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',{s:26}),
  check:sv('<path d="m5 12.5 4.5 4.5L19 7.5"/>',{w:2.6,s:20}),
- hammer:sv('<path d="M13.6 3.2 9 7.8l2.3 2.3-8 8a1.9 1.9 0 0 0 2.7 2.7l8-8 1.9 1.9 5-5-1.7-1.7c-.4-1.9-1.2-3.4-2.4-4.3-.9-.7-2-.9-3.2-.5z"/>',{s:24,w:1.9}),
  window:sv('<path d="M5 21V10a7 7 0 0 1 14 0v11zM5 13h14M12 3v18M5 21h14"/><path d="m14 15 2.4 1.6L15 18.4l-1.6-1z" fill="currentColor"/>',{s:30,w:1.5}),
  plus:sv('<path d="M12 5v14M5 12h14"/>',{w:2.4}),
  desk:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.6" r="3.4"/><path d="M5.9 14.2c0-3 2.6-4.5 6.1-4.5s6.1 1.5 6.1 4.5z"/><path d="M2.6 15.3h18.8c.5 0 .8.4.8.8v.9c0 .5-.3.8-.8.8h-1.1v3.4c0 .5-.3.8-.8.8h-.8c-.5 0-.8-.3-.8-.8v-3.4H6.1v3.4c0 .5-.3.8-.8.8h-.8c-.5 0-.8-.3-.8-.8v-3.4H2.6c-.5 0-.8-.3-.8-.8v-.9c0-.4.3-.8.8-.8z"/></svg>',
@@ -1144,7 +1139,7 @@ function render(){
   renderTabbar();
   if(SET.tab!=='library')L3.want=false;
   const lib3=(SET.tab==='library'&&L3.want)||(SET.tab==='hoops'&&L3.ok)||((SET.tab==='home'||SET.tab==='repair')&&L3.ok);
-  v.classList.toggle('dash',SET.tab==='home');if(SET.tab!=='home')homeLow=false;else if(L3.ok&&Lib3D.holding())homeLow=true;setLow(homeLow);v.classList.toggle('desk',SET.tab==='repair');v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
+  v.classList.toggle('dash',SET.tab==='home');if(SET.tab!=='home')homeLow=false;setLow(homeLow);v.classList.toggle('desk',SET.tab==='repair');v.classList.toggle('over3d',lib3);v.classList.toggle('dimroom',L3.ok&&!lib3);v.classList.toggle('dimfull',L3.ok&&SET.tab!=='home'&&!lib3);
   if(L3.ok&&!R.open){
     const cols=l3Cols();Lib3D.setBooks(l3Books(BOOKS),{cols,wreck:SET.wreck,loose:SET.loose||{},...Arrange.layout(SET.coll,cols)});
     requestAnimationFrame(l3Insets);
@@ -1160,7 +1155,7 @@ function renderTabbar(){
     nb.innerHTML=`<div class="selfoot" style="position:static;flex:1"><button data-s="coll" ${n?'':'disabled'}>${I.folder}Add to…</button><button data-s="want" ${n?'':'disabled'}>${I.plusc}Want to Read</button><button data-s="fin" ${n?'':'disabled'}>${I.checkc}Finished</button><button class="d" data-s="del" ${n?'':'disabled'}>${I.trash}Remove</button></div>`;
     return;
   }
-  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Shelf</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.desk}Desk</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
+  nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Shelf</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.desk}Service</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
 function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
@@ -1294,8 +1289,7 @@ function l3Init(){
       onHoop:(ev,st)=>hoopHud(ev,st),
       onDesk:ev=>Repair.scene(ev),
       onThrow:()=>Repair.rattle('throw'),
-      // the hammer: in your hand, or not
-      onTool:on=>{toolPill(on);if(!on)return;if(SET.tab==='home')setLow(true);Repair.tookHammer();if(!SET.tipHam){SET.tipHam=1;saveSettings();setTimeout(()=>toast('Tap to swing. Hold to swing harder. Flick to throw.',{ms:5200}),700);}},
+      onHammer:()=>{Repair.tookHammer();if(!SET.tipRam){SET.tipRam=1;saveSettings();setTimeout(()=>toast('Keep hold of it and ram it back and forth into things. Or throw it.',{ms:5600}),900);}},
       // the bookcase stays down, and the window stays broken, until Cornelius has seen to them
       onWreck:d=>{SET.wreck=d;saveSettings();},
       onPanes:(d,n)=>{SET.panes=d;saveSettings();if(n)Stats.wreck('panes',n);if(d&&!paneTold){paneTold=1;setTimeout(()=>{if(SET.panes&&!R.open&&SET.tab==='home')toHim('Cornelius can mend that');},1500);}},
@@ -1310,7 +1304,7 @@ function l3Init(){
   }catch(e){console.warn('3D unavailable',e);L3.ok=false;}
   return L3.ok;
 }
-const PLACE={home:'Home',library:'Shelf',repair:'Desk'};
+const PLACE={home:'Home',library:'Shelf',repair:'Service'};
 function edgeGlow(side,k){
   let e=$('#edge');if(!side||!k){if(e)e.classList.remove('on');return;}if(!e){e=el('<div id="edge" aria-hidden="true"><span><b></b></span></div>');document.body.append(e);}
   const t=PLACE[TAB_ORDER[TAB_ORDER.indexOf(SET.tab)+side]];$('b',e).textContent=side<0?`‹ ${t}`:`${t} ›`;e.className=(side<0?'l':'r')+' on';e.style.setProperty('--k',k);
@@ -1321,10 +1315,6 @@ const TOPPLED=['There goes the library','Cornelius heard that','Shelf no more','
 const toHim=t=>toast(t,{ms:6000,action:{label:'Go to Him',on:()=>goTab('repair')}});
 function messTold(m){if(m==='wreck'&&SET.tab==='library'&&L3.want&&!R.open&&!Repair.fixing())toHim('Cornelius can put it back up');}
 let paneTold=0;
-function toolPill(on){
-  let p=$('#tool');if(!on){if(p)p.remove();return;}if(p)return;
-  p=el(`<button id="tool">${I.hammer}Put Down</button>`);p.onclick=()=>Lib3D.dropHammer();document.body.append(p);
-}
 addEventListener('lib3d',()=>{if(!R.open)render();setTimeout(warmRoom,2500);});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
@@ -1337,7 +1327,7 @@ function l3Insets(){
 }
 function ensureFx(){
   const lib=SET.tab==='library';
-  const use=L3.ok&&!R.open;if(R.open&&L3.ok)Lib3D.dropHammer();
+  const use=L3.ok&&!R.open;
   if(lib&&L3.want&&!SET.tipHit){SET.tipHit=1;saveSettings();setTimeout(()=>{if(SET.tab==='library'&&!R.open)toast('Knock on the bookcase. Hold to knock harder',{ms:4200});},900);}
   $('#stage').classList.toggle('on',use);
   if(!use){window.Lib3D&&L3.ok&&Lib3D.setActive(false);return;}
@@ -1369,7 +1359,7 @@ function hoopHud(ev,st){
 }
 
 /* ===== turning to face another part of the room ===== */
-// You stand in the middle of one room (hall.js): the Shelf is north, Home west and the Desk east. Going from one to the next
+// You stand in the middle of one room (hall.js): the Shelf is north, Home west and Cornelius's desk (the Service tab) east. Going from one to the next
 // turns the camera, and the page slides along with it. Only the tabs change section:
 // swiping used to as well, but it got in the way of moving things about (user, Dec 24). Search, Hoops and reduced motion just switch.
 const canSlide=()=>L3.ok&&!REDUCED&&!R.open&&!S.select&&TAB_ORDER.includes(SET.tab);
@@ -1448,7 +1438,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=60)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=61)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{

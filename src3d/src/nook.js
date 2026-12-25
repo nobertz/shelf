@@ -65,9 +65,8 @@ export function createNook(R, H) {
   const loose = []; const pillow = (x, z, col, rz, k = 1, trim = 0xc98a2e) => { const g = new THREE.SphereGeometry(1, 44, 28), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const X = a.getX(i), Y = a.getY(i), t = Math.atan2(Y, X), r = Math.min(1, Math.hypot(X, Y)), e = r * Math.pow(Math.pow(Math.abs(Math.cos(t)), 5) + Math.pow(Math.abs(Math.sin(t)), 5), -.2); a.setXYZ(i, Math.cos(t) * e * .24, Math.sin(t) * e * .225, Math.sign(a.getZ(i)) * .1 * Math.pow(1 - Math.pow(r, 2.6), .7)); } g.computeVertexNormals(); const m = add(g, new THREE.MeshPhysicalMaterial({ color: col, roughness: .85, sheen: 1, sheenColor: new THREE.Color(col).lerp(new THREE.Color(0xffd9a0), .5), sheenRoughness: .45 }), x, .69 + .21 * k, z); m.rotation.set(-.2, 0, rz); m.scale.setScalar(k); loose.push([m, k]);
     for (const s of [-1, 1]) for (const t of [-1, 1]) { const d = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), cloth(trim)); d.position.set(s * .225, t * .21, 0); m.add(d); } };
   pillow(-.8, -.085, 0x2f5a2a, .1); pillow(-.47, -.03, 0xa86e22, -.12, .82, 0x6a2418); pillow(.8, -.085, 0x7a2418, -.1);
-  const bk = new THREE.Group(), page = cloth(0xeeddb8); for (const s of [-1, 1]) { const m = new THREE.Mesh(plank(.19, .024, .26, 'x', s * .095, .016, 0, .01), page); m.rotation.z = s * -.1; m.castShadow = true; bk.add(m); } bk.add(new THREE.Mesh(plank(.41, .01, .285, 'x'), cloth(0x5a1d14, .5))); bk.position.set(.28, .71, -.1); bk.rotation.y = .4; G.add(bk);
   // (they're put in the room first, so their size is right)
-  const props = () => { for (const [m, k] of loose) { const like = { position: m.position.clone(), quaternion: m.quaternion.clone() }; make(R, G, [m], { kind: 'pillow', area: 'nook', mass: .5, soft: true, half: [.21 * k, .195 * k, .085 * k], like }); } make(R, G, [bk], { kind: 'book', area: 'nook', mass: .8 }); };
+  const props = () => { for (const [m, k] of loose) { const like = { position: m.position.clone(), quaternion: m.quaternion.clone() }; make(R, G, [m], { kind: 'pillow', area: 'nook', mass: .5, soft: true, half: [.21 * k, .195 * k, .085 * k], like }); } return make(R, G, lampBits, { kind: 'floorlamp', area: 'nook', fixed: true, mass: 5, snd: 'clang', shapes: [[.17, .025, .17, .025], [.028, .86, .028, .88], [.2, .16, .2, 1.92]] }); };
 
   // shelves of old books on either side
   const rows = [], fr = []; for (const s of [-1, 1]) {
@@ -78,15 +77,11 @@ export function createNook(R, H) {
   add(merge(fr), dark); G.add(bookRows(rows, 12));
 
   // floor lamp
-  const lx = -1.36, lz = .5, ly = 1.8; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.02, .12], [.0145, .2], [.0145, .8], [.03, .82], [.034, .845], [.02, .87], [.0135, .9], [.0135, 1.66], [.024, 1.68], [.01, 1.72], [0, 1.72]], 36), brass, lx, 0, lz);
+  const lx = -1.36, lz = .5, ly = 1.8; add(lathe([[0, 0], [.17, 0], [.178, .012], [.165, .026], [.12, .034], [.05, .05], [.03, .08], [.02, .12], [.0145, .2], [.0145, .8], [.03, .82], [.034, .845], [.02, .87], [.0135, .9], [.0135, 1.66], [.024, 1.68], [.01, 1.72], [0, 1.72]], 36), brass, lx, 0, lz); const lampBits = [G.children[G.children.length - 1]];
   const sg = new THREE.CylinderGeometry(.13, .255, .32, 96, 6, true), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) { const a = Math.atan2(sp.getZ(i), sp.getX(i)), r = Math.hypot(sp.getX(i), sp.getZ(i)), v = sp.getY(i) / .32 + .5, k = r * (1 + .022 * Math.sin(a * 32)) - .03 * Math.sin(v * Math.PI); sp.setX(i, Math.cos(a) * k); sp.setZ(i, Math.sin(a) * k); } sg.computeVertexNormals();
   const shade = add(sg, new THREE.MeshStandardMaterial({ color: 0xe8b56a, emissive: 0xffa24a, emissiveIntensity: 1.5, side: THREE.DoubleSide, roughness: .9 }), lx, ly + .12, lz, false); const rim = add(merge([new THREE.TorusGeometry(.254, .0075, 8, 64), new THREE.TorusGeometry(.13, .006, 8, 48).translate(0, 0, .32)]), brass, lx, ly - .04, lz, false); rim.rotation.x = -Math.PI / 2;
   const fg = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; fg.push(new THREE.CylinderGeometry(.0028, .004, .045, 5).translate(Math.cos(a) * .254, -.028, Math.sin(a) * .254)); } add(merge(fg), cloth(0xc98a2e), lx, ly - .04, lz, false);
-  const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa850, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(2.3, 2.3, 1); lampGlow.position.set(lx, ly + .1, lz + .06); G.add(lampGlow);
-  // candles on the sill
-  for (const [x, h] of [[-.62, .2], [-.5, .12], [.66, .16]]) { add(lathe([[0, 0], [.042, 0], [.046, .008], [.03, .014], [.02, .02], [0, .02]], 24), brass, x, WY + .005, -.3); const c = candle(lights, glowTex, h, .021, .7); c.position.set(x, WY + .02, -.3); G.add(c); }
-
-
+  const lampGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa850, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending })); lampGlow.scale.set(2.3, 2.3, 1); lampGlow.position.set(lx, ly + .1, lz + .06); G.add(lampGlow); lampBits.push(...G.children.slice(G.children.indexOf(lampBits[0]) + 1));   // (it can be knocked over)
   // the spiral staircase: wooden treads round an iron column, tied together by a curved board under their ends, with a
   // plain iron railing that starts from a post on the floor
   const st = new THREE.Group(); st.position.set(1.2, 0, .85); G.add(st); const nS = 22, rise = .185, turn = .3, R0 = .58, A0 = 3.3, steps = [], irons = [new THREE.CylinderGeometry(.05, .05, nS * rise + 1, 24).translate(0, (nS * rise + 1) / 2, 0)];
@@ -110,11 +105,14 @@ export function createNook(R, H) {
 
   let first = true; const win = createWindow({ G, glass, WW, WH, WY, Z: -.6 }, () => { const t = first ? glassTex() : glassTex(true); first = false; glass.material.map = pool.material.map = t; return { ...t.userData, sheet: t }; }, { dot: H.dotTex, scale: H.scale });
 
-  return { G, props, win, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lamp2: new THREE.Vector3(.3, 1.6, .7) };
+  const N = { G, props: () => { N.lampT = props(); }, win, hit: 0, rays, halo, lampGlow, shade, lights, pose: { p: new THREE.Vector3(.05, 1.28, FROM), t: new THREE.Vector3(0, .16, -.6) }, lampPos: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampUp: new THREE.Vector3(lx + .12, ly + .1, lz + .25), lampT: null, out: 0, lamp2: new THREE.Vector3(.3, 1.6, .7) }; return N;
 }
+const w1 = new THREE.Vector3();
 export function nookTick(N, t, dt = 0) {
   N.rays.children.forEach((m, i) => { m.material.uniforms.k.value = .085 + Math.sin(t * .35 + i * 1.9) * .03; }); flicker(N.lights, t); N.halo.material.opacity = .22 + Math.sin(t * .4) * .04;
   const on = N.win.tick(t, dt);
   if (N.hit > 0) { N.hit = Math.max(0, N.hit - .035); N.halo.material.opacity += N.hit * .3; }   // (something hit the glass)
-  const f = .94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012; N.lampGlow.material.opacity = .8 * f; N.shade.material.emissiveIntensity = 1.5 * f; return on;
+  // the light goes with the lamp when it's knocked over, and flickers as it lands
+  const T = N.lampT; if (T && T.state !== 'home') { N.out += dt; N.G.worldToLocal(N.shade.getWorldPosition(w1)); w1.x += .06; w1.y = Math.max(.3, w1.y + .08); w1.z += .22; N.lampPos.lerp(w1, .35); } else { N.out = 0; N.lampPos.copy(N.lampUp); }
+  const f = (N.out > .25 && N.out < 1.7 && Math.sin(t * 43) + Math.sin(t * 71) > .35 ? .25 : 1) * (.94 + Math.sin(t * 6.1) * .02 + Math.sin(t * 11.7) * .012); N.flick = f; N.lampGlow.material.opacity = .8 * f; N.shade.material.emissiveIntensity = 1.5 * f; return on;
 }

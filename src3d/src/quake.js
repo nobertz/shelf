@@ -199,11 +199,11 @@ export function tidy(R) {
   const q = R.q; if (q.wreck) { H.tidyThings(); return; } q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null; putBack(R);
 }
 // up it goes again (only Cornelius does this)
-export function fix(R) {
+export function fix(R, span = 1.3) {
   const q = R.q, W = q.wreck; q.v = q.th = q.pv = q.ph = 0; q.weak = 0; q.wind = null;
   if (W) {
     if (W.phase !== 'heap') return false; H.drop(); W.phase = 'fix'; W.t = 0; const order = { plinth: 0, post: 1, back: 2, shelf: 3, crown: 4, sconce: 5 };
-    W.pieces.sort((a, b) => order[a.kind] - order[b.kind] || a.at.y - b.at.y).forEach((p, i) => { R.world.removeBody(p.body); p.p0 = p.mesh.position.clone(); p.q0 = p.mesh.quaternion.clone(); p.wait = i * Math.min(.075, 1.3 / W.pieces.length); p.set = false; });
+    W.pieces.sort((a, b) => order[a.kind] - order[b.kind] || a.at.y - b.at.y).forEach((p, i) => { R.world.removeBody(p.body); p.p0 = p.mesh.position.clone(); p.q0 = p.mesh.quaternion.clone(); p.wait = i * Math.min(span > 2 ? 9 : .075, span / W.pieces.length); p.set = false; });
     for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.sleep(); say(R, 'whoosh', 1); H.wake(6000); return true;
   }
   return false;

@@ -1,4 +1,4 @@
-// The Desk: Cornelius's lines, his nerves, and the order things happen in when you bring him a book or ask him for one.
+// The Service tab: Cornelius's lines, his nerves, and the order things happen in when you bring him a book or ask him for one.
 // How he looks and moves is in src3d/src/librarian.js (through Lib3D.desk...). Uses index.html's globals.
 const Repair=(()=>{
   const NAME='Cornelius';
@@ -89,7 +89,7 @@ const Repair=(()=>{
     tidied:[['You left a few things lying about. I’ve popped them back.','I’ve just been round and tidied up. No trouble at all.'],['I found things on the FLOOR. They’re back now.','I’ve put it all away again. ALL of it.'],['There were books EVERYWHERE! I’ve only just finished!','Do you know how LONG that took to tidy?']],
     minetoo:['And I’ll be having my hammer back, thank you.'],
     run:['Coming through! Mind out! COMING THROUGH!','Nobody touch ANYTHING! I’m coming!','Hold on, books! HOLD ON!'],
-    fixing:['(hammering, sawing, one small scream)','(hammering. “Ow.” More hammering)','(“not THAT way up! THAT way up!”)'],
+    fixing:['(“left a bit… left a bit… THERE.”)','(hammering. “Ow.” More hammering)','(“not THAT way up. THAT way up.”)','(humming, with nails in his mouth)'],
     stands:['There. Solid as a rock. Nobody breathe on it.','Phew. Good as new. Please don’t lean on it.','All standing! I’m going back to sit down.'],
     snug:['There. Snug again. Mind it, please.','Every piece back where it was. Phew.','No more snow on the cushions. There.'],
     // when you ask him for a new book
@@ -157,7 +157,7 @@ const Repair=(()=>{
     const pn=SET.panes&&L3.ok?(SET.panes.p||[]).length||1:0;
     const l=broken(),key=l.length||pn?'hello':'clean',lv=level(),came=away;away=!L3.ok;
     if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=w?WHY[q.why][lv-1]:pick(key);if(came&&L3.ok&&!SET.wreck&&Lib3D.tidyUp()>1)say=pick('tidied');saidFor=key;}
-    v.innerHTML=`<div class="hdr"><h1 class="big">Desk</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
+    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
     if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
   // back to standing about, in a moment
@@ -306,13 +306,13 @@ const Repair=(()=>{
     const me=++run,home=area==='nook';now={id:null};fixing=area;fast=false;clearTimeout(pokeT);pokeT=0;const lv=level();panel();
     try{
       await ready(me);D('deskMood',home&&!lv?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(420,me);
-      await speak(pick(home?'draught':'ohno'),me,{pitch:1.25,cls:home?'':'mad',auto:700});if(L3.ok&&Lib3D.holding()){D('deskMood','startled');Lib3D.dropHammer();await speak(pick('minetoo'),me,{pitch:1.1,auto:600});}
+      await speak(pick(home?'draught':'ohno'),me,{pitch:1.25,cls:home?'':'mad',auto:700});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:600});}
       hush();D('deskDuck');await wait(320,me);
     }catch(e){if(now&&me===run)leave();fixing='';if(e!==gone)console.error(e);return;}
     // (from here on it's nothing to do with the page: going to another part of the room just finishes the job)
     now=null;tapped=null;$('#rpDlg')?.remove();const tab=home?'home':'library';if(!home&&SET.view==='list'){SET.view='shelf';}
     goTab(tab);if(home)setLow(true);document.body.classList.add('rescue');const p=Lib3D.dash(area);crn(pick('run'));mutter(7,1.4);
-    const w1=setTimeout(()=>{if(fixing===area)crn(pick('fixing'));},1500);const seen=await p;clearTimeout(w1);
+    const w1=setTimeout(()=>{if(fixing===area)crn(pick('fixing'));},2100);const seen=await p;clearTimeout(w1);
     fixing='';document.body.classList.remove('rescue');rattle('fixed');Stats.wreck('fixed');
     if(seen){setTimeout(()=>{if(!fixing)crn('');},1500);}else crn('');
     if(home)SET.panes=null;else SET.wreck=null;saveSettings();window.render();

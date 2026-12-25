@@ -503,52 +503,48 @@ function holdPoint(x, y, out = new THREE.Vector3(), nook = 14) {
   return out.copy(ray.ray.origin).addScaledVector(ray.ray.direction, (d || 10) / Math.max(.3, ray.ray.direction.dot(camD)));
 }
 // Whatever is under your finger that can be picked up, besides a book standing on the shelf: {kind, ref, o, d}
-function pickAny(x, y, slack = 32) {
+function pickAny(x, y, slack = 32, all) {
   const L = [], area = R.view, here = o => Things.areaOf(o.getWorldPosition(tmpV)) === area;
   for (const b of R.books.values()) if (b.state === 'loose' && b.grp.visible && !b.thru && !b.ash && !b.ate && here(b.grp)) L.push({ kind: 'book', ref: b, o: b.grp });
-  for (const t of R.tops) if (!t.gone && !t.back && !t.outside && !t.thru && here(t.grp)) L.push({ kind: 'top', ref: t, o: t.grp });
-  for (const t of Things.list(R)) if (t.state !== 'back' && !t.outside && !t.thru && !(R.tool && R.tool.t === t) && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
-  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); let best = null; for (const q of L) { const h = ray.intersectObject(q.o, true)[0]; if (h && (!best || h.distance < best.d)) best = { ...q, d: h.distance }; }
+  for (const t of R.tops) if (!t.gone && !t.back && !t.held && !t.outside && !t.thru && here(t.grp)) L.push({ kind: 'top', ref: t, o: t.grp });
+  for (const t of Things.list(R)) if (t.state !== 'back' && t.state !== 'held' && !t.outside && !t.thru && (all || !t.fixed) && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
+  screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); let best = null; for (const q of L) { const h = ray.intersectObject(q.o, true).find(h => h.object.isMesh); if (h && (!best || h.distance < best.d)) best = { ...q, d: h.distance }; }
   const w = area === 'room' && Quake.pickPiece(R, ray); if (w && (!best || w.d < best.d)) best = { kind: 'board', ref: w.p, o: w.p.mesh, d: w.d }; if (best || !slack) return best;
   // (small things and far away ones are easy to miss)
   const r = R.canvas.getBoundingClientRect(); let bd = slack; for (const q of L) { q.o.getWorldPosition(tmpV).project(R.camera); const d = Math.hypot((tmpV.x + 1) / 2 * r.width + r.left - x, (1 - tmpV.y) / 2 * r.height + r.top - y); if (d < bd) { bd = d; best = { ...q, d: 1e3 }; } } return best;
 }
 function grab(p) { clearTimeout(p.timer); if (R.pan || R.ptr !== p) return; if (p.book) { startHold(p); return; } if (p.any) p.any.kind === 'book' ? (p.book = p.any.ref, startHold(p)) : startCarry(p); }
-// With the hammer in your hand a tap swings it, holding winds it up, a flick throws it, and a slow drag still scrolls
-const toolOn = () => R.tool && R.active && !R.opening && !R.show && R.view !== 'hoops' && VIEW[R.mode] === R.view;
-function toolDown(e) { R.canvas.setPointerCapture?.(e.pointerId); if (R.pan) return; const p = R.ptr = { id: e.pointerId, tool: true, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), hist: [], mode: 'pending' }; R.scrollVel = 0; R.scrollTo = null; p.timer = setTimeout(() => { if (R.ptr === p && p.mode === 'pending') { p.mode = 'wind'; Hammer.windUp(R, p.x, p.y); wake(4000); } }, 180); }
-function toolMove(p, e) {
-  const d = Math.hypot(e.clientX - p.sx, e.clientY - p.sy); if (d > (p.mode === 'wind' ? 26 : 10) && p.mode !== 'drag') { clearTimeout(p.timer); p.mode = 'drag'; Hammer.relax(R); }
-  if (p.mode === 'drag' && performance.now() - p.t > 170 && R.view === 'room' && !Quake.wrecked(R)) R.scroll = clamp(R.scroll - (e.clientY - p.y) * R.wpp, R.scrollMin - .4, R.scrollMax + .4); p.x = e.clientX; p.y = e.clientY;
-}
-function toolUp(p, e, v) {
-  R.cb.onTouchWood && R.cb.onTouchWood(); if (e.type === 'pointercancel') { Hammer.relax(R); return; }
-  if (p.mode !== 'drag') { Hammer.swing(R, p.x, p.y); return; } if (Math.hypot(v.vx, v.vy) > 650) throwHammer(e.clientX, e.clientY, v);
-}
-function throwHammer(x, y, v) {
-  const t = Hammer.drop(R); if (!t) return; holdPoint(x, y, t.grp.position); t.struck = -9; const far = R.view === 'room' && !Quake.wrecked(R); Things.loosen(R, t, Things.aim(R, t.grp.position, x, y, v, far ? 1 | 2 | 4 : 4), Things.spin(R, 1.5)); R.cb.onThump && R.cb.onThump('whoosh', 1); wake(3000);
-}
-// what the hammer lands on. p: 1 for a tap, 3 for all you've got
-function hammerHit(x, y, p) {
-  const boom = (k, v) => R.cb.onThump && R.cb.onThump(k, v), any = pickAny(x, y, 0); screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); const d = ray.ray.direction, r = () => Math.random() - .5; wake(2500); navigator.vibrate && navigator.vibrate(Math.round(8 + p * 9));
-  const wreck = R.view === 'room' && Quake.wrecked(R); if (wreck) { Quake.pokeHeap(R, ray, .8 + p * .8); boom('whack', .4 + p * .3); return; }
-  const send = q => { const vel = new CANNON.Vec3(d.x * (6 + 7 * p) + r() * 3, Math.max(2, d.y * 8) + 2.5 * p, d.z * (6 + 7 * p) + r() * 3), ang = new CANNON.Vec3(r() * 14, r() * 14, r() * 14); if (q.kind === 'thing') { Things.take(R, q.ref); Things.loosen(R, q.ref, vel, ang); } else if (q.kind === 'top') { Quake.takeTop(R, q.ref); Quake.letTop(R, q.ref, vel.toArray(), ang.toArray()); if (q.ref.breaks) q.ref.smash = true; } else { q.ref.fly = null; setLoose(q.ref, vel, ang); q.ref.coverVel += .5; } boom('whack', .35 + p * .25); };
+// What the hammer lands on. p: how hard, from .6 to 3. dx, dy: which way it was going on the screen
+function hammerHit(x, y, p, dx = 0, dy = 0) {
+  const boom = (k, v) => R.cb.onThump && R.cb.onThump(k, v), any = pickAny(x, y, 0, true); screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); wake(2500); navigator.vibrate && navigator.vibrate(Math.round(6 + p * 8));
+  if (R.view === 'room' && Quake.wrecked(R)) { Quake.pokeHeap(R, ray, .8 + p * .8); boom('whack', .4 + p * .3); return; }
   if (R.view === 'room') {
-    const book = pickBook(x, y), w = worldAt(x, y, FRONT_Z), side = R.caseW / 2 + SIDE + .12; if (any && any.kind !== 'book' && !(book && pickBook.d < any.d)) { send(any); if (any.kind === 'top') Quake.hit(R, w.x, R.caseTop, p * .5, true); return; }
-    if (Math.abs(w.x) < side && w.y < R.caseTop + .45 && w.y > R.floorY) { if (book && book.state === 'loose') send({ kind: 'book', ref: book }); else if (book && !book.ash && !book.ate) Quake.drop(R, book, 1 + p); Quake.hit(R, clamp(w.x, -side, side), w.y, .7 + p * .85, true); return; }
-    if (book && book.state === 'loose') { send({ kind: 'book', ref: book }); return; } boom('thud', .5 + p * .25); return;
+    const book = pickBook(x, y), w = worldAt(x, y, FRONT_Z), side = R.caseW / 2 + SIDE + .12; if (any && any.kind !== 'book' && !(book && pickBook.d < any.d)) { bat(any, p, dx, dy); if (any.kind === 'top') Quake.hit(R, w.x, R.caseTop, p * .4, true); return; }
+    if (Math.abs(w.x) < side && w.y < R.caseTop + .45 && w.y > R.floorY) { if (book && book.state === 'loose') bat({ kind: 'book', ref: book }, p, dx, dy); else if (book && !book.ash && !book.ate && p > .9) Quake.drop(R, book, p); Quake.hit(R, clamp(w.x, -side, side), w.y, .2 + p * .34, true); return; }
+    if (book && book.state === 'loose') { bat({ kind: 'book', ref: book }, p, dx, dy); return; } if (w.y < R.caseTop + 2 || p > 1.5) boom('thud', .4 + p * .25); return;
   }
-  if (any) { send(any); return; }
+  if (any) { bat(any, p, dx, dy); return; }
   if (R.view === 'nook') {
-    const G = R.nook.G, o = G.worldToLocal(tmpV.copy(ray.ray.origin)).clone(), q = G.worldToLocal(tmpV.copy(ray.ray.origin).add(d)).sub(o), t = (-.6 - o.z) / q.z, px = o.x + q.x * t, py = o.y + q.y * t; if (R.nook.win.inside(px, py, -.02)) { Things.shatter(R, px, py, .012 + .085 * (p - 1), p > 1.7 ? .05 * p : 0); return; }
-    boom(py < .75 && Math.abs(px) < 1.3 && py > .3 ? 'thump' : 'thud', .4 + p * .25); return;
+    const [px, py] = onWindow(); if (R.nook.win.inside(px, py, -.02)) { Things.shatter(R, px, py, .012 + .07 * (p - .6), p > 1.5 ? .05 * p : 0); return; }
+    boom(py < .75 && Math.abs(px) < 1.3 && py > .3 ? 'thump' : 'thud', .3 + p * .25); return;
   }
-  if (ray.intersectObject(R.desk.man, true).length) { boom('whoosh', 1); R.cb.onDesk && R.cb.onDesk('dodge'); return; }
-  boom('whack', .4 + p * .3); for (const t of Things.list(R)) if (t.area === 'desk' && t.state === 'home') t.hop = { v: 2 + p * 1.7, y: 0, r: r() * 3 }; R.cb.onDesk && R.cb.onDesk('slam');
+  const now = R.time; if (ray.intersectObject(R.desk.man, true).length) { boom('whoosh', 1); if (now - (R.dodged || -9) > 1.6) { R.dodged = now; R.cb.onDesk && R.cb.onDesk('dodge'); } return; }
+  boom('whack', .4 + p * .3); for (const t of Things.list(R)) if (t.area === 'desk' && t.state === 'home') t.hop = { v: 1.6 + p * 1.7, y: 0, r: (Math.random() - .5) * 3 }; if (now - (R.slammed || -9) > 1.6) { R.slammed = now; R.cb.onDesk && R.cb.onDesk('slam'); }
+}
+// (`ray` is already pointing the right way)
+function onWindow() { const G = R.nook.G, o = G.worldToLocal(tmpV.copy(ray.ray.origin)).clone(), q = G.worldToLocal(tmpV.copy(ray.ray.origin).add(ray.ray.direction)).sub(o), t = (-.6 - o.z) / q.z; return [o.x + q.x * t, o.y + q.y * t]; }
+// something loose goes flying, the way the hammer was going and away from you
+function bat(q, p, dx, dy) {
+  const d = ray.ray.direction, e = R.camera.matrixWorld.elements, r = () => Math.random() - .5, s = 5 + 6 * p, a = .6 * s; const vel = new CANNON.Vec3(d.x * a + e[0] * dx * s + r() * 2, d.y * a * .3 - dy * s * .7 + 2 + 1.6 * p, d.z * a + e[2] * dx * s + r() * 2), ang = new CANNON.Vec3(r() * 14, r() * 14, r() * 14); R.cb.onThump && R.cb.onThump('whack', .35 + p * .25);
+  if (q.kind === 'thing') { if (q.ref.fixed) { Things.tip(R, q.ref, vel); return; } if (q.ref.kind === 'hammer') return; Things.take(R, q.ref); Things.loosen(R, q.ref, vel, ang); } else if (q.kind === 'top') { Quake.takeTop(R, q.ref); Quake.letTop(R, q.ref, vel.toArray(), ang.toArray()); if (q.ref.breaks) q.ref.smash = true; } else if (q.kind === 'book') { q.ref.fly = null; setLoose(q.ref, vel, ang); q.ref.coverVel += .5; } wake(2500);
+}
+// on its way past, it knocks loose things flying and goes through glass
+function hammerBrush(x, y, p, dx, dy) {
+  if (R.view === 'room' && Quake.wrecked(R)) return false; const any = pickAny(x, y, 0, true); if (any && any.kind !== 'board') { screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); if (any.kind === 'thing' && any.ref.fixed && (any.ref.state !== 'home' || p < 1.7)) return false; bat(any, p * .8, dx, dy); return true; }
+  if (R.view !== 'nook' || p < 1.3) return false; screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); const [a, b] = onWindow(); if (!R.nook.win.inside(a, b, .01)) return false; return Things.shatter(R, a, b, .012 + .04 * (p - 1), 0, true) > 0;
 }
 function onDown(e) {
   if (R.drag || R.carry || R.dash) return;   // (one thing at a time)
-  if (toolOn()) { toolDown(e); return; }
   if (R.active && R.view === 'hoops' && R.mode === 'hoops' && R.hoop && !R.xfading) {
     R.canvas.setPointerCapture?.(e.pointerId); R.hptr = { id: e.pointerId, sx: e.clientX, sy: e.clientY };
     Hoop.hoopDown(R.hoop, e.clientX, e.clientY, e.timeStamp); return;
@@ -580,7 +576,7 @@ function onDown(e) {
 }
 function onMove(e) {
   if (R.hptr && R.hptr.id === e.pointerId) { Hoop.hoopMove(R.hoop, e.clientX, e.clientY, e.timeStamp); return; }
-  const p = R.ptr; if (!p || p.id !== e.pointerId) return; if (p.tool) { p.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now() }); while (p.hist.length > 24) p.hist.shift(); toolMove(p, e); return; }
+  const p = R.ptr; if (!p || p.id !== e.pointerId) return;
   const now = e.timeStamp || performance.now();
   p.hist.push({ x: e.clientX, y: e.clientY, t: now }); while (p.hist.length > 24) p.hist.shift();
   const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
@@ -610,8 +606,7 @@ function onUp(e) {
     Hoop.hoopUp(R.hoop, e.clientX, e.clientY, hoopEvt, e.timeStamp); return;
   }
   const p = R.ptr; if (!p || p.id !== e.pointerId) return; R.ptr = null; clearTimeout(p.timer);
-  const v = fingerVel(p, e.timeStamp || performance.now()); if (p.tool) { toolUp(p, e, v); return; }
-  if (p.mode === 'pending' && e.type !== 'pointercancel' && p.any && p.any.kind === 'thing' && p.any.ref.kind === 'hammer') { R.cb.onTouchWood && R.cb.onTouchWood(); Hammer.equip(R, p.any.ref); return; }
+  const v = fingerVel(p, e.timeStamp || performance.now());
   if (p.homeOnly && p.any && p.mode === 'pending') { if (e.type !== 'pointercancel') { R.cb.onTouchWood && R.cb.onTouchWood(); const a = p.any; if (a.kind === 'thing') Things.poke(R, a.ref); else if (a.ref.body) { a.ref.body.wakeUp(); a.ref.body.velocity.set(0, 6, 0); a.ref.body.angularVelocity.set(Math.random() * 5, 2, Math.random() * 5); } wake(1500); } return; }
   if (p.desk && p.mode === 'pending') { ray.setFromCamera((screenToNdc(e.clientX, e.clientY), ndc), R.camera); R.cb.onDesk && R.cb.onDesk(ray.intersectObject(R.desk.head, true).length ? 'poke' : 'tap'); return; }
   if (p.mode === 'pending') {
@@ -688,23 +683,23 @@ function startCarry(p) {
   const a = p.any, o = a.o; p.mode = 'hold'; const was = a.kind === 'thing' ? a.ref.state : a.kind === 'top' ? (a.ref.out ? 'loose' : 'home') : 'loose';
   if (a.kind === 'thing') Things.take(R, a.ref); else if (a.kind === 'top') Quake.takeTop(R, a.ref); else Quake.takePiece(R, a.ref); a.ref.fly = null; a.ref.lost = a.ref.pass = 0;
   // it's held upright and facing you. A board stays at the angle it was lying, and an open book is tipped up so you can see it
-  const q0 = new THREE.Quaternion(); if (a.kind === 'board') q0.setFromEuler(eTmp.set(0, -R.camera.rotation.y, 0)).multiply(o.quaternion); else if (a.ref.kind === 'book') q0.setFromEuler(eTmp.set(.7, .3, 0));
+  const q0 = new THREE.Quaternion(); if (a.kind === 'board') q0.setFromEuler(eTmp.set(0, -R.camera.rotation.y, 0)).multiply(o.quaternion); else if (a.ref.kind === 'book') q0.setFromEuler(eTmp.set(.7, .3, 0)); else if (a.ref.kind === 'hammer') { q0.setFromEuler(eTmp.set(0, 1.05, 0)); a.ram = null; R.cb.onHammer && R.cb.onHammer(); }
   R.carry = { ...a, was, q0, goal: holdPoint(p.x, p.y), sx: p.x, sy: p.y, x0: p.sx, y0: p.sy, at0: o.position.clone() }; R.edge = { side: 0, t: 0, armed: false };
   R.cb.onHold && R.cb.onHold(true); navigator.vibrate && navigator.vibrate(8); Quake.notify(R); wake();
 }
 function endCarry(x, y, v) {
   const c = R.carry, t = c.ref, pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
-  const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
-  if (t.kind === 'hammer') { if (speed > 500) { t.state = 'held'; R.tool = { t, k: 1 }; throwHammer(x, y, v); } else Hammer.equip(R, t); return; }
+  const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (t.heavy) Hammer.lift(c.o, 0); if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
+  if (t.heavy && R.w.nook) pos.sub(R.camera.position).multiplyScalar(1 + (14 / NEAR - 1) * R.w.nook).add(R.camera.position);   // (it was held closer than other things)
   if (still && c.was === 'home') { if (c.kind === 'top') Quake.setTop(R, t, t.x); else Things.sendHome(R, t); return; }
   if (speed > 500) {
-    R.cb.onThrow && R.cb.onThrow(); if (R.view === 'room' && !Quake.wrecked(R)) { const f = flight(pos, v); go(f.vel, f.ang); swingOut(t); } else go(Things.aim(R, pos, x, y, v), Things.spin(R, Math.min(1.4, speed / 2200)));
+    R.cb.onThrow && R.cb.onThrow(); if (R.view === 'room' && !Quake.wrecked(R)) { const f = flight(pos, v); if (t.heavy) { f.vel.z = -7 - Math.min(12, speed * .005); t.struck = -9; } go(f.vel, f.ang); if (!t.heavy) swingOut(t); } else go(Things.aim(R, pos, x, y, v), Things.spin(R, Math.min(1.4, speed / 2200)));
   } else if (onTop(pos, half.y)) { if (c.kind === 'top') Quake.setTop(R, t, pos.x); else go(new CANNON.Vec3(), new CANNON.Vec3()); }
   else go(new CANNON.Vec3(0, -1, 0), new CANNON.Vec3());
 }
 // Held against the side of the screen for a second, it takes you round to the next part of the room (user, Dec 24: the
 // wait is there so it never happens by accident). You have to come away from the edge before it can turn you again
-const EDGE = 34, EDGE_T = 1;
+const EDGE = 34, EDGE_T = 1, NEAR = 9;   // (NEAR: how far away the hammer is held at Home, so it isn't tiny)
 function tickEdge(dt) {
   const h = R.drag || R.carry, E = R.edge; if (!E) return; const i = Hall.LINE.indexOf(R.view), W = R.canvas.clientWidth; let side = h && !R.pan && i >= 0 ? (h.sx < EDGE ? -1 : h.sx > W - EDGE ? 1 : 0) : 0; if (side && !Hall.LINE[i + side]) side = 0;
   if (!side) { if (h && !R.pan && h.sx >= EDGE && h.sx <= W - EDGE) E.armed = true; E.t = 0; } else if (E.armed) { if (E.side !== side) E.t = 0; E.side = side; E.t += dt; }
@@ -806,7 +801,7 @@ export function putBack(now) {
 
 /* ---------------- opening animation ---------------- */
 function startOpen(id) {
-  if (R.dash) finishDash(); Hammer.putBack(R); const pile = R.books.get(id); if (pile && Quake.wrecked(R)) { if (!pile.grp.visible) { pile.grp.visible = true; pile.grp.position.copy(R.camera.position).add(tmpV.set(0, -4, -6).applyQuaternion(R.camera.quaternion)); } else if (!R.show) pile.heapAt = pile.grp.position.clone(); } if (pile && pile.outside) { pile.outside = false; pile.grp.visible = true; }
+  if (R.dash) finishDash(); if (R.carry) letGo(); const pile = R.books.get(id); if (pile && Quake.wrecked(R)) { if (!pile.grp.visible) { pile.grp.visible = true; pile.grp.position.copy(R.camera.position).add(tmpV.set(0, -4, -6).applyQuaternion(R.camera.quaternion)); } else if (!R.show) pile.heapAt = pile.grp.position.clone(); } if (pile && pile.outside) { pile.outside = false; pile.grp.visible = true; }
   const b = R.books.get(id); if (!b || R.opening) return Promise.resolve(false);
   if (b.fallen) { b.fallen = false; Quake.notify(R); } b.back = null; b.rest = null;
   return new Promise(res => {
@@ -943,7 +938,7 @@ function frame(now) {
   R.raf = requestAnimationFrame(frame);
   const wantView = VIEW[R.mode] || 'room', gap = now - (R.last || now - 34);
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
-  if (Things.awake(R)) awake = true; if (R.tool && R.tool.k < 1 || R.dash) awake = true;
+  if (Things.awake(R)) awake = true; if (R.dash) awake = true;
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.carry || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
   const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
@@ -991,21 +986,25 @@ function frame(now) {
   // what you're holding follows your finger, and turns with you
   const hold = R.drag || R.carry;
   if (hold) {
-    const b = R.drag && R.drag.b, g = b ? b.grp : hold.o; holdPoint(hold.sx, hold.sy, hold.goal);
+    const b = R.drag && R.drag.b, g = b ? b.grp : hold.o, ham = !b && hold.ref.heavy, pn = ham && hold.punch || 0; holdPoint(hold.sx, hold.sy, hold.goal, ham ? NEAR : 14);
+    // (the hammer: your finger's on the handle, and a blow lunges forward and tips the head over)
+    if (ham) hold.goal.add(tmpV.set(0, Hammer.GRIP * Hall.K, -pn * .16 * Hall.K).applyQuaternion(R.camera.quaternion));
     if (R.w.room < .5) hold.goal.y = Math.max(hold.goal.y, R.floorY + (b ? .56 : hold.ref.half.y) + .05 + (R.w.desk > .5 ? 1.07 * Hall.K : 0));   // (not down through the counter or the floor)
     updateDrop();
     const prev = g.position.clone();
-    g.position.lerp(hold.goal, 1 - Math.pow(R.pan ? 1e-7 : .0001, dt));
+    g.position.lerp(hold.goal, 1 - Math.pow(ham ? 1e-14 : R.pan ? 1e-7 : .0001, dt));
     const vel = g.position.clone().sub(prev).divideScalar(Math.max(dt, .001)), yaw = R.camera.rotation.y; if (R.pan) vel.multiplyScalar(.1); tmpV.copy(vel).applyAxisAngle(R.camera.up, -yaw);
-    eTmp.set(clamp(-tmpV.y * .05, -.5, .5) + (R.carry ? 0 : .15), clamp(tmpV.x * .04, -.5, .5), clamp(-tmpV.x * .06, -.6, .6));
-    qTmp.setFromEuler(eTmp).premultiply(qYaw.setFromAxisAngle(R.camera.up, yaw)); if (R.carry) qTmp.multiply(R.carry.q0); g.quaternion.slerp(qTmp, 1 - Math.pow(R.pan ? 1e-6 : .002, dt));
+    eTmp.set(clamp(-tmpV.y * .05, -.5, .5) + (R.carry ? 0 : .15), clamp(tmpV.x * .04, -.5, .5), clamp(-tmpV.x * .06, -.6, .6)); if (ham) { eTmp.x = eTmp.x * .5 - pn * 1.05; eTmp.z = eTmp.z * -.6 - .16 - pn * .5 * (hold.kick || 0); }
+    qTmp.setFromEuler(eTmp).premultiply(qYaw.setFromAxisAngle(R.camera.up, yaw)); if (R.carry) qTmp.multiply(R.carry.q0); g.quaternion.slerp(qTmp, 1 - Math.pow(ham ? 1e-10 : R.pan ? 1e-6 : .002, dt));
     if (b) {
       g.scale.setScalar(lerp(g.scale.x, 1.12, 1 - Math.pow(.001, dt)));
       if (b.body) { b.body.position.copy(g.position); b.body.quaternion.copy(g.quaternion); b.body.velocity.set(vel.x, vel.y, vel.z); }
       b.coverVel += clamp(vel.length() * .02, 0, .3) * dt * 8;
     }
   }
-  tickEdge(dt); tickDesk(dt); Hammer.tick(R, dt); Dash.tick(R, dt, DASH);
+  tickEdge(dt); tickDesk(dt); if (R.carry && R.carry.ref.heavy) Hammer.lift(R.carry.o, Math.round(R.w.nook * 20) / 20);
+  // (just after a turn it's only being brought in from the edge, so nothing gets hit)
+  if (R.pan) R.turned = R.time; if (R.carry && R.carry.ref.heavy && R.time - (R.turned ?? -9) < .7) R.carry.ram = null; else if (R.carry && R.carry.ref.heavy) { const h = R.carry, up = tmpV.set(0, 1, 0).applyQuaternion(R.camera.quaternion); up.multiplyScalar(Hammer.TOPH * Hall.K).add(h.goal).project(R.camera); const c = R.canvas.getBoundingClientRect(); Hammer.ram(h, dt, { x: (up.x + 1) / 2 * c.width + c.left, y: (1 - up.y) / 2 * c.height + c.top }, hammerHit, hammerBrush); if (h.punch > .02) R.moved = true; } Dash.tick(R, dt, DASH);
   // physics
   const anyAwake = awake || (quake && (Quake.wrecked(R) || R.tops.some(t => t.body)));
   if (R.w.room || R.tops.some(t => t.body || t.back)) Quake.tick(R, dt); Things.tick(R, dt);
@@ -1087,14 +1086,12 @@ export function init(canvas, cb) {
   R.dust = makeDust(120); scene.add(R.dust);
   R.dimPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x080402, transparent: true, opacity: 0, depthWrite: false }));
   R.dimPlane.renderOrder = 5; scene.add(R.dimPlane);
-  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (!R.keep) { if (R.carry || R.drag) letGo(); Hammer.putBack(R); } Things.tidy(R); if (R.q.wreck) homeFromAfar(); }, busy: () => {   // (a slow roll doesn't count)
+  Quake.init(R, { D, P, wake, setLoose, build: rows => { buildCase(rows); updateScrollRange(); }, fit: fitCamera, ALL: Things.ALL, bump: (t, e, snd) => Things.bump(R, t, e, snd), tidyThings: () => { if (!R.keep) { if (R.carry || R.drag) letGo(); } Things.tidy(R); if (R.q.wreck) homeFromAfar(); }, busy: () => {   // (a slow roll doesn't count)
       if (R.drag || R.carry || Things.list(R).some(t => t.state === 'back') || [...R.books.values(), ...R.tops, ...Things.list(R)].some(b => b.body && (b.out || b.state === 'loose') && b.body.sleepState !== CANNON.Body.SLEEPING && b.body.velocity.length() > .5)) R.busyAt = R.time; return R.time - (R.busyAt ?? -9) < .8; },
     // (what's his and still on his counter doesn't count: he sees to that himself)
     away: () => Things.list(R).filter(t => t.state === 'loose' && !(t.area === 'desk' && Things.areaOf(t.grp.position) === 'desk')).length + [...R.books.values()].filter(b => b.state === 'loose' && !b.fallen && Things.areaOf(b.grp.position) !== 'room').length,
     drop: () => { letGo(); if (R.ptr) { clearTimeout(R.ptr.timer); R.ptr = null; } R.follow = null; R.scrollVel = 0; }, toppers: () => Case.toppers(TOP_Y), settled: () => { R.settled = true; emitOrder(); },
     shelve: (b, slot) => { placeOnShelf(b, slot); ensureRows(); relayoutShelf(); } });
-  Hammer.init({ K: Hall.K, wake, take: t => Things.take(R, t), home: t => Things.sendHome(R, t), hit: hammerHit, at: (x, y, o) => holdPoint(x, y, o, 7.5),
-    dock: () => { const h = R.canvas.clientHeight, b = R.view === 'desk' ? R.deskIn[1] + 26 : R.view === 'nook' ? 200 : R.insetBot + 66; return [R.canvas.clientWidth * .84, h - b - 44]; } });
   R.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   Hall.setup(R); reflections(R.renderer); buildCase(4);
   canvas.style.touchAction = 'none';
@@ -1162,26 +1159,27 @@ function heapBooks(list, ids, opts) {
 function homeFromAfar() { for (const b of R.books.values()) if (b.state === 'loose' && (b.outside || Things.areaOf(b.grp.position) !== 'room')) { b.outside = b.thru = false; b.grp.visible = true; b.fallen = true; b.grp.position.set((Math.random() - .5) * R.caseW * .8, R.floorY + 5 + Math.random() * 2, 3 + Math.random() * 2); setLoose(b); } }
 
 /* ---------------- Cornelius puts things right ---------------- */
-const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && R.cb.onDash(k), ready: () => !Quake.wrecked(R), fix: () => { if (R.dash.area === 'room') return !Quake.wrecked(R) || Quake.fix(R); mendWindow(); } };
+const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && R.cb.onDash(k), ready: () => { if (R.dash.area === 'nook') { mendWindow(); return true; } if (Quake.wrecked(R)) { if (R.q.wreck.phase === 'heap') Quake.fix(R); return false; } return true; },
+  // (it's timed so that the last board, or the last pane, goes in as he finishes)
+  begin: secs => { R.dash.left = Math.ceil(secs * 2.1); if (R.dash.area === 'room') Quake.fix(R, secs - .4); else R.nook.win.ready(); },
+  knock: (x, y) => { const d = R.dash; if (d.area === 'nook') { const w = R.nook.win, n = w.count(); d.left = Math.max(1, d.left - 1); if (n) { w.heal(Math.max(1, Math.ceil(n / d.left)), x, y); R.cb.onThump && R.cb.onThump('glass', .25); wake(); } } } };
 function mendWindow() { if (R.nook) R.nook.win.mend(); R.panes = null; R.cb.onPanes && R.cb.onPanes(null, 0); wake(); }
 export function dash(area) {
   if (!R || R.dash) return Promise.resolve(false); ensureDesk(); if (R.carry || R.drag) letGo(); if (area === 'nook') ensureNook();
-  if (R.calm) { area === 'room' ? Quake.restore(R) : mendWindow(); return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res));
+  if (R.calm) { area === 'room' ? Quake.restore(R) : mendWindow(); return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res, area === 'nook' ? R.nook.win.middle() : 0));
 }
 // (you looked away before he was done, so it's just done)
 export function finishDash() { const d = R && R.dash; if (!d) return; const f = d.done, area = d.area; Dash.stop(R); if (area === 'room') { if (Quake.wrecked(R)) Quake.restore(R); } else if (R.panes || R.nook.win.count()) mendWindow(); f && f(false); }
 export const wrecked = () => !!(R && Quake.wrecked(R));
 export const broken = () => R && R.nook ? R.nook.win.count() : 0;
 export function setPanes(s) { if (!R) return; R.panes = s; if (R.nook) R.nook.win.load(s); }
-export function takeHammer() { if (R) { const t = Things.list(R).find(t => t.kind === 'hammer'); if (t && !R.tool) { if (t.outside) { t.outside = false; t.grp.visible = true; } Hammer.equip(R, t); } } }
-export function dropHammer() { if (R) { if (R.ptr && R.ptr.tool) { clearTimeout(R.ptr.timer); R.ptr = null; } Hammer.putBack(R); } }
-export const holding = () => !!(R && R.tool);
-export const _swing = (x, y, p = 1) => { if (R.tool) { R.tool.wind = p > 1 ? { t: (p - 1.2) / 1.8 * 1.1, x, y } : null; Hammer.swing(R, x, y); } };
+// Cornelius wants his hammer back. Says whether you had it
+export function hammerBack() { const t = R && Things.list(R).find(t => t.kind === 'hammer'); if (!t || t.state === 'home') return false; if (R.carry && R.carry.ref === t) letGo(); Things.sendHome(R, t); return true; }
 export const _fix = () => R && Quake.fix(R);
 // a chip was pressed: whatever is lying about goes home, and the view goes up to the top shelf to meet it
 export function gather() {
-  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) { Hammer.putBack(R); Things.tidy(R); homeFromAfar(); return; }
-  if (R.tool || [...R.books.values()].some(b => b.state === 'loose') || Things.out(R) || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
+  if (!R || R.drag || R.opening) return; R.scrollTo = 0; R.scrollVel = 0; R.follow = null; wake(2500); if (R.q.wreck) { Things.tidy(R); homeFromAfar(); return; }
+  if ([...R.books.values()].some(b => b.state === 'loose') || Things.out(R) || R.tops.some(t => t.out || t.gone)) Quake.tidy(R); else emitOrder();
 }
 // how much of the screen the controls cover, for whichever view is on
 export function setInsets(top, bot, hoop) { if (!R) return; if (R.mode === 'repair') R.deskIn = [top, bot]; else if (R.mode === 'hoops') R.insetHoop = hoop || 0; else if (R.mode === 'library') { R.insetTop = top; R.insetBot = bot; } fitCamera(); }

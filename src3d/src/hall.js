@@ -103,7 +103,8 @@ const metres = (R, v, o) => { for (const q of [o.kp, o.kt, o.l, o.r]) world(R, v
 export function describe(R, v, poses) {
   const o = L[v]; poses[v](o);
   if (v === 'room') lookAtRoom(R, o);
-  else if (v === 'nook') { o.kp.set(-1.6, 6.5, -4.5); o.kt.set(.6, 0, 2.2); o.l.copy(R.nook.lampPos); o.r.copy(R.nook.lamp2); o.sh = [5, -3, -4, 4, 22]; o.fog = [7, 24]; o.box.set(5, 5, 6); metres(R, v, o); }
+  else if (v === 'nook') { o.kp.set(-1.6, 6.5, -4.5); o.kt.set(.6, 0, 2.2); o.l.copy(R.nook.lampPos); o.r.copy(R.nook.lamp2); if (R.dash && R.dash.area === 'nook') o.r.set(R.dash.x + .2, 1.9, (R.dash.z || 1) + 1.25);   // (a little light on Cornelius)
+    o.sh = [5, -3, -4, 4, 22]; o.fog = [7, 24]; o.box.set(5, 5, 6); metres(R, v, o); }
   else if (v === 'desk') { o.kp.set(-1.5, 3.9, 3.4); o.kt.set(0, 1.3, .1); o.l.set(.62, 1.62, .62); o.r.set(-.7, 1.75, -.35); o.sh = [1.3, -1.1, -1.3, 1.3, 12]; o.fog = [7, 24]; o.box.set(3, 3, 2.5); metres(R, v, o); }
   else { const x = R.hoopX; o.kp.set(x - 4, 9, 7); o.kt.set(x, 1.5, 1.5); o.l.set(x - 1.25, 2.75, -1); o.r.set(x + 1.25, 2.75, -1); o.sh = [6, -6, -7, 7, 30]; o.fog = [16, 40]; o.box.set(9, 6, 9); }
   return o;

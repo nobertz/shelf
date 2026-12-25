@@ -120,6 +120,7 @@ const MOOD = {
   settle: { smile: .35, mw: .05, wob: 0, lid: .95, low: .2, by: .01, ba: -.25, hx: -.04, shake: 0, zoom: .4, hands: 'rest' },
   reach: { smile: .3, mw: .05, wob: 0, ba: -.3, by: .006, ly: -1, hx: .34, hz: .12, y: -.36, shake: 0, hands: 'down' },
   dash: { jaw: .75, gr: .5, sq: .4, mw: .08, smile: -.3, wob: .6, eye: 1.45, lid: 0, low: 0, pup: .45, by: .04, ba: -.7, hair: .9, tie: 1, sweat: .9, shake: .5, hands: 'beside' },
+  tinker: { smile: -.2, wob: .3, zig: .6, gr: .5, cl: 1, sq: .9, mw: .066, by: .01, ba: -.6, hx: .08, hair: .3, sweat: .6, shake: .05, hands: 'build' },
   jog: { smile: .5, gr: .7, cl: 1, sq: .6, mw: .08, wob: .3, eye: 1.05, by: .014, ba: -.35, hair: .25, sweat: .8, tie: .4, shake: .05, hands: 'run' },
   pass: { smile: .5, mw: .06, wob: 0, ba: -.2, by: .008, ly: -.35, hx: .07, shake: 0, hands: 'take' },
   pleased: { smile: .95, mw: .078, wob: 0, low: .3, by: .016, ba: -.12, hx: -.04, hz: .06, shake: 0, zoom: .15, hands: 'show' },
@@ -146,7 +147,7 @@ const HAND = {
   nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
   peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
   swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
-  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, build: { p: [.36, 1.5, .14], r: [0, 0, 0], c: 1.65, t: 0, o: 'steady' }, steady: { p: [.3, 1.42, .33], r: [0, 0, .12], c: .12, s: .2 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -217,6 +218,8 @@ export function createDesk(R, H) {
     const shut = mesh(arc(.0185, .004, .0029), black, 0, 0, 0, g, false), bag = mesh(arc(.0185, .0048, .0027), bagM, 0, 0, 0, g, false); shut.visible = false;
     eyes.push({ s, g, white, dot, shut, bag });
   }
+  // (the back of his head, filled in for when he turns round)
+  const nape = mesh(ball, hairM, 0, .052, -.03, face); nape.scale.set(.1475, .112, .121); nape.visible = false;
   // small round wire glasses, always a touch too small for him
   const spec = new THREE.Group(); face.add(spec); const rims = [];
   const lens = new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: .09, roughness: .05, depthWrite: false }), frameM = std(0x8f7433, .3, { metalness: .75, emissive: 0x1c1404 });
@@ -277,7 +280,7 @@ export function createDesk(R, H) {
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
-  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', legs, leg, out: null, bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
+  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', legs, leg, nape, out: null, bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     nerve: 0, hunt: false, talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   mouth(D); hairPose(D, 0); setMood(D, 'rest', 0); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);
   return D;
@@ -332,18 +335,22 @@ function armTo(D, A, dt, sh) {
   if (name === 'poke') tg.y += Math.max(0, Math.sin(t * 5)) * .035;
   if (name === 'hair') tg.x += Math.sin(t * 12) * .008 * s;
   if (name === 'run') { const a = Math.sin(D.stride + (s > 0 ? Math.PI : 0)); tg.z += a * .2; tg.y += Math.abs(a) * .07; }
+  // at work: one hand holds it steady, the other hammers (dash.js says how high he's reaching and how far into the swing he is)
+  let arm = null; if (D.out && (name === 'build' || name === 'steady')) { const o = D.out, f = o.beat; tg.y += o.reach * .27; if (name === 'build') { tg.x += .02 - f * .07; tg.y += .13 - f * .16; tg.z += f * .2; arm = -1.05 + f * 1.35; } else { tg.x += Math.sin(t * 2.3) * .025; tg.y += Math.sin(t * 1.7) * .02; } }
   if (name === 'wave') { const a = Math.sin(t * 9); tg.x += a * .03; rz -= a * .3; }
   if (name === 'thumb') { tg.y += Math.sin(t * 13) * .006; rz += Math.sin(t * 17) * .05; }
   if (name === 'swoon') tg.y += Math.sin(t * 2) * .006;
   if (o.h) { const c = P3.set(tg.x - 0, tg.y - (HEAD.y + NECK), tg.z - HEAD.z).applyEuler(D.head.rotation); tg.copy(c).add(D.head.position); if (name === 'nails') tg.y -= D.K.jaw.v * .03; }
   if (o.w) tg.y -= D.man.position.y;
-  tg.x += sh * .5; const k = 1 - Math.exp(-dt * 13); A.pos.lerp(tg, k); E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); if (s < 0) { Q.y *= -1; Q.z *= -1; } A.q.slerp(Q, k);
+  tg.x += sh * .5; const k = 1 - Math.exp(-dt * 13); A.pos.lerp(tg, k); E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); if (arm != null) Q.setFromAxisAngle(XAX, arm).multiply(FIST); if (s < 0) { Q.y *= -1; Q.z *= -1; } A.q.slerp(Q, k);
   A.c = lerp(A.c, o.c, k); A.i = lerp(A.i, o.i != null ? o.i : o.c, k); A.sp = lerp(A.sp, o.s || 0, k); A.t = lerp(A.t, o.t || 0, k);
   const S = V(s * .262, 1.285 + sk * .012 + D.K.puff.v * .01, -.07), W = A.pos.clone(); let d = W.distanceTo(S); const mx = UPR + FORE - .004; if (d > mx) { W.sub(S).multiplyScalar(mx / d).add(S); d = mx; }
   const a = (UPR * UPR - FORE * FORE + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, UPR * UPR - a * a)), dir = W.clone().sub(S).normalize(); POLE.set(s * .7, -.8, .1); const pole = POLE.clone().addScaledVector(dir, -POLE.dot(dir)).normalize(), el = S.clone().addScaledVector(dir, a).addScaledVector(pole, hh);
   between(A.up, S, el); between(A.fo, el, W); A.cuff.position.copy(el).lerp(W, .2); A.cuff.quaternion.setFromUnitVectors(FWD, P3.copy(W).sub(el).normalize()); A.hand.position.copy(W); A.hand.quaternion.copy(A.q);
   A.fing.forEach((f, i) => { const c = i === 0 ? A.i : A.c; f.a.rotation.set(c * .85, 0, -f.sp * A.sp); f.b.rotation.x = c * 1.05; }); A.th.rotation.set(lerp(.25 + A.c * .35, 0, A.t), 0, lerp(.75 - A.c * .35, 1.45, A.t));
 }
+// fist forward, thumb up, the way you hold a hammer
+const XAX = V(1, 0, 0), FIST = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0)));
 const UPR = .225, FORE = .225, FWD = V(0, 0, 1), TINT = new THREE.Color();
 
 export function deskTick(D, dt, time) {
@@ -360,7 +367,7 @@ export function deskTick(D, dt, time) {
   const pant = .35 + K.sweat.v * .65, br = Math.sin(time * (1.7 + K.sweat.v * 4)), T = K.shake.v, sh = T * Math.sin(time * 47) * .005, sh2 = T * Math.sin(time * 39 + 1) * .017, sw = K.sway.v * Math.sin(time * 1.9);
   if (D.work) K.y.t = -.76 + Math.abs(Math.sin(time * 6.3)) * .05 + (Math.sin(time * 1.9) > .75 ? .2 : 0);
   D.man.position.set(sh + sw * .04 + (D.work ? Math.sin(time * 2.3) * .06 : 0), K.y.v, 0); D.man.rotation.z = 0;
-  if (D.out) { const o = D.out, st = D.stride = o.stride; D.man.position.copy(o.p); D.man.position.y += Math.abs(Math.sin(st)) * .045 * o.k * o.s; D.man.rotation.set(.12 * o.k, o.yaw, Math.sin(st) * .05 * o.k, 'YXZ'); for (const l of D.leg) { const a = Math.sin(st + (l.s > 0 ? 0 : Math.PI)), c = Math.cos(st + (l.s > 0 ? 0 : Math.PI)); l.a.rotation.x = -a * .85 * o.k; l.b.rotation.x = (.25 + Math.max(0, c) * 1.35) * o.k; } }
+  if (D.out) { const o = D.out, st = D.stride = o.stride; D.man.position.copy(o.p); D.man.position.y += Math.abs(Math.sin(st)) * .045 * o.k * o.s; D.man.rotation.set(.12 * o.k, o.yaw, Math.sin(st) * .05 * o.k, 'YXZ'); for (const l of D.leg) { const a = Math.sin(st + (l.s > 0 ? 0 : Math.PI)), c = Math.cos(st + (l.s > 0 ? 0 : Math.PI)); l.a.rotation.x = -a * .85 * o.k; l.b.rotation.x = (.25 + Math.max(0, c) * 1.35) * o.k; l.a.rotation.x -= o.low * 1.05; l.b.rotation.x += o.low * 1.95; } D.man.position.y -= o.low * .29 * o.s; if (D.tool) D.tool.visible = D.hands === 'build'; }
   const pf = clamp(K.puff.v, -.1, 1.2); D.torso.rotation.x = K.fw.v * .5; D.torso.scale.set(1 + br * .007 * pant + pf * .02, 1, .7 * (1 + br * .014 * pant + pf * .04));
   D.head.position.set(sw * .02, HEAD.y + NECK + br * .003 * pant - Math.abs(K.fw.v) * .1, HEAD.z + K.fw.v); D.head.rotation.set(K.hx.v + sh2 * .4 + (D.talk ? Math.sin(time * 7) * .018 : 0), K.hy.v + sh2, K.hz.v + sw * .1 + (D.talk ? Math.sin(time * 4.3) * .025 : 0));
   D.chin2.position.z = -.005 + K.fw.v * .5; D.tie.position.z = .112 + K.jaw.v * .05 + K.fw.v * .2; D.tie.position.y = 1.388 - K.jaw.v * .1; D.tie.rotation.set(-.5 - clamp(K.tie.v, 0, 1.3) * .75 + Math.sin(time * 33) * .1 * K.tie.v * T, 0, Math.sin(time * 21) * .12 * K.tie.v);
@@ -433,8 +440,9 @@ function stepBits(D, dt) {
 }
 export function sparkle(D) { const a = D.spark.geometry.attributes.position; D.sparkV = []; for (let i = 0; i < a.count; i++) { const an = Math.random() * 6.28, s = .15 + Math.random() * .5; a.setXYZ(i, Math.cos(an) * .06, 1.3 + Math.sin(an) * .1, .4); D.sparkV.push(V(Math.cos(an) * s, Math.sin(an) * s + .2, Math.random() * .3)); } D.sparkT = 0; D.spark.visible = true; }
 // out from behind the counter and into the shared room, or back again
-export function comeOut(D, scene, s) { if (D.out) return; scene.add(D.man); D.man.scale.setScalar(s); D.legs.visible = true; D.out = { p: V(0, 0, 0), yaw: 0, k: 0, stride: 0, s }; D.K.y.v = D.K.y.t = D.K.y.d = 0; }
-export function goBack(D) { if (!D.out) return; D.out = null; D.G.add(D.man); D.man.scale.setScalar(1); D.man.rotation.set(0, 0, 0); D.legs.visible = false; D.K.y.v = -.9; D.K.y.t = 0; }
+export function comeOut(D, scene, s) { if (D.out) return; scene.add(D.man); D.man.scale.setScalar(s); D.legs.visible = D.nape.visible = true; D.out = { p: V(0, 0, 0), yaw: 0, k: 0, stride: 0, s }; D.K.y.v = D.K.y.t = D.K.y.d = 0; Object.assign(D.out, { beat: 0, reach: 0, low: 0 });
+  if (!D.tool) { D.tool = hammerModel(); D.tool.position.set(-.1, .045, .014); D.tool.rotation.z = Math.PI / 2; D.tool.scale.setScalar(.95); D.arms[1].hand.add(D.tool); } D.tool.visible = false; }
+export function goBack(D) { if (!D.out) return; D.out = null; D.G.add(D.man); D.man.scale.setScalar(1); D.man.rotation.set(0, 0, 0); D.legs.visible = D.nape.visible = false; if (D.tool) D.tool.visible = false; D.K.y.v = -.9; D.K.y.t = 0; }
 export function setWork(D, on, hunt) { D.work = on; D.hunt = !!hunt; if (on) D.hands = 'down'; else D.K.y.t = 0; }
 export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };
 export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), t: 1.4 }; }

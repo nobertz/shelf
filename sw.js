@@ -1,6 +1,6 @@
 // Shelf service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v60';
+const VERSION = 'shelf-v61';
 const CORE = [
   './',
   './index.html',
@@ -10,19 +10,19 @@ const CORE = [
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png',
-  './lib3d.js?v=60',
-  './scene.js?v=60',
-  './books.js?v=60',
-  './stats.js?v=60',
-  './repair.js?v=60',
-  './arrange.js?v=60',
+  './lib3d.js?v=61',
+  './scene.js?v=61',
+  './books.js?v=61',
+  './stats.js?v=61',
+  './repair.js?v=61',
+  './arrange.js?v=61',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=60',
-  './assets/scene-rain.jpg?v=60',
-  './assets/scene-park.jpg?v=60'
+  './assets/scene-fire.jpg?v=61',
+  './assets/scene-rain.jpg?v=61',
+  './assets/scene-park.jpg?v=61'
 ];
 
 self.addEventListener('install', e => {

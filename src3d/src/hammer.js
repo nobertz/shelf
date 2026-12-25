@@ -1,14 +1,11 @@
-// Cornelius's hammer (v60). Take it from his counter and it stays in your hand, wherever you turn, until you throw it or
-// put it back: tap to swing it at something, hold to swing harder, flick to throw it. It's the only thing that can bring
-// the bookcase down (user, Dec 24). `R.tool` is what you're holding: {t (see props.js), ...}.
+// Cornelius's hammer. You pick it up, carry it and throw it like anything else (library3d.js), but while it's in your hand
+// you can ram it into things: move it back and forth and it strikes at the end of each stroke, as hard as you were going
+// (user, Dec 24: not by tapping). It's the only thing that can bring the bookcase down.
 import * as THREE from 'three';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = t => t * t * (3 - 2 * t);
+const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const HALF = [.064, .165, .02];
-const TOPH = .128;       // from its middle to the middle of the head, in metres
-const FULL = 1.1;        // seconds to wind up all the way
-let H;
-export function init(h) { H = h; }
+export const TOPH = .128, GRIP = .1;       // from its middle to the middle of the head, and to where you hold it, in metres
 
 // in metres: the handle runs up y, the face of the head points along +x and the claw along -x
 export function hammerModel() {
@@ -18,38 +15,27 @@ export function hammerModel() {
   add(new THREE.CylinderGeometry(.0158, .0162, .085, 20), wrap, 0, -.112, 0).scale.z = .84; add(new THREE.CylinderGeometry(.0135, .0135, .007, 20), brass, 0, .1, 0);
   const x = (geo, m, px, py = TOPH) => { const o = add(geo, m, px, py, 0); o.rotation.z = -Math.PI / 2; return o; };
   add(new THREE.BoxGeometry(.034, .036, .032), steel, 0, TOPH, 0); x(new THREE.CylinderGeometry(.0125, .0145, .022, 20), steel, .026); x(new THREE.CylinderGeometry(.0195, .0175, .022, 28), steel, .047); x(new THREE.CylinderGeometry(.0178, .0195, .004, 28), steel, .06);
+  g.userData.mats = [steel, oak, wrap, brass].map(m => [m, m.emissive.clone()]);
   // the claw: two curved prongs
   for (const s of [-1, 1]) { const c = new THREE.QuadraticBezierCurve3(V(-.012, .004, s * .006), V(-.045, .006, s * .008), V(-.066, -.026, s * .0125)), t = new THREE.TubeGeometry(c, 14, .0082, 8), p = t.attributes.position; for (let i = 0; i < p.count; i++) { const k = clamp((-p.getX(i) - .012) / .054, 0, 1), q = c.getPoint(k); p.setY(i, q.y + (p.getY(i) - q.y) * (1.25 - .8 * k)); p.setZ(i, q.z + (p.getZ(i) - q.z) * (1 - .25 * k)); } t.computeVertexNormals(); add(t, steel, 0, TOPH, 0); }
   return g;
 }
 
-/* ---------------- in your hand ---------------- */
-export function equip(R, t) {
-  if (R.tool && R.tool.t === t) return; H.take(t); R.tool = { t, k: 0, sw: null, wind: null, from: { p: t.grp.position.clone(), q: t.grp.quaternion.clone() } }; navigator.vibrate && navigator.vibrate(8); R.cb.onTool && R.cb.onTool(true); H.wake(1200);
-}
-export function putBack(R) { const T = R.tool; if (!T) return; R.tool = null; T.t.grp.visible = true; H.home(T.t); R.cb.onTool && R.cb.onTool(false); H.wake(1500); }
-export function drop(R) { const T = R.tool; if (T) { R.tool = null; T.t.grp.visible = true; R.cb.onTool && R.cb.onTool(false); } return T && T.t; }
-export const busy = R => !!R.tool && !!(R.tool.sw || R.tool.wind || R.tool.k < 1);
-export const windUp = (R, x, y) => { const T = R.tool; if (T && !T.sw) T.wind = { t: 0, x, y }; };
-export const relax = R => { if (R.tool) R.tool.wind = null; };
-// how hard: 1 for a tap, 3 for a full wind-up
-export function swing(R, x, y) { const T = R.tool; if (!T || T.sw) return; const p = T.wind ? 1.2 + 1.8 * clamp(T.wind.t / FULL, 0, 1) : 1; T.sw = { t: T.wind ? .13 : 0, x, y, p, hit: false }; T.wind = null; H.wake(1200); }
+// held up against the light at Home it would only be a black shape, so it glows a little (k: 0 to 1)
+export function lift(g, k) { g.traverse(o => { const L = o.userData.mats; if (L && o.userData.lit !== k) { o.userData.lit = k; for (const [m, e] of L) m.emissive.copy(m.color).multiplyScalar(k * .42).add(e); } }); }
 
-const C = new THREE.Quaternion(), Q = new THREE.Quaternion(), E = new THREE.Euler(), q2 = new THREE.Quaternion(), hp = V(0, 0, 0), a3 = V(0, 0, 0), b3 = V(0, 0, 0), up = V(0, 0, 0);
-const face = (out, tip, yaw, roll) => out.setFromEuler(E.set(tip, 0, roll)).multiply(q2.setFromEuler(E.set(0, yaw, 0)));
-export function tick(R, dt) {
-  const T = R.tool; if (!T) return; const g = T.t.grp, sc = R.scene; g.visible = R.view !== 'hoops'; if (!g.visible) return; if (g.parent !== sc) sc.attach(g);
-  C.copy(R.camera.quaternion); const W = R.canvas.clientWidth, [dx, dy] = H.dock(), len = TOPH * H.K; let tip = .12, yaw = .75, roll = -.3; H.at(dx, dy, a3); face(Q, tip, yaw, roll); Q.premultiply(C); up.set(0, 1, 0).applyQuaternion(Q); a3.addScaledVector(up, -0); const dockHead = hp.copy(a3).addScaledVector(up, len);
-  if (T.wind) T.wind.t += dt;
-  const s = T.sw; if (s || T.wind) {
-    // drawn back over your shoulder, then the head goes to where your finger was
-    const o = s || T.wind, w = T.wind ? clamp(T.wind.t / FULL, 0, 1) : clamp((s.p - 1) / 2, 0, 1), up0 = { tip: .75 + .6 * w, yaw: 1.45, roll: -.18 }, dn = { tip: -1.0, yaw: 1.57, roll: -.05 }; let k = T.wind ? sm(clamp(T.wind.t / .2, 0, 1)) : 0, z = 0; H.at(o.x + (dx - o.x) * .45, o.y - 40 - 70 * w, b3);
-    if (s) { s.t += dt; const A = .13, B = A + .085; if (s.t < A) k = sm(s.t / A); else if (s.t < B) { k = 1; z = Math.pow((s.t - A) / (B - A), 2); } else { k = 1; z = 1; if (!s.hit) { s.hit = true; H.hit(s.x, s.y, s.p); } const e = sm(clamp((s.t - B - .05) / .3, 0, 1)); k = z = 1 - e; if (e >= 1) { T.sw = null; k = z = 0; } } }
-    if (z > 0 && (!s || !s.hit || s.t < .6)) { const h = s && s.hit; H.at(o.x, o.y, a3); if (h) dockHead.lerp(a3, z); else dockHead.lerp(b3, k).lerp(a3, z); const from = h ? { tip, yaw, roll } : up0; tip = from.tip + (dn.tip - from.tip) * z; yaw = from.yaw + (dn.yaw - from.yaw) * z; roll = from.roll + (dn.roll - from.roll) * z; }
-    else { dockHead.lerp(b3, k); tip += (up0.tip - tip) * k; yaw += (up0.yaw - yaw) * k; roll += (up0.roll - roll) * k; }
-    if (T.wind) { const tr = w * w * .02; tip += (Math.random() - .5) * tr * 3; roll += (Math.random() - .5) * tr * 3; }
-    face(Q, tip, yaw, roll); Q.premultiply(C);
-  } else { const n = Math.sin(R.time * 1.3) * .02; face(Q, tip + n, yaw, roll + n); Q.premultiply(C); }
-  up.set(0, 1, 0).applyQuaternion(Q); a3.copy(dockHead).addScaledVector(up, -len);
-  if (T.k < 1) { T.k = Math.min(1, T.k + dt / .35); const e = sm(T.k); g.position.lerpVectors(T.from.p, a3, e); g.quaternion.slerpQuaternions(T.from.q, Q, e); } else { g.position.copy(a3); g.quaternion.copy(Q); } if (busy(R)) R.moved = true;
+/* ---------------- ramming ---------------- */
+const SLOW = 420, HARD = 2600;      // finger speeds (screen pixels a second): too slow to count, and as hard as it gets
+export const force = v => clamp((v - SLOW) / (HARD - SLOW), 0, 1) * 2.4 + .6;
+// Called every frame while it's in your hand. h: what's held (its finger is at h.sx, h.sy); head: where its head is on the
+// screen. hit(x, y, p, dx, dy) lands a blow; brush(x, y, p, dx, dy) is for whatever it meets on the way
+export function ram(h, dt, head, hit, brush) {
+  const S = h.ram = h.ram || { x: h.sx, y: h.sy, vx: 0, vy: 0, ux: 0, uy: 0, peak: 0, far: 0, on: false, wait: 0, px: 0, py: 0, met: 0 }; h.punch = (h.punch || 0) * Math.exp(-dt * 12); if (dt <= 0) return;
+  const k = 1 - Math.exp(-dt / .022), nx = (h.sx - S.x) / dt, ny = (h.sy - S.y) / dt; S.x = h.sx; S.y = h.sy; S.vx += (nx - S.vx) * k; S.vy += (ny - S.vy) * k; S.wait -= dt; S.met -= dt;
+  const v = Math.hypot(S.vx, S.vy); if (S.on) {
+    const a = S.vx * S.ux + S.vy * S.uy; if (a > S.peak) S.peak = a; if (a > 0) { S.far += a * dt; if (a > S.peak * .55) { S.px = head.x; S.py = head.y; S.ux += (S.vx / (v || 1) - S.ux) * .25; S.uy += (S.vy / (v || 1) - S.uy) * .25; const n = Math.hypot(S.ux, S.uy) || 1; S.ux /= n; S.uy /= n; } }
+    if (a < S.peak * .4) { S.on = false; if (S.peak > SLOW * 1.35 && S.far > 26 && S.wait <= 0) { S.wait = .07; const p = force(S.peak); h.punch = clamp(.45 + p * .22, 0, 1.1); h.kick = S.ux; hit(S.px, S.py, p, S.ux, S.uy); } }
+    else if (v > SLOW * 1.8 && S.met <= 0 && brush(head.x, head.y, force(v), S.ux, S.uy)) { S.met = .16; h.punch = Math.max(h.punch, .5); h.kick = S.ux; }
+  }
+  if (!S.on && v > SLOW) { S.on = true; S.peak = v; S.far = 0; S.ux = S.vx / v; S.uy = S.vy / v; S.px = head.x; S.py = head.y; }
 }
