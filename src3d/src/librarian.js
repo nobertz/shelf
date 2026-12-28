@@ -2,7 +2,7 @@
 // Every bit of his face and pose is a number on a spring (`K`); a mood just sets where the springs are pulling.
 // What he says and when lives in repair.js: this file only knows how to act it out.
 import * as THREE from 'three';
-import { spinesTex } from './decor.js';
+import * as Rack from './rack.js';
 import { make } from './props.js';
 import { hammerModel, HALF } from './hammer.js';
 import * as Knock from './knock.js';
@@ -137,6 +137,8 @@ Object.assign(MOOD, {
   dizzy: { jaw: .14, gr: .75, cl: .5, wave: .7, wob: .7, sq: .7, mw: .082, smile: -.1, lid: .28, low: .25, by: .02, ba: -.75, bs: .4, hz: .1, sway: 1, diz: 1, hair: .5, gl: -.25, pale: .35, zoom: .3, hands: 'swoon' },
   ko: { jaw: .5, gr: .5, wave: .5, wob: .4, mw: .074, lid: .1, eye: 1.15, by: .03, ba: -.9, diz: 1, hair: 1, tie: 1, gl: .8, hands: 'beside' },
   under: { y: -1.04, diz: .6, lid: .3, hair: .7, gl: -.5, hands: 'slap' },
+  heave: { jaw: .1, gr: 1.2, cl: 1, sq: .9, mw: .092, smile: -.3, wob: .8, puff: .5, eye: 1.2, lid: .2, low: .7, by: -.004, ba: .3, hx: .1, pale: -1, sweat: 1, shake: .8, hair: .6, gl: -.3, zoom: 0, hands: 'heave' },
+  dread: { jaw: .7, gr: .5, sq: .4, mw: .07, smile: -.3, eye: 1.5, lid: 0, low: 0, pup: .4, by: .045, ba: -.8, hy: .5, ly: -1.1, hx: -.12, hair: 1, tie: .8, gl: 1, shake: 1, sweat: .8, hands: 'beside' },
   over: { y: -.33, gr: .6, cl: 1, wave: .5, mw: .066, lid: .2, low: .2, by: .022, ba: -.85, hz: .13, diz: .55, hair: .6, gl: -.6, zoom: .3, hands: 'grip' },
 });
 const LOOSE = ['idle', 'greet', 'rest', 'hi', 'nod'];
@@ -158,7 +160,7 @@ const HAND = {
   nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
   peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
   swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
-  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, build: { p: [.36, 1.5, .14], r: [0, 0, 0], c: 1.65, t: 0, o: 'steady' }, steady: { p: [.3, 1.42, .33], r: [0, 0, .12], c: .12, s: .2 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 }, slap: { p: [.06, TOP + .04, .235], r: [1.45, 0, .25], c: .3, s: .35, w: 1, o: 'down' },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, build: { p: [.36, 1.5, .14], r: [0, 0, 0], c: 1.65, t: 0, o: 'steady' }, steady: { p: [.3, 1.42, .33], r: [0, 0, .12], c: .12, s: .2 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 }, slap: { p: [.06, TOP + .04, .235], r: [1.45, 0, .25], c: .3, s: .35, w: 1, o: 'down' }, heave: { p: [.2, 1.76, -.07], r: [-.45, 3.0, .1], c: .15, s: .3 },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -171,8 +173,7 @@ export function createDesk(R, H) {
 
   /* the room */
   mesh(new THREE.PlaneGeometry(10.9, 6.2), woodMat(new THREE.Color(0x3a2416), 4.6, 2.5, Math.PI / 2, .85), 2.58, 3.1, WALL, G, false);
-  const spines = spinesTex(), caseM = woodMat(new THREE.Color(0x4a2c16), .5, 2, Math.PI / 2);
-  for (const x of [-.95, .95]) { mesh(new THREE.BoxGeometry(1.36, 3.4, .3), caseM, x, 1.7, -.8); mesh(new THREE.PlaneGeometry(1.22, 3.2), std(0xffffff, .85, { map: spines }), x, 1.72, -.645, G, false); }
+  const caseM = woodMat(new THREE.Color(0x4a2c16), .5, 2, Math.PI / 2), racks = Rack.build(G, { mesh, caseM });
   // his tools, hung up between the bookcases
   const steel = std(0xb9bec4, .35, { metalness: .8 }), brass = std(0xd9a64a, .3, { metalness: .85, emissive: 0x2a1604 }), oak = std(0x9a6536, .6), dark = std(0x2a1c12, .5);
   /* the counter */
@@ -192,7 +193,7 @@ export function createDesk(R, H) {
   // his hammer, lying ready by the mat
   const ham = hammerModel(); ham.position.set(.275, TOP + .019, .6); ham.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.22)); G.add(ham);
   // what you can pick up (once it's all in the room, so the sizes are right)
-  const props = () => { make(R, G, [bell], { kind: 'bell', area: 'desk', mass: .4, snd: 'clang', ring: true }); make(R, G, [pot, lab, br], { kind: 'pot', area: 'desk', mass: .5, snd: 'tock' }); make(R, G, [lamp], { kind: 'lamp', area: 'desk', mass: .8, snd: 'clang', half: [.085, .145, .05] }); make(R, G, [ham], { kind: 'hammer', area: 'desk', mass: 4, snd: 'thud', heavy: true, half: HALF, like: { position: ham.position.clone(), quaternion: ham.quaternion.clone() } }); for (const b of pile) make(R, G, b, { kind: 'book', area: 'desk', mass: .7 }); };
+  const props = () => { make(R, G, [bell], { kind: 'bell', area: 'desk', mass: .4, snd: 'clang', ring: true }); make(R, G, [pot, lab, br], { kind: 'pot', area: 'desk', mass: .5, snd: 'tock' }); make(R, G, [lamp], { kind: 'lamp', area: 'desk', mass: .8, snd: 'clang', half: [.085, .145, .05] }); make(R, G, [ham], { kind: 'hammer', area: 'desk', mass: 4, snd: 'thud', heavy: true, half: HALF, like: { position: ham.position.clone(), quaternion: ham.quaternion.clone() } }); for (const b of pile) make(R, G, b, { kind: 'book', area: 'desk', mass: .7 }); Rack.props(R, D); };
 
   /* him */
   const man = new THREE.Group(); G.add(man); pi = 0;
@@ -291,7 +292,7 @@ export function createDesk(R, H) {
 
   const K = {}; for (const k in REST) if (k !== 'hands') K[k] = { v: REST[k], d: 0, t: REST[k] };
   const tint = [skin, faceP, skinD, bagM].map(m => [m, m.color.clone()]);
-  const D = { R, G, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', legs, leg, nape, out: null, bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
+  const D = { R, G, racks, dotTex, scale: H.scale || 1, props, man, head, face, skull, ears, eyes, spec, rims, bridge, brows, hair, comb: man.userData.comb, curl, curls, cave, mpos, lips, lpos, MC, MR, LN, LR, teeth, TC, tongue, arms, torso, chin2, tie, tint, sweat, tears, K, hands: 'rest', mood: 'idle', legs, leg, nape, out: null, bits, tools, spark, sparkT: 9, sparkV: [], nose, dome, glow,
     nerve: 0, hunt: false, talk: false, tk: 0, tkT: 0, blink: 2, bl: 0, fid: 6, look: null, book: null, stage: 'none', st: 0, sev: 0, time: 0, work: false, workT: 0, pose: { p: V(0, 0, 0), t: V(0, 0, 0) }, hz: -1 };
   Knock.build(D, { std, mesh, ball, cyl, face, spec, rims, G });
   mouth(D); hairPose(D, 0); setMood(D, 'rest', 0); for (let i = 0; i < 90; i++) deskTick(D, 1 / 30, i / 30);

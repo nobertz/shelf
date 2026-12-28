@@ -82,6 +82,8 @@ The **Service** tab is where Cornelius the librarian sits. Tap a damaged book to
 
 You can throw things at him too. A gentle one only bonks him; a hard throw, or something heavy, knocks him flat behind his counter, and up he comes again seeing stars. A few good hits and he has lumps, a black eye, cracked glasses and missing teeth (so he lisps). It's slapstick: there's no blood, and pillows only annoy him. Leave him alone for a minute and he patches himself up; everything heals within a day or two. He goes on mending books whatever state he's in. If you swing the hammer at him by hand he ducks.
 
+The tall shelves behind him come down too. Hit one and it rocks and books jump out; a few good hits (two with the hammer, about five with anything else) and it topples onto him, books and all. He crawls out and heaves it back up. Leave it alone for a while and it steadies itself.
+
 Tap **New Book** and choose a file, and Cornelius picks it up from behind the counter and hands it to you. **Read It** opens it straight away. (Import Books is still on the Shelf too.)
 
 ## Fireplace

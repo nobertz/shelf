@@ -3,6 +3,7 @@
 // This file only knows how to act it out. What each blow does to him, and how he heals, is in repair.js.
 import * as THREE from 'three';
 import { slab, stepSlab } from './rigid.js';
+import * as Rack from './rack.js';
 import { TOP, HEAD, EYE, frontZ, prof, setMood } from './librarian.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = (a = -1, b = 1) => a + Math.random() * (b - a), sm = t => t * t * (3 - 2 * t);
@@ -83,8 +84,10 @@ const MID = V(0, 1.24, -.1), HALFS = V(.29, .52, .2), BACK = -.63, EDGE = .125, 
 const q1 = new THREE.Quaternion(), a1 = V(0, 0, 0), a2 = V(0, 0, 0), E1 = new THREE.Euler();
 function fall(D, o) {
   const N = D.nk, k = clamp(o.f, .95, 2.6), dx = clamp(o.d.x / (Math.abs(o.d.z) + .6), -.8, .8), p = MID.clone().add(D.man.position), sx = clamp(o.x * 6, -1, 1);
-  const v = V(dx * (.7 + .3 * k) - sx * .25, 1.15 + .35 * k, -(.75 + .4 * k)), w = o.head ? V(-(2.1 + .8 * k), sx * (1 + k), -dx * 2.4 + sx * (.6 + .5 * k)) : V(1.6 + .5 * k, sx * 1.4, -dx * 1.5 + rnd() * .8);
-  const B = slab(p, new THREE.Quaternion(), HALFS, v, w); D.rag = { B, t: 0, ph: 'fall', k, hx: 0, hz: 0, vx: -(o.head ? 9 : -6), vz: sx * 5, kick: 2.5 + 1.5 * k, leg: 0, thud: 0, hands: D.arms.map(A => { const h = A.pos.clone().add(D.man.position); return { p: h, o: h.clone().sub(V(A.s * .012 + dx * .01, .034 + rnd(0, .01), .012)), l: h.clone() }; }) }; D.nk.shove = null;
+  D.up = null; D.nk.side = 0;
+  // (from behind, as when a shelf comes down on him, he goes flat on his face over the counter)
+  const front = o.d.z > 0, v = front ? V(dx * .6, .55, 1.25) : V(dx * (.7 + .3 * k) - sx * .25, 1.15 + .35 * k, -(.75 + .4 * k)), w = front ? V(3.4, rnd() * .5, -dx * 1.6) : o.head ? V(-(2.1 + .8 * k), sx * (1 + k), -dx * 2.4 + sx * (.6 + .5 * k)) : V(1.6 + .5 * k, sx * 1.4, -dx * 1.5 + rnd() * .8);
+  const B = slab(p, new THREE.Quaternion(), HALFS, v, w); D.rag = { B, near: round(D), hold: o.hold || 0, t: 0, ph: 'fall', k, hx: 0, hz: 0, vx: front ? 9 : -(o.head ? 9 : -6), vz: sx * 5, kick: 2.5 + 1.5 * k, leg: 0, thud: 0, hands: D.arms.map(A => { const h = A.pos.clone().add(D.man.position); return { p: h, o: h.clone().sub(V(A.s * .012 + dx * .01, .034 + rnd(0, .01), .012)), l: h.clone() }; }) }; D.nk.shove = null;
   D.legs.visible = D.nape.visible = true; D.talk = false; setMood(D, 'ko', 0, true); D.K.eye.d += 4; D.nk.jolt = Math.max(D.nk.jolt, .8);
 }
 export const knocked = D => !!(D.rag || D.up);
@@ -94,12 +97,13 @@ function room(p, hit) {
   if (p.y < 0) hit(0, 1, 0, -p.y, .18, .8); if (p.z < BACK) hit(0, 0, 1, BACK - p.z, .42, .3); if (p.x > SIDE) hit(-1, 0, 0, p.x - SIDE, .3, .2); else if (p.x < -SIDE) hit(1, 0, 0, -SIDE - p.x, .3, .2);
   if (p.y < TOP && p.z > EDGE && p.z < FACE) { const u = TOP - p.y, b = p.z - EDGE; if (u < b * 1.3) hit(0, 1, 0, u, .25, .35); else hit(0, 0, -1, b, .25, .25); }
 }
+const round = D => (p, hit) => { room(p, hit); Rack.press(D, p, hit); };
 function ragdoll(D, dt) {
   const g = D.rag, B = g.B, N = D.nk, man = D.man; g.t += dt; const h = dt * .82;      // (a touch slower than life, so you can enjoy it)
   if (g.ph === 'fall') {
-    const n = Math.max(1, Math.ceil(h / .009)); for (let i = 0; i < n; i++) { stepSlab(B, h / n, room); if (B.hard > 1.1 && g.t - g.thud > .16) { g.thud = g.t; const back = B.p.z < -.3; say(D, back && B.p.y > .75 ? 'shelf' : 'floor', clamp(B.hard / 3.5, .35, 1)); N.jolt = Math.max(N.jolt, clamp(B.hard * .3, .3, 1)); } }
-    B.w.multiplyScalar(Math.exp(-h * 1.1)); if (g.t > .75 && (B.still > .12 || g.t > 2)) { g.ph = 'down'; g.t = 0; N.starTo = 1; N.starT = 9; say(D, 'birds', 1); }
-  } else if (g.ph === 'down') { if (g.t > .95 + g.k * .3) { g.ph = 'lift'; g.t = 0; g.q0 = B.q.clone(); g.p0 = B.p.clone().sub(a1.copy(MID).applyQuaternion(B.q)); } }
+    const n = Math.max(1, Math.ceil(h / .009)); for (let i = 0; i < n; i++) { stepSlab(B, h / n, g.near); if (B.hard > 1.1 && g.t - g.thud > .16) { g.thud = g.t; const back = B.p.z < -.3; say(D, back && B.p.y > .75 ? 'shelf' : 'floor', clamp(B.hard / 3.5, .35, 1)); N.jolt = Math.max(N.jolt, clamp(B.hard * .3, .3, 1)); } }
+    B.w.multiplyScalar(Math.exp(-h * 1.1)); if (g.t > .75 && !Rack.falling(D) && (B.still > .12 || g.t > 2)) { g.ph = 'down'; g.t = 0; N.starTo = 1; N.starT = 9; say(D, 'birds', 1); }
+  } else if (g.ph === 'down') { if (g.t > .95 + g.k * .3 + g.hold && !Rack.falling(D)) { g.ph = 'lift'; g.t = 0; g.q0 = B.q.clone(); g.p0 = B.p.clone().sub(a1.copy(MID).applyQuaternion(B.q)); } }
   else { const k = sm(clamp(g.t / .32, 0, 1)); g.x = clamp(B.p.x, -.2, .2); a1.set(g.x, -1.04, 0); man.position.lerpVectors(g.p0, a1, k); man.quaternion.slerpQuaternions(g.q0, q1.identity(), k); if (k >= 1) { D.rag = null; D.legs.visible = D.nape.visible = false; N.side = g.x; man.rotation.set(0, 0, 0); D.K.y.v = D.K.y.t = -1.04; D.K.y.d = 0; D.up = { ph: 'hand', t: 0 }; for (const A of D.arms) A.pos.set(A.s * .2, 1.1, .1); setMood(D, 'under', 0, true); return; } }
   if (g.ph !== 'lift' || !g.t) { man.quaternion.copy(B.q); man.position.copy(B.p).sub(a1.copy(MID).applyQuaternion(B.q)); }
   man.updateMatrix(); const down = a1.set(0, -1, 0).applyQuaternion(q1.copy(man.quaternion).invert()), sp = 70, dm = 6.5; g.vx += ((clamp(down.z * 1.05, -.75, .6) - g.hx) * sp - g.vx * dm) * h; g.vz += ((clamp(-down.x * 1.05, -.7, .7) - g.hz) * sp - g.vz * dm) * h; g.hx = clamp(g.hx + g.vx * h, -.85, .7); g.hz = clamp(g.hz + g.vz * h, -.8, .8); D.head.rotation.set(g.hx, 0, g.hz);
@@ -114,9 +118,15 @@ function ragdoll(D, dt) {
 }
 // up he comes: one hand on the counter, a look over the top, and then the rest of him
 function getUp(D, dt) {
-  const u = D.up, was = u.ph; u.t += dt; if (u.ph === 'hand' && u.t > .62) { u.ph = 'peek'; setMood(D, 'over', 0, true); } else if (u.ph === 'peek' && u.t > 1.05) { D.up = null; const a = D.after; D.after = null; setMood(D, 'dizzy', a && a[0] === 'rest' ? a[1] : 0); D.nk.starT = 2.4; D.onUp && D.onUp(); return; }
+  const u = D.up, was = u.ph; u.t += dt; if (u.ph === 'hand' && u.t > .62 && !Rack.falling(D)) { if (Rack.down(D)) { u.ph = 'heave'; setMood(D, 'heave', 0, true); D.onHeave && D.onHeave(); } else u.ph = 'peek'; if (u.ph === 'peek') setMood(D, 'over', 0, true); } else if (u.ph === 'peek' && u.t > 1.05) { D.up = null; const a = D.after; D.after = null; setMood(D, 'dizzy', a && a[0] === 'rest' ? a[1] : 0); D.nk.starT = 2.4; D.onUp && D.onUp(); return; }
+  if (u.ph === 'heave') {   // three good shoves, and he comes up with it
+    const f = clamp((u.t - .35) / 2.3, 0, 1), n = f * 3, i = Math.min(2, Math.floor(n)), e = (i + sm(clamp((n - i) * 1.7, 0, 1))) / 3, sag = f < 1 && f > 0 ? Math.max(0, n - i - .62) * .06 : 0; Rack.raise(D, clamp(e - sag, 0, 1)); if (i !== u.i && f > 0) { u.i = i; say(D, 'heave', 1); D.nk.jolt = Math.max(D.nk.jolt, .3); }
+    const a = Rack.lean(D), y = a > .02 ? Math.min(0, .47 / Math.tan(a) - 1.86) : 0; D.K.y.v += (clamp(y, -1.04, 0) - D.K.y.v) * (1 - Math.exp(-dt * 14)); D.K.y.t = D.K.y.v; D.K.y.d = 0; D.nk.fx = 1; if (f >= 1) { D.onStand && D.onStand(); D.nk.jolt = .7; D.up = null; D.after = null; setMood(D, 'dizzy', 0); D.nk.starT = 1.6; D.nk.starTo = 1; D.onUp && D.onUp(); return; }
+  }
   if (u.ph !== was) { u.t = 0; say(D, 'thump', .3); }
 }
+// a shelf is lying over his counter and he's on his feet somewhere: he gets down underneath it
+export function under(D) { if (knocked(D) || D.out) return; D.up = { ph: 'hand', t: 0 }; setMood(D, 'under', 0, true); }
 export const reaching = D => D.up && D.up.ph === 'hand';
 
 /* ---------------- every frame ---------------- */
@@ -131,7 +141,7 @@ export function tick(D, dt, time) {
   // lumps grow with a wobble
   for (const q of N.marks) if (q.t < 1.2) { q.t += dt; const k = q.t < .12 ? .02 : 1 - Math.exp(-(q.t - .12) * 6.5) * Math.cos((q.t - .12) * 19); if (q.lump) q.lump.scale.set(q.size.x * lerp(.8, 1, k), q.size.y * Math.max(.05, k), q.size.z * lerp(.8, 1, k)); if (q.t >= 1.2 && q.lump) q.lump.scale.copy(q.size); }
   if (N.starT > 0) { N.starT -= dt; if (N.starT <= 0) N.starTo = 0; } if (N.starK !== N.starTo) { N.starK += clamp(N.starTo - N.starK, -dt * 2.6, dt * 5); }
-  if (N.starK > .01) { const c = a1; if (D.rag || D.up) { c.set(clamp(D.rag ? D.rag.B.p.x : N.side, -.24, .24), D.rag && D.rag.ph === 'fall' ? Math.max(TOP + .2, D.man.position.y + 1.9) : TOP + (D.up && D.up.ph === 'peek' ? .5 : .17), D.up ? .02 : .0); } else { D.head.getWorldPosition(c); D.G.worldToLocal(c); c.y += .335; } N.c = N.c || c.clone(); N.c.lerp(c, 1 - Math.exp(-dt * 9)); N.stars.forEach((m, i) => { const a = time * 3.1 + i / 5 * Math.PI * 2, s = N.starK * (.8 + .25 * Math.sin(a)); m.visible = true; m.position.set(N.c.x + Math.cos(a) * .155, N.c.y + Math.sin(a) * .028 + Math.sin(time * 5 + i * 2) * .007, N.c.z + Math.sin(a) * .1); m.scale.setScalar(s); m.rotation.set(0, Math.sin(time * 2 + i) * .5, time * 1.6 + i); }); } else if (N.c) { N.c = null; for (const m of N.stars) m.visible = false; }
+  if (N.starK > .01) { const c = a1; if (D.rag || D.up) { c.set(clamp(D.rag ? D.rag.B.p.x : N.side, -.24, .24), D.rag && D.rag.ph === 'fall' ? Math.max(TOP + .2, D.man.position.y + 1.9) : D.up && D.up.ph === 'heave' ? D.man.position.y + 1.95 : TOP + (D.up && D.up.ph === 'peek' ? .5 : .17), D.up ? .02 : .0); } else { D.head.getWorldPosition(c); D.G.worldToLocal(c); c.y += .335; } N.c = N.c || c.clone(); N.c.lerp(c, 1 - Math.exp(-dt * 9)); N.stars.forEach((m, i) => { const a = time * 3.1 + i / 5 * Math.PI * 2, s = N.starK * (.8 + .25 * Math.sin(a)); m.visible = true; m.position.set(N.c.x + Math.cos(a) * .155, N.c.y + Math.sin(a) * .028 + Math.sin(time * 5 + i * 2) * .007, N.c.z + Math.sin(a) * .1); m.scale.setScalar(s); m.rotation.set(0, Math.sin(time * 2 + i) * .5, time * 1.6 + i); }); } else if (N.c) { N.c = null; for (const m of N.stars) m.visible = false; }
   for (const c of N.chips) { if (!c.m.visible) continue; c.t += dt; if (c.t > 7) { c.m.visible = false; continue; } if (c.hop < 4) { c.v.y -= 7.5 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.w.x * dt; c.m.rotation.y += c.w.y * dt; c.m.rotation.z += c.w.z * dt; const p = c.m.position, r = c.tooth ? .01 : .003; if (p.y < TOP + r && p.z > .14 && p.z < .72 && c.v.y < 0) { p.y = TOP + r; if (c.tooth) say(D, 'tink', Math.min(1, -c.v.y / 2)); c.v.set(c.v.x * .5, -c.v.y * .42, c.v.z * .45); c.w.multiplyScalar(.5); c.hop++; if (c.hop > 3) c.v.set(0, 0, 0); } else if (p.y < .7) c.m.visible = false; } }
 }
 export const busy = D => knocked(D) || D.nk.fx > 0 || D.nk.starK > .01 || D.nk.jolt > 0 || !!D.nk.shove || !!D.nk.side || D.nk.chips.some(c => c.m.visible && c.hop < 4);

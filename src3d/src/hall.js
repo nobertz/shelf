@@ -71,6 +71,7 @@ function shell(R, bay) {
 }
 
 /* ---------------- moving between them ---------------- */
+export const eye = Desk.FROM;      // how far his wall's side of the room is from where you stand
 export const only = v => ({ nook: 0, room: 0, desk: 0, hoops: 0, [v]: 1 });
 export function jump(R, v) { R.view = v; R.w = only(v); R.pan = null; R.vs = 0; }
 const at = w => w.room + 2 * w.desk, split = s => { const w = only('room'); w.nook = clamp(1 - s, 0, 1); w.desk = clamp(s - 1, 0, 1); w.room = 1 - w.nook - w.desk; return w; };

@@ -116,6 +116,12 @@ const Repair=(()=>{
     specs:[['Oh, my glasses. Everything’s gone very… zigzag.','That’s a crack. I’ll just look round it.'],['My GLASSES! You’ve gone all jagged!','I need those! To READ! It’s my JOB!'],['MY GLASSES! I can’t see what you’re going to throw NEXT!','I’m BLIND! …No. No, it’s just the lens. MY LENS!']],
     tooth:[['Was that a tooth? I believe that was a tooth.','Oh. I was still using that one.'],['My TOOTH! That was one of the GOOD ones!','I only came to work with so many of those!'],['MY TOOTH! Nobody MOVE! It’s on the COUNTER!','You knocked out a TOOTH! How am I supposed to SHUSH people?!']],
     up:[['I’m all right. I’m up. Did I miss anything?','Goodness. It’s very dusty down there.','I found a pencil. So that’s something.'],['I’m up. I’m up. Which way is up?','I had a little lie-down. I didn’t choose to.','Please don’t do that again. I can see the biscuit tin from down there.'],['I SAW THE LIGHT! It was the LAMP!','Is this the library in the SKY? It’s very DUSTY!','I’m telling the OTHER librarians about you!']],
+    // the shelves behind him
+    shook:[['Mind the shelves, please. They’re older than I am.','Careful. Those aren’t screwed to anything.','That one’s always been a bit wobbly.'],['Not the SHELVES! They WOBBLE!','That’s where I keep the HEAVY ones!'],['They’re going to COME DOWN! They’re going to come down on ME!','STOP! They’re not ATTACHED to anything!']],
+    creak:['What’s that creaking?','Is that… behind me?','Oh no. Oh no no no.','Why has it gone dark?'],
+    under:['(Something under the books says “ow”.)','(muffled groaning)','(He’s under there somewhere.)'],
+    heave:['Hnnnngh… it’s very… FULL…','One… two… HNNNGH!','Lift with… the KNEES…'],
+    dugout:[['There. Up it goes. I may never stand up straight again.','Four hundred books. I counted them as they landed.','I’ve always said I love being surrounded by books.'],['It fell ON me! The WHOLE LOT! Alphabetically!','I’m fine. I’m flat, but I’m fine.'],['I’ve been SQUASHED! By LITERATURE!','That was the ENCYCLOPEDIAS! ALL of them! A to Z!']],
     floor:['(A hand waves from behind the counter.)','(groaning)','(He’s having a little lie-down.)'],
     patched:[['There. A few plasters and I’m good as new. Hello again.','I’ve patched myself up. I’m quite handy with glue.'],['I’ve used up all the plasters. ALL of them. So no more, please.','I taped my own glasses. I’ve had practice.'],['Look at me! I’m mostly TAPE!','I had to glue MYSELF! I’m not a BOOK!']],
     sore:[['Don’t mind the lumps. What can I do for you?','It only hurts when I smile. So I’m smiling less.'],['Hands where I can see them. Hello.','You’ve not got anything behind your back, have you?'],['Oh no. It’s YOU. Hands EMPTY? Show me!','I’m wearing a BANDAGE because of you! …Hello.']],
@@ -173,7 +179,7 @@ const Repair=(()=>{
   // Something you threw has hit him. i: {kind, f (how hard), head, x, y (from the middle of his head)}. Says how he takes it:
   // 'soft', 'knock' (a bonk), 'stagger' (he sees stars) or 'fall' (over he goes), and what came off
   function struck(i){
-    const t=performance.now(),busy=!!(now||fixing);bonkT=t;if(i.kind==='pillow'||i.f<.12){if(!busy)react('soft',['miffed','miffed','miffed']);return{how:'soft'};}
+    const t=performance.now(),busy=!!(now||fixing)||!!i.lying;bonkT=t;if(i.kind==='pillow'||i.f<.2){if(!busy&&i.kind==='pillow')react('soft',['miffed','miffed','miffed']);return{how:'soft'};}
     groggy=groggy*Math.pow(.5,(t-grogT)/6000)+i.f;grogT=t;const lv0=level(),good=i.f>.38,fall=!busy&&(i.f>=.82||groggy>=1.65),out={how:fall?'fall':i.f>.62||groggy>1.15?'stagger':'knock'};
     Stats.wreck('bonk');sfx('eek',lv0?.7:.35);if(fall){groggy=0;Stats.wreck('kod');}
     if(good||fall){
@@ -184,11 +190,13 @@ const Repair=(()=>{
         // (a few good ones and it all starts to show, wherever they land)
         if(h.n>=2&&!(h.g[0]+h.g[1]))lens();if(h.n>=3&&!h.teeth.length)tooth();if(h.n>=2&&!h.m.some(q=>q.k==='lump'))lump();if(h.n>5&&r()<.3)tooth();
       }
-      if(fall){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
+      // (a whole shelf of books)
+      if(i.crush){for(const q of[-1,1])mark(h,'lump',q*(.035+r()*.03),.142+r()*.02,1+r()*.35);if(!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);h.g=h.g.map(k=>Math.min(2,k+1));h.gat=h.last;h.gp=false;out.specs=true;tooth();face();}
+      if(fall&&!i.crush){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
       if(out.tooth)Stats.wreck('teeth',out.tooth);saveSettings();showHurt();
     }
     if(busy)return out;
-    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayUp=out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick('floor'));},900);return out;}
+    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayUp=i.crush?'dugout':out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick(i.crush?'under':'floor'));},i.crush?1300:900);return out;}
     const st=out.how==='stagger';react(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?['dizzy','dizzy','dizzy']:['wince','ouch','ouch']):['winded','winded','winded'],st?2300:1500);return out;
   }
   const r1=()=>Math.random()<.6;
@@ -246,6 +254,10 @@ const Repair=(()=>{
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
     if(ev==='dodge'||ev==='slam'){rattle('ham');if(ev==='dodge')sfx('eek',.7);if(now)return;react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
+    if(ev==='shook'){rattle('knock',5);if(!now&&!pokeT)react('shook',['startled','poked','poked']);return;}
+    if(ev==='creak'){sfx('gasp',.8);clearTimeout(pokeT);pokeT=0;if(!now&&SET.tab==='repair')setSay(pick('creak'));return;}
+    if(ev==='crash'){Stats.wreck('topple');sayUp='dugout';return;}
+    if(ev==='heave'){if(SET.tab==='repair'&&!now){setSay(pick('heave'));sfx('mumble',.7);}return;}
     if(ev==='up'){if(SET.tab==='repair'&&!now){react(sayUp||'up',['dizzy','dizzy','dizzy'],2600);sayUp='';}return;}
     if(ev==='poke')react('poke',['nod','startled','poked']);
   }
@@ -282,7 +294,7 @@ const Repair=(()=>{
   async function heal(b){b.damage=null;b.coverDmg='';b.fixes=(b.fixes||0)+1;await saveBook(b);Stats.wreck('fixed');if(R.edge&&R.edge.id===b.id)R.edge=null;}
   // his panel while he's busy with something. Tap it to move him along
   function panel(){const pan=$('#rpPan');if(pan)pan.remove();$('#view').append(el(`<div class="rpan rdlg" id="rpDlg" role="log"><div class="rnm">${NAME}</div><button class="rskip" data-rp="skip">Skip</button><p class="rtx" id="rpTxt"></p><span class="rnx" id="rpNext" style="opacity:0">▾</span></div>`));l3Insets();}
-  const ready=async me=>{if(L3.ok){for(let i=0;i<180&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;};
+  const ready=async me=>{if(L3.ok){for(let i=0;i<320&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;};
   const nar=t=>t[0]==='(',narrate=t=>{const p=$('#rpTxt'),n=$('#rpNext');if(p){p.className='rtx nar';p.textContent=t;}if(n)n.style.opacity=0;};
   const NOISE=[[/saw/,'saw'],[/glue|tape/,'squish'],[/humming/,'hum'],[/brush|smooth/,'brush'],[/sneez/,'sneeze']];
   function noise(w){if(/whisper/.test(w)){[0,160,300,520,640].forEach(d=>setTimeout(()=>sfx('mumble',.8),d));return;}const q=NOISE.find(([r])=>r.test(w));sfx(q?q[1]:'hammer');}

@@ -165,7 +165,7 @@ export function bookRows(rows, seed = 3, size = 1) {
   } }
   const m = new THREE.InstancedMesh(bookGeo(), leatherMat(), list.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   list.forEach(([x, y, z, w, h, d, kind, c], i) => { if (kind === 1) { E.set(0, 0, Math.PI / 2); P.set(x + h / 2, y + w / 2, z - d); } else { E.set(0, 0, kind === 2 ? -.09 : 0); P.set(x, y, z - d); } S.set(w, h, d); m.setMatrixAt(i, M.compose(P, Q.setFromEuler(E), S)); m.setColorAt(i, C.setHex(LEATHER[Math.floor(c * LEATHER.length)]).multiplyScalar(.75 + ((c * 97) % 1) * .5)); });
-  m.receiveShadow = true; return m;
+  m.receiveShadow = true; m.userData.list = list; return m;
 }
 // one big old book lying down with its spine toward you, w long, t thick
 export function tome(color, w, t, d) { const g = bookGeo().clone(); g.rotateZ(Math.PI / 2); g.translate(.5, 0, -.5); g.scale(w, t, d); const c = new Float32Array(g.attributes.position.count * 3), k = new THREE.Color(color); for (let i = 0; i < c.length; i += 3) c.set([k.r, k.g, k.b], i); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); const m = leatherMat().clone(); m.onBeforeCompile = leatherMat().onBeforeCompile; m.vertexColors = true; const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; return q; }
