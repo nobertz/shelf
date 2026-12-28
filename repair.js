@@ -189,17 +189,18 @@ const Repair=(()=>{
     if(d>0&&d>=(q.w||0)*Math.pow(.5,(t-(q.wt||0))/6e5))Object.assign(o,{why:k,w:d,wt:t});
     SET.nerves=o;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT)D('deskMood','rest',v);
   }
-  // His temper: how cross he is, 0 to 1. It goes up faster than his nerves and wears off faster too: half of it in ten minutes
-  const cross=()=>{const q=SET.cross;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/6e5)):0;};
-  const heat=(c=cross())=>c<.34?0:c<.68?1:2;
-  function vex(d){SET.cross={v:Math.min(1,Math.max(0,cross()+d)),at:Date.now()};saveSettings();D('deskTemper',cross());}
-  // does he take it crossly this time? More and more often the more there is of it
-  const cranky=()=>Math.random()<Math.min(.93,.44+cross()*1.2);
+  // His temper: how cross he is, 0 to 1. He only loses it now and then (user, Dec 28, after v72
+  // had him furious nearly all the time), and gets over it quickly: half of it is gone in four minutes
+  const cross=()=>{const q=SET.cross;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/24e4)):0;};
+  const heat=(c=cross())=>c<.45?0:c<.8?1:2;
+  function vex(d){SET.cross={v:Math.min(1,Math.max(0,cross()+d*.35)),at:Date.now()};saveSettings();D('deskTemper',cross());}
+  // does he take it crossly this time? About one time in eight, up to one in three if you keep at it, and hardly ever twice running
+  let crossT=-1e6;const cranky=()=>Math.random()<Math.min(.36,.1+cross()*.4)*(performance.now()-crossT<2e4?.35:1);
   const xpick=k=>pick('x-'+k+heat(),CROSS[k][heat()]);
   const GLARE=['glare','scold','fume'];
   // `first` is the face he pulls as it happens; what he thinks about it comes a moment later
   function snap(key,first,ms=2300,wait=430){
-    clearTimeout(pokeT);if(first)D('deskMood',first);const f=GLARE[heat()],go=()=>{if(SET.tab!=='repair'||now)return;D('deskTemper',cross());D('deskMood',f==='fume'&&Math.random()<.25?'seethe':f);sfx('mumble',.82);};if(first)setTimeout(()=>{if(pokeT)go();},wait);else go();setSay(xpick(key));later(ms);
+    crossT=performance.now();    clearTimeout(pokeT);if(first)D('deskMood',first);const f=GLARE[heat()],go=()=>{if(SET.tab!=='repair'||now)return;D('deskTemper',cross());D('deskMood',f==='fume'&&Math.random()<.25?'seethe':f);sfx('mumble',.82);};if(first)setTimeout(()=>{if(pokeT)go();},wait);else go();setSay(xpick(key));later(ms);
   }
   const ease=()=>{D('deskTemper',cross());D('deskMood','rest',nerves());};
 
@@ -221,6 +222,14 @@ const Repair=(()=>{
     const h=heal0();if(!h||Date.now()-h.last<ALONE)return false;const raw=h.m.some(q=>!q.p)||h.teeth.length&&!h.tp||h.g[0]+h.g[1]&&!h.gp;if(!raw)return false;
     for(const q of h.m)q.p=true;if(h.teeth.length)h.tp=1;if(h.g[0]+h.g[1])h.gp=true;if(h.m.length>=4)h.band=true;saveSettings();return true;
   }
+  // Where a lump comes up: where it hit him if it hit his head, or else anywhere on top, and never a matching pair, or he
+  // looks as if he's growing horns (user, Dec 28). [from the middle, up]: forehead, temples, and up through his hair
+  const BUMPS=[[.004,.14],[.032,.128],[.052,.146],[.076,.128],[.104,.092],[.118,.056],[.018,.176],[.05,.176],[.086,.158]];
+  function bump(h,s,at){
+    const old=h.m.filter(q=>q.k==='lump'),L=[];for(const[x,y]of BUMPS)for(const k of[-1,1]){const X=x*k+(Math.random()-.5)*.012,Y=y+(Math.random()-.5)*.012;let w=Math.random();if(at)w+=.9*Math.max(0,1-Math.hypot(X-at.x,Y-Math.max(.05,at.y))/.12);else if(k===s)w+=.2;
+      for(const q of old){const d=Math.hypot(q.x-X,q.y-Y);if(d<.055)w-=1.6;if(Math.abs(q.x+X)<.034&&Math.abs(q.y-Y)<.034)w-=2.5;}L.push([w,X,Y]);}
+    L.sort((a,b)=>b[0]-a[0]);return[L[0][1],L[0][2]];
+  }
   function mark(h,k,x,y,s=1){
     const t=Date.now(),near=h.m.find(q=>q.k===k&&Math.hypot(q.x-x,q.y-y)<.045);if(near){near.s=Math.min(1.45,near.s+.18);near.at=t;near.p=false;return;}
     h.m.push({id:uid(),k,x:+x.toFixed(3),y:+y.toFixed(3),s:+s.toFixed(2),r:+(Math.random()*1.2-.6).toFixed(2),at:t});while(h.m.length>8)h.m.shift();
@@ -233,19 +242,19 @@ const Repair=(()=>{
     Stats.wreck('bonk');sfx('eek',lv0?.7:.35);if(fall){groggy=0;Stats.wreck('kod');}
     if(good||fall){
       const h=heal0()||(SET.hurt={m:[],teeth:[],tp:0,g:[0,0],gat:0,n:0,last:0}),s=Math.abs(i.x)<.012?(Math.random()<.5?-1:1):Math.sign(i.x),r=()=>Math.random();h.n++;h.last=Date.now();h.band=false;
-      const lens=()=>{const k=h.g[s>0?1:0]<=h.g[s>0?0:1]?(s>0?1:0):(s>0?0:1);if(h.g[k]>=2||h.g[k]&&h.g[0]+h.g[1]<2&&r()<.6)return;h.g=h.g.slice();h.g[k]++;h.gat=h.last;h.gp=false;out.specs=true;},tooth=()=>{if(h.teeth.length>=5)return;h.teeth.push(h.last);out.tooth=(out.tooth||0)+1;},lump=()=>mark(h,'lump',s*(.03+Math.min(.055,Math.abs(i.x)*.5)+r()*.012),.142+r()*.022,.7+Math.min(.5,i.f*.35)),face=()=>r()<.5?mark(h,'scrape',s*(.098+r()*.02),-.03-r()*.035,.8+r()*.4):mark(h,'bruise',s*(.1+r()*.02),-.045-r()*.035,.9+r()*.3);
+      const lens=()=>{const k=h.g[s>0?1:0]<=h.g[s>0?0:1]?(s>0?1:0):(s>0?0:1);if(h.g[k]>=2||h.g[k]&&h.g[0]+h.g[1]<2&&r()<.6)return;h.g=h.g.slice();h.g[k]++;h.gat=h.last;h.gp=false;out.specs=true;},tooth=()=>{if(h.teeth.length>=5)return;h.teeth.push(h.last);out.tooth=(out.tooth||0)+1;},lump=(big=0)=>{const[x,y]=bump(h,s,i.head?i:null);mark(h,'lump',x,y,.72+r()*.25+Math.min(.45,i.f*.3)*(1-r()*.5)+big);},face=()=>r()<.5?mark(h,'scrape',s*(.098+r()*.02),-.03-r()*.035,.8+r()*.4):mark(h,'bruise',s*(.1+r()*.02),-.045-r()*.035,.9+r()*.3);
       if(i.head){
         if(i.y>.07)lump();else if(i.y>-.055){if(i.f>.6&&!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);else face();if(i.f>.6||h.n>1)lens();}else if(i.f>.6&&(h.n>1||i.f>.95))tooth();else face();
         // (a few good ones and it all starts to show, wherever they land)
         if(h.n>=2&&!(h.g[0]+h.g[1]))lens();if(h.n>=3&&!h.teeth.length)tooth();if(h.n>=2&&!h.m.some(q=>q.k==='lump'))lump();if(h.n>5&&r()<.3)tooth();
       }
       // (a whole shelf of books)
-      if(i.crush){for(const q of[-1,1])mark(h,'lump',q*(.035+r()*.03),.142+r()*.02,1+r()*.35);if(!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);h.g=h.g.map(k=>Math.min(2,k+1));h.gat=h.last;h.gp=false;out.specs=true;tooth();face();}
+      if(i.crush){for(let q=1+(r()<.75)+(r()<.3);q--;)lump(.12);if(!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);h.g=h.g.map(k=>Math.min(2,k+1));h.gat=h.last;h.gp=false;out.specs=true;tooth();face();}
       if(fall&&!i.crush){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
       if(out.tooth)Stats.wreck('teeth',out.tooth);saveSettings();showHurt();
     }
     vex(.12+Math.min(.5,i.f*.16)+(fall?.1:0)+(i.crush?.25:0)+(out.tooth||out.specs?.07:0));if(busy)return out;const mad=cranky();
-    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayMad=mad||i.crush&&r1();sayUp=i.crush?'dugout':out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick(i.crush?'under':'floor'));},i.crush?1300:900);return out;}
+    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayMad=mad||i.crush&&Math.random()<.3;sayUp=i.crush?'dugout':out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick(i.crush?'under':'floor'));},i.crush?1300:900);return out;}
     const st=out.how==='stagger';if(mad){snap(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?'dizzy':'ouch'):'winded',st?3100:2500,st?900:430);return out;}
     react(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?['dizzy','dizzy','dizzy']:['wince','ouch','ouch']):['winded','winded','winded'],st?2300:1500);return out;
   }
@@ -313,7 +322,7 @@ const Repair=(()=>{
     if(ev==='crash'){Stats.wreck('topple',1,'rack');vex(.12);sayUp='dugout';return;}
     if(ev==='spilt'){const t=performance.now();if(now||fixing||pokeT||SET.tab!=='repair'||Lib3D.deskDown()||t-spiltT<9000)return;spiltT=t;vex(.05);if(cranky())snap('spilt','startled',2100,250);else react('spilt',['startled','startled','poked']);return;}
     if(ev==='nag'){const t=performance.now();vex(.06);if(t-spiltT<900)return;spiltT=t;sfx('mumble',.8);setSay(cranky()?xpick('nag'):pick('nag'));return;}
-    if(ev==='up'){if(SET.tab==='repair'&&!now){const k=sayUp||'up';sayUp='';if(sayMad||cranky())snap(k,'dizzy',k==='dugout'?4200:3300,850);else react(k,['dizzy','dizzy','dizzy'],2600);sayMad=false;if(mess()!==shown)window.render();}if(asked){asked=false;setTimeout(()=>{if(SET.tab==='repair'&&!now)rebuild();},1500);}return;}
+    if(ev==='up'){if(SET.tab==='repair'&&!now){const k=sayUp||'up';sayUp='';if(sayMad)snap(k,'dizzy',k==='dugout'?4200:3300,850);else react(k,['dizzy','dizzy','dizzy'],2600);sayMad=false;if(mess()!==shown)window.render();}if(asked){asked=false;setTimeout(()=>{if(SET.tab==='repair'&&!now)rebuild();},1500);}return;}
     if(ev==='poke'&&cross()>.12&&cranky()){snap('poke');return;}
     if(ev==='poke')react('poke',['nod','startled','poked']);
   }

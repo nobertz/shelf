@@ -153,7 +153,7 @@ const CALM = { smile: .6, mw: .062, wob: 0, by: .007, ba: -.25, lid: .14, shake:
 const FRAYED = { ...MOOD.idle, hair: .5, sweat: .8, shake: .4, tw: .7, eye: 1.16, lid: .06, by: .016, pup: .75, gl: -.12, mw: .08, hands: 'chest' };
 const GRUMPY = { smile: -.72, mw: .054, wob: 0, by: -.009, ba: .8, bs: .12, lid: .3, low: .35, hx: .05, shake: 0, pale: -.2, hands: 'fold' };
 // n: nerves, c: how cross he is
-function atRest(n, c = 0) { const o = easy(n), t = sm(.16, .6, c); if (t > 0) { const G = { ...REST, ...GRUMPY }; for (const k in REST) o[k] = k === 'hands' ? (c > .3 ? 'fold' : o[k]) : lerp(o[k], G[k], t); } return o; }
+function atRest(n, c = 0) { const o = easy(n), t = sm(.5, .9, c); if (t > 0) { const G = { ...REST, ...GRUMPY }; for (const k in REST) o[k] = k === 'hands' ? (c > .7 ? 'fold' : o[k]) : lerp(o[k], G[k], t); } return o; }
 function easy(n) {
   const [a, b, t] = n < .5 ? [CALM, MOOD.idle, sm(.12, .46, n)] : [MOOD.idle, FRAYED, sm(.5, .95, n)], o = {}, A = { ...REST, ...a }, B = { ...REST, ...b };
   for (const k in REST) o[k] = k === 'hands' ? (n < .28 ? 'rest' : n < .7 ? 'wring' : 'chest') : lerp(A[k], B[k], t); return o;

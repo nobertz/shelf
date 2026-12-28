@@ -43,7 +43,7 @@ let R; // module state
 
 /* ---------------- textures ---------------- */
 function loadTex(url, srgb = true) {
-  const t = new THREE.TextureLoader().load(url, () => { if (!R) return; wake(); R.texN = (R.texN || 0) + 1; if (R.texN >= 2) R.woodReady = true; });
+  const t = new THREE.TextureLoader().load(url, () => { if (!R) return; wake(); R.texN = (R.texN || 0) + 1; if (R.texN >= 2) { R.woodReady = true; for (const f of R.unwooded || []) f(); R.unwooded = null; } });
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
@@ -320,7 +320,8 @@ function disposeBook(b) {
 
 /* ---------------- bookcase + room ---------------- */
 function woodMat(tint, repeatX = 1, repeatY = 1, rot = 0, rough = .62) {
-  if (!R.woodReady) return new THREE.MeshStandardMaterial({ color: tint.clone().multiplyScalar(1.6), roughness: rough });
+  // (built before the pictures have loaded, as when the app opens on Service: plain for a moment, and the grain comes as soon as it's here)
+  if (!R.woodReady) { const m = new THREE.MeshStandardMaterial({ color: tint.clone().multiplyScalar(1.6), roughness: rough }); (R.unwooded = R.unwooded || []).push(() => { m.copy(woodMat(tint, repeatX, repeatY, rot, rough)); m.needsUpdate = true; R.moved = true; }); return m; }
   const map = R.tex.wood.clone(); map.repeat.set(repeatX, repeatY); map.rotation = rot;
   const bump = R.tex.woodBump.clone(); bump.repeat.set(repeatX, repeatY); bump.rotation = rot;
   return new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 1.2, color: tint, roughness: rough, metalness: 0 });
@@ -729,7 +730,7 @@ const RACKS = {
   // it's in pieces, and `Rack.save` says where they all lie
   broke: () => { if (R.cb.onRacks) R.cb.onRacks(Rack.save(R, R.desk, RACKS)); }, whole: () => { RACKS.say('thud', .8); RACKS.say('rattle', .4); },
   // (on: 1 when it's whole, .5 when only the bottom of it is left, 0 while that's falling back)
-  moved: (k, p, q, on) => { const b = (R.rackBodies || [])[k.i]; if (!b) return; if (on < 1) Things.rouse(R, b, .02); b.collisionFilterGroup = on ? Things.RACK : 0; if (!on) return; if (on < 1) p.y -= 2.05; Hall.world(R, 'desk', p); b.position.copy(p); b.quaternion.copy(qTmp.setFromAxisAngle(R.camera.up, Hall.TURN.desk).multiply(q)); b.aabbNeedsUpdate = true; if (k.ph !== 'up') Things.rouse(R, b, .02); },
+  moved: (k, p, q, on) => { const b = (R.rackBodies || [])[k.i]; if (!b) return; if (on < 1) Things.rouse(R, b, .02); b.collisionFilterGroup = on ? Things.RACK : 0; if (!on) return; if (on < 1) p.y -= 2.22; Hall.world(R, 'desk', p); b.position.copy(p); b.quaternion.copy(qTmp.setFromAxisAngle(R.camera.up, Hall.TURN.desk).multiply(q)); b.aabbNeedsUpdate = true; if (k.ph !== 'up') Things.rouse(R, b, .02); },
   creak: () => { RACKS.say('creak', 1); if (!Knock.knocked(R.desk) && !R.desk.out) { Desk.setMood(R.desk, 'dread'); R.cb.onDesk && R.cb.onDesk('creak'); } },
   // it has reached him. If he's already on the floor it lands on the counter above him, and he feels that too
   meet: k => { const D = R.desk; if (D.out) return; const lying = !!D.rag || D.up && D.up.ph === 'hand', b = { kind: 'case', crush: true, lying, f: 2.4, head: true, x: k.s * .03, y: .08, d: new THREE.Vector3(-k.s * 1.2, -2, 5), hold: .4 }; const q = R.cb.onStruck ? R.cb.onStruck(b) || {} : {}; if (lying) { if (D.rag) D.rag.hold += .9; return; } R.lastBlow = { ...b, how: 'fall' }; Knock.hit(D, b, 'fall', q); RACKS.say('bonk', 1.5); if (q.specs) RACKS.say('specs', 1); },
@@ -933,7 +934,7 @@ function ensureNook() {
 function ensureDesk() {
   if (R.desk) return R.desk;
   R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot, scale: Hall.K }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); Hall.fit(R, 'desk'); R.desk.onUp = () => R.cb.onDesk && R.cb.onDesk('up');
-  R.desk.onSay = (k, v) => { const say = (a, b) => R.cb.onThump && R.cb.onThump(a, b); if (k === 'shelf') { say('thud', .6 + v * .6); say('rattle', v); const x = R.desk.rag ? R.desk.rag.B.p.x : 0; for (const i of [0, 1]) if (i ? x > -.12 : x < .12) R.blows.push({ rack: i, f: .7 * v, y: 1.5, quiet: true }); } else if (k === 'floor') { say('thud', .5 + v * .7); if (v > .5) for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1 + v * 1.6, y: 0, r: Math.random() - .5 }; } else say(k, v); };
+  R.desk.onSay = (k, v) => { const say = (a, b) => R.cb.onThump && R.cb.onThump(a, b); if (k === 'shelf') { say('thud', .6 + v * .6); say('rattle', v); const x = R.desk.rag ? R.desk.rag.B.p.x : 0; for (const i of [0, 1]) if (i ? x > -.12 : x < .12) R.blows.push({ rack: i, f: .3 * v, y: 1.5, quiet: true }); } else if (k === 'floor') { say('thud', .5 + v * .7); if (v > .5) for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1 + v * 1.6, y: 0, r: Math.random() - .5 }; } else say(k, v); };
   R.desk.props(); for (const k of R.desk.racks) k.was = -1; if (R.rackSave) { Things.solids(R); Rack.load(R, R.desk, R.rackSave, RACKS); R.rackSave = null; } leaveOut(); wake();
   return R.desk;
 }
