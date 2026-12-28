@@ -84,8 +84,9 @@ function restoreRecords(s,fresh){
 async function storageSheet(){
   const sh=openSheet({title:'Storage & Backup'});
   let est='',persisted=false;
-  try{const e=await navigator.storage.estimate();est=`${MB(e.usage)} used`;}catch(e){}
-  try{persisted=await navigator.storage.persisted();}catch(e){}
+  // both can be slow to answer, so don't leave the sheet empty waiting for them
+  const ask=f=>Promise.race([(async()=>f())().catch(()=>null),new Promise(r=>setTimeout(r,320,null))]);
+  await Promise.all([ask(()=>navigator.storage.estimate()).then(e=>{if(e)est=`${MB(e.usage)} used`;}),ask(()=>navigator.storage.persisted()).then(v=>{persisted=!!v;})]);
   const size=BOOKS.reduce((n,b)=>n+(b.hasFile&&b.size||0)+(b.cover||'').length+(b.coverDmg||'').length,20000),none=!BOOKS.length;let ready=null,job=false;
   sh.body.innerHTML=`<div class="form bkup">
     <p>${BOOKS.length} book${BOOKS.length===1?'':'s'}${est?` · ${est}`:''}${DB.mem?' · <b style="color:var(--red)">temporary storage (nothing will be saved)</b>':''}</p>

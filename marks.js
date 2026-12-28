@@ -42,8 +42,13 @@ const Marks={
   /* ---- the highlighter ---- */
   on:false,sel:null,
   toggle(on=!this.on){
-    if(on&&!in3d())return;this.on=on;this.drop();$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(window.Fireside)Fireside.setMark(on);updateFin();
+    if(on&&!in3d())return;this.on=on;this.drop();$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;this.frame();updateFin();
     if(on){setChrome(true);this.ready();}
+  },
+  // the bar has a strip of its own along the bottom, and the camera fits the page into the rest, so it never sits on the words
+  frame(){
+    if(!window.Fireside)return;const c=$('#reader .fside'),b=c&&c.getBoundingClientRect(),s=$('#markstrip'),z=s.getBoundingClientRect();
+    Fireside.setMark(this.on,this.on?parseFloat(getComputedStyle(s).paddingTop)||0:0,this.on&&b?Math.max(0,b.bottom-z.top):0);
   },
   ready(){if(this.on&&R.doc)for(const p of [R.cur,R.cur+1,R.cur-1])if(p>=0&&p<R.num)this.words(p).catch(()=>{});},
   drop(){if(!this.sel)return;this.sel=null;R.pendingSel=null;$('#selbar').hidden=true;$('#markbar').hidden=!this.on;$('#marks').innerHTML='';updateFin();},

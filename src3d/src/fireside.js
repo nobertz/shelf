@@ -1705,7 +1705,7 @@ export function pageToScreen(p, pts) {
   });
 }
 // highlighting: while it's on, dragging one finger across a page picks words instead of tearing, sliding or turning it
-export function setMark(on) { if (!F) return; F.mark = !!on; if (on && F.active && !F.view.side && canGrab()) setSide(sideFor(F.page) < 0 && F.spread > 0 ? -1 : hasRight(F.spread) ? 1 : -1); }
+export function setMark(on, top = 0, bottom = 0) { if (!F) return; F.mark = !!on; F.inset.gt = on ? top : 0; F.inset.gb = on ? bottom : 0; if (on && F.active && !F.view.side && canGrab()) setSide(sideFor(F.page) < 0 && F.spread > 0 ? -1 : hasRight(F.spread) ? 1 : -1); }
 // did a tap land on the book, or close enough to it to be meant for it?
 function hitBook(x, y, slack = 44) {
   setRay(x, y); if (ray.intersectObject(F.book.grp, true).length > 0) return true;
@@ -1767,7 +1767,7 @@ function onMove(e) {
       F.pinch.zoomed = true; F.zoom = clamp(F.pinch.z0 * k, ZMIN, ZMAX);
       if (F.pinch.z0 * k < ZMIN * .82) { F.pinch.done = true; F.pinch.zoomed = false; F.zoom = F.pinch.z0; setSide(0); return; }
       // the spot between your fingers stays between your fingers, so two fingers can zoom and move the page at once
-      const a = [...F.touches.values()], r = F.canvas.getBoundingClientRect(), hf = Math.tan(F.camera.fov * PI / 360) * F.camera.aspect, m = z => 2 * hf * (closeDist() / z) / r.width, cx = r.left + r.width / 2, cy = r.top + r.height / 2, m0 = m(F.pinch.z0), m1 = m(F.zoom), lim = panRoom();
+      const a = [...F.touches.values()], r = F.canvas.getBoundingClientRect(), hf = Math.tan(F.camera.fov * PI / 360) * F.camera.aspect, m = z => 2 * hf * (closeDist() / z) / r.width, cx = r.left + r.width / 2, cy = r.top + (r.height + F.inset.t - F.inset.b) / 2, m0 = m(F.pinch.z0), m1 = m(F.zoom), lim = panRoom();
       F.pan = { x: clamp(F.pinch.pan0.x + (F.pinch.mx - cx) * m0 - ((a[0].x + a[1].x) / 2 - cx) * m1, -lim.x, lim.x), y: clamp(F.pinch.pan0.y + (cy - F.pinch.my) * m0 - (cy - (a[0].y + a[1].y) / 2) * m1, -lim.y, lim.y) };
       aimCamera(true); zoomLabel();
     }
@@ -1944,7 +1944,7 @@ function frame(now) {
   pos.needsUpdate = true;
   }
   if (F.ash.visible) { F.ashGlow = Math.max(0, (F.ashGlow || 0) - dt / 9); F.ash.material.emissiveIntensity = F.ashGlow * F.ashGlow * (1.1 + .35 * Math.sin(t * 5.3) * Math.sin(t * 2.1)); }
-  animateTurn(dt); stepGlide(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepSoak(dt); stepBurn(dt); stepCamera(dt);
+  animateTurn(dt); stepGlide(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepSoak(dt); stepBurn(dt); stepInset(dt); stepCamera(dt);
   if (F.grounded) { if (F.time - F.grounded.t > .7) { F.grounded = null; label(''); F.watch = null; flyHome(.75, .4); } }
   F.renderer.render(F.scene, F.camera);
   if (!F.checked) {
@@ -1968,7 +1968,7 @@ export function init(container, hooks, opts = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070403); scene.fog = new THREE.Fog(0x070403, 5, 11);
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
   F = { canvas, label: lab, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002, T: .01 }, first: 0, turn: null, ptr: null, touches: new Map(), pinch: null,
-    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0, chewL: 0, bites: [], slobL: 0, fetch: null, dj: null, dogQueue: [], eaten: false, flap: BM.newFlaps() };
+    cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, inset: { t: 0, b: 0, gt: 0, gb: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0, chewL: 0, bites: [], slobL: 0, fetch: null, dj: null, dogQueue: [], eaten: false, flap: BM.newFlaps() };
   F.pq = []; F.gov = governor(() => renderer.getPixelRatio(), v => { renderer.setPixelRatio(v); resize(true); if (F.park) F.park.thin(v / Math.min(devicePixelRatio || 1, 2)); }, Math.min(devicePixelRatio || 1, 1.5));
   F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
   F.assetBase = opts.assetBase || 'assets/'; F.env = 'fire'; F.fireGrp = new THREE.Group(); scene.add(F.fireGrp);
@@ -1995,9 +1995,18 @@ export function init(container, hooks, opts = {}) {
 }
 function resize(keep) {
   if (!F) return; const w = F.canvas.clientWidth || innerWidth, h = F.canvas.clientHeight || innerHeight;
-  F.renderer.setSize(w, h, false); F.camera.aspect = w / h;
-  F.camera.fov = clamp(2 * Math.atan(Math.tan(18 * PI / 180) / F.camera.aspect) * 180 / PI, 40, 72);
-  F.camera.updateProjectionMatrix(); if (!keep) aimCamera(true);
+  F.renderer.setSize(w, h, false); lens(w, h); if (!keep) aimCamera(true);
+}
+// The highlighter keeps a strip of the screen to itself. The camera frames the book in what's left (t and b are pixels taken off the top and bottom), so nothing sits on the words
+function lens(w, h) {
+  const I = F.inset, cam = F.camera, v = Math.max(80, h - I.t - I.b);
+  cam.aspect = w / v; cam.fov = clamp(2 * Math.atan(Math.tan(18 * PI / 180) / cam.aspect) * 180 / PI, 40, 72);
+  if (I.t || I.b) cam.setViewOffset(w, v, 0, -I.t, w, h); else { cam.clearViewOffset(); cam.updateProjectionMatrix(); }
+}
+function stepInset(dt) {
+  const I = F.inset; if (I.t === I.gt && I.b === I.gb) return;
+  const k = 1 - Math.exp(-dt * 11), go = (a, b) => Math.abs(b - a) < .6 ? b : a + (b - a) * k; I.t = go(I.t, I.gt); I.b = go(I.b, I.gb);
+  lens(F.canvas.clientWidth || innerWidth, F.canvas.clientHeight || innerHeight); const P = poseFor(F.view.side); if (F.camGoal) F.camGoal = { pos: P.pos, tgt: P.tgt, up: P.up };
 }
 export function open(info) {
   if (!F) return;
@@ -2017,7 +2026,7 @@ export function open(info) {
   rebuildSeq(); sizeBook(); showSpread(spreadOf(info.page || 0));
   F.view.side = info.close ? sideFor(info.page || 0) : 0; F.touches.clear(); F.pinch = null;
   loadCover();
-  F.canvas.style.display = 'block'; F.active = true; resize(); if (!info.pan) { F.pan.y = panLimits().y; aimCamera(true); }
+  F.canvas.style.display = 'block'; F.active = true; F.inset = { t: 0, b: 0, gt: 0, gb: 0 }; resize(); if (!info.pan) { F.pan.y = panLimits().y; aimCamera(true); }
   F.glide = null; stepCover(0); F.last = 0; F.checked = false; cancelAnimationFrame(F.raf);
   const go = F.opening = {}, start = () => { if (!F || !F.active || F.opening !== go) return; F.opening = null; F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame); };
   setTimeout(start, 1500); ready().then(start, start);

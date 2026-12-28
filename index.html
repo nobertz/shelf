@@ -249,7 +249,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #reader.nochrome .rtop,#reader.nochrome .pagepill,#reader.nochrome .scrub{opacity:0;pointer-events:none}
 #reader.nochrome .rtop{transform:translateY(-12px)}
 #reader.searching .rtop,#reader.searching .pagepill{display:none}
-#reader.inking .scrub{display:none}
+#reader.inking .scrub,#reader.marking .scrub,#reader.marking .rtop,#reader.marking .pagepill{display:none}
 #reader.inking .pg{touch-action:none}
 #reader.inking .textLayer{pointer-events:none}
 .floatbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 70px);display:flex;align-items:center;gap:6px;background:rgba(32,32,34,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:28px;padding:8px 10px;z-index:12;box-shadow:0 8px 30px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08);max-width:96vw}
@@ -284,7 +284,10 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #scroller.paged .endcard{flex:none;margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start;scroll-snap-stop:always}
 #marks{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply;opacity:.6}
 #reader [data-r=mark]{display:none}#reader.scene [data-r=mark]{display:grid}#reader [data-r=mark].on{color:var(--accent)}
-.markbar{padding:8px 8px 8px 18px;gap:12px;font-size:15px;white-space:nowrap}
+.markbar{padding:0 0 0 8px;gap:14px;font-size:16px;white-space:nowrap}
+.markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 58px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
+#reader.marking .markstrip{display:block}
+#reader.marking .markbar,#reader.marking #selbar{bottom:calc(var(--sb) + 4px);height:50px;box-sizing:border-box;background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .bkup p{margin:0 0 10px;line-height:1.45}.bkup .s{color:var(--sub);font-size:15px}.bkup h3{margin:26px 0 4px;font-size:17px}.bkup .sbtn.go{background:var(--accent);color:#000;font-weight:700}.bkup .sbtn:disabled{opacity:.4}
 .d-row.stack{display:block}.d-row.stack .seg{display:flex;margin-top:9px}.d-row.stack .seg button{flex:1 1 auto;padding:6px 4px;white-space:nowrap}
 .finbar{bottom:calc(var(--sb) + 70px)}
@@ -1497,6 +1500,7 @@ function buildReaderDOM(){
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button></div>
   <svg id="marks" aria-hidden="true"></svg>
+  <div class="markstrip" id="markstrip"></div>
   <div class="floatbar markbar" id="markbar" hidden><span>Drag across the words</span><button class="pbtn" style="padding:7px 16px;font-size:15px" data-r="markdone">Done</button></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div>
   <div class="rsearch" id="rsearch" hidden><div class="pill">${I.find}<input type="search" id="rq" placeholder="Search in book" enterkeyhint="search" autocomplete="off"><span id="rcount"></span><button data-r="sprev" aria-label="Previous">${I.up}</button><button data-r="snext" aria-label="Next">${I.down}</button><button data-r="slist" aria-label="Results">${I.toc}</button></div><button class="txtbtn" data-r="scancel">Cancel</button></div>
@@ -2262,7 +2266,7 @@ async function closeReader(){
   if(keeping.size)await Promise.all([...keeping]);await reloadBooks();render();
   if(won.streak||won.goal){const n=Stats.streak().run;toast(won.goal?`Daily goal done · ${n}-day streak 🔥`:`${n}-day streak 🔥`,{ms:3400});}
 }
-window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout();buildScrubber();}},200));
+window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){Marks.frame();relayout();buildScrubber();}},200));
 
 
 /* ================= fireplace scene + book damage ================= */
