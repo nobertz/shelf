@@ -14,9 +14,9 @@ All the files in this folder go together. Keep them side by side, with no subfol
 4. **Turn on hosting.** Go to **Settings → Pages**. Under *Build and deployment*, set Source to **Deploy from a branch**, Branch to **main**, and folder to **/ (root)**, then tap **Save**.
    After a minute or two, your app is live at `https://YOUR-USERNAME.github.io/shelf/`.
 5. **Add it to your Home Screen.** Open that link in **Safari**, tap **Share → Add to Home Screen**, keep **Open as Web App** on, and tap **Add**.
-6. **Import books from the Home Screen icon.** Open Bad Books from the icon and tap **Import PDFs**. The Home Screen app keeps its own storage, separate from Safari's, so books added in a Safari tab won't appear in it.
+6. **Import books from the Home Screen icon.** Open Bad Books from the icon and tap **Import Books**. The Home Screen app keeps its own storage, separate from Safari's, so books added in a Safari tab won't appear in it.
 
-Privacy: only the app's code is public. Your PDFs, highlights and notes stay on your phone and are never uploaded.
+Privacy: only the app's code is public. Your books, highlights and notes stay on your phone and are never uploaded.
 
 ## Updating the app later
 
@@ -39,7 +39,7 @@ CBR comics use [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) (MIT
 ## Good to know
 
 - **Works offline** after the first launch.
-- **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup → Export Backup** now and then. The backup saves highlights, notes, bookmarks, progress and collections. It doesn't include the PDFs themselves. After you restore it, re-pick each PDF to reconnect it.
+- **Backups:** iOS can clear storage for web apps you haven't opened in weeks. Use **••• → Storage & Backup** now and then. A **Full Backup** is a zip with everything in it, books included, for a new phone or for adding the app again. A **Quick Backup** has your highlights, notes, progress and goals, but not the books. **Restore Backup** reads either one.
 - **Streaks and stats:** Home shows your streak, today's minutes, this week and the book you're in, all on one screen. Tap the streak for a reading calendar, or a tile for reading time, your yearly book goal, records and the chaos record. Five minutes of reading keeps the streak; every 7 days read earns a streak freeze that covers a missed day by itself. Only real reading counts, not time spent throwing the book around.
 
 ## Taking a book off the shelf

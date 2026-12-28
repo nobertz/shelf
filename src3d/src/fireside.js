@@ -99,7 +99,7 @@ function pageMat(side = THREE.FrontSide) { const L = (F && F.look) || LOOK.fire;
 // how paper looks in each room: warm firelight, or the cool grey light of a rainy afternoon
 const LOOK = {
   fire: { paper: new THREE.Color(0xa39f97), emi: PAGE_EMI, ei: .07, cover: new THREE.Color(0xffd8b0), coverEi: .22, lamp: [0xffb878, .8], glow: [0xff8a40, 1.4] },
-  rain: { paper: new THREE.Color(0xb0b7bf), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
+  rain: { paper: new THREE.Color(0xc6cdd6), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
   // bright summer daylight: the sun is bright enough to bleach the ink, so the paper is toned down and gets no glow
   park: { paper: new THREE.Color(0xb1aca0), emi: new THREE.Color(0xfff6e6), ei: .03, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .12], glow: [0xffe8c8, .1] },
 };
@@ -162,6 +162,7 @@ async function runPages() {
       t.image = { width: c.width, height: c.height }; c.width = c.height = 0; e.tex = t;
       if (e.old) { const o = e.old; e.old = null; setTimeout(() => o.dispose(), 0); }
       for (const m of F.mats) if (m.userData.p === p) setMat(m, p);
+      F.hooks.onDrawn && F.hooks.onDrawn(p);
       await nap(16);
     }
   } finally { if (F) F.pqBusy = false; }
@@ -1679,6 +1680,32 @@ function bookLocal(x, y) {
   const hit = new THREE.Vector3(); if (!ray.ray.intersectPlane(plane, hit)) return null;
   return g.worldToLocal(hit);
 }
+// which page is under a touch, and where on it: u from its left edge to its right, v from top to bottom
+function hitPage(x, y) {
+  setRay(x, y); F.book.grp.updateMatrixWorld();
+  for (const m of [F.book.left, F.book.right]) m.geometry.computeBoundingSphere();
+  const h = ray.intersectObjects([F.book.left, F.book.right], false)[0]; if (!h || !h.uv) return null;
+  const side = h.object === F.book.left ? -1 : 1, p = side < 0 ? Lp(F.spread) : Rp(F.spread);
+  return p < F.first || p >= F.num ? null : { p, side, u: h.uv.x, v: 1 - h.uv.y };
+}
+// the same page, wherever the finger has wandered off to
+function onSamePage(o, x, y) {
+  const h = hitPage(x, y); if (h && h.p === o.p) return h;
+  const L = bookLocal(x, y); return L ? { p: o.p, side: o.side, u: clamp(o.side < 0 ? 1 + L.x / BOOK.pw : L.x / BOOK.pw, 0, 1), v: clamp(.5 - L.y / BOOK.ph, 0, 1) } : null;
+}
+const _pt = new THREE.Vector3(), _pa = new THREE.Vector3();
+export function pageToScreen(p, pts) {
+  if (!F || !F.active || F.turn || F.closed) return null;
+  const m = p === Lp(F.spread) ? F.book.left : p === Rp(F.spread) ? F.book.right : null; if (!m) return null;
+  m.updateWorldMatrix(true, false); const pos = m.geometry.attributes.position, r = F.canvas.getBoundingClientRect(), NX = 32, NY = 28;
+  return pts.map(([u, v]) => {
+    const gx = clamp(u, 0, 1) * NX, gy = clamp(v, 0, 1) * NY, i = Math.min(NX - 1, gx | 0), j = Math.min(NY - 1, gy | 0), fx = gx - i, fy = gy - j; _pt.set(0, 0, 0);
+    for (const [a, b, k] of [[i, j, (1 - fx) * (1 - fy)], [i + 1, j, fx * (1 - fy)], [i, j + 1, (1 - fx) * fy], [i + 1, j + 1, fx * fy]]) _pt.addScaledVector(_pa.fromBufferAttribute(pos, b * (NX + 1) + a), k);
+    m.localToWorld(_pt).project(F.camera); return [r.left + (_pt.x + 1) / 2 * r.width, r.top + (1 - _pt.y) / 2 * r.height];
+  });
+}
+// highlighting: while it's on, dragging one finger across a page picks words instead of tearing, sliding or turning it
+export function setMark(on) { if (!F) return; F.mark = !!on; if (on && F.active && !F.view.side && canGrab()) setSide(sideFor(F.page) < 0 && F.spread > 0 ? -1 : hasRight(F.spread) ? 1 : -1); }
 // did a tap land on the book, or close enough to it to be meant for it?
 function hitBook(x, y, slack = 44) {
   setRay(x, y); if (ray.intersectObject(F.book.grp, true).length > 0) return true;
@@ -1693,8 +1720,9 @@ const sideFor = p => (p - F.first > 0 && (p - F.first) % 2 === 1) ? -1 : 1;
 function setSide(side) { if (F.view.side === side) return; F.view.side = side; aimCamera(); reportPage(); F.hooks.onView && F.hooks.onView(side); }
 function pinchDist() { const a = [...F.touches.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
 // tap on the outer part of a page: turn it (or move across the spread when up close)
+const atEnd = () => F.view.side < 0 ? !hasRight(F.spread) : F.spread >= maxSpread();
 function step(dir) {
-  const s = F.view.side;
+  const s = F.view.side; if (dir > 0 && !F.turn && atEnd()) { F.hooks.onEnd && F.hooks.onEnd(); return; }
   if (!s) { if (dir < 0 && F.spread === 0) closeCover(); else turnPage(dir); return; }
   if (dir > 0) { if (s < 0) { if (hasRight(F.spread)) setSide(1); } else turnPage(1); }
   else { if (s > 0) { if (F.spread > 0) setSide(-1); else closeCover(); } else turnPage(-1); }
@@ -1711,7 +1739,7 @@ function onDown(e) {
   F.hooks.onInteract && F.hooks.onInteract();
   F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (F.touches.size === 2) {
-    if (F.ptr) clearTimeout(F.ptr.hold);
+    if (F.ptr) { clearTimeout(F.ptr.hold); if (F.ptr.mode === 'mark') F.hooks.onMark('cancel'); }
     if (F.rip && F.rip.phase === 'grab') ripRelease();
     if (F.turn && F.turn.target == null) F.turn.target = F.turn.dir > 0 ? 0 : PI;
     if (F.lifting) { F.lifting = null; flyHome(.3, .02); }
@@ -1723,7 +1751,8 @@ function onDown(e) {
   if (F.pet) { F.pet.px = null; const on = petMove(e.clientX, e.clientY); F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), hist: [], mode: 'pet', on }; try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { } return; }
   const P = F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), L0: bookLocal(e.clientX, e.clientY), hist: [], mode: 'pending' };
   // hold still on a page to grab it (for tearing it out)
-  if (canGrab()) P.hold = setTimeout(() => tryGrab(P), F.view.side && F.zoom > 1.05 ? 560 : 380);   // (a bit longer when zoomed in, so resting a finger before scrolling doesn't tear the page)
+  if (F.mark && canGrab()) P.mark = hitPage(e.clientX, e.clientY);
+  else if (canGrab()) P.hold = setTimeout(() => tryGrab(P), F.view.side && F.zoom > 1.05 ? 560 : 380);   // (a bit longer when zoomed in, so resting a finger before scrolling doesn't tear the page)
   try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { }
 }
 function onMove(e) {
@@ -1749,6 +1778,8 @@ function onMove(e) {
   P.hist.push([e.clientX, e.clientY, e.timeStamp]); while (P.hist.length > 24) P.hist.shift();
   if (P.mode === 'pet') { if (petMove(e.clientX, e.clientY)) P.on = true; return; }
   if (P.mode === 'rip') { ripMove(e.clientX, e.clientY); return; }
+  if (P.mark && F.mark && P.mode === 'pending' && Math.hypot(dx, dy) > 6) { P.mode = 'mark'; F.hooks.onMark('start', P.mark.p, P.mark.u, P.mark.v); }
+  if (P.mode === 'mark') { const h = onSamePage(P.mark, e.clientX, e.clientY); if (h) F.hooks.onMark('move', h.p, h.u, h.v); return; }
   if (P.mode === 'pending' && Math.hypot(dx, dy) > (F.soaking || F.burning || F.fetch ? 18 : 8)) {
     clearTimeout(P.hold);
     if (F.ballHeld && dy < 0 && Math.abs(dy) > Math.abs(dx) && !(F.closed && inBook(P.L0))) P.mode = 'ball';
@@ -1763,7 +1794,7 @@ function onMove(e) {
       const dir = P.L0 ? (P.L0.x < 0 ? -1 : 1) : (dx > 0 ? -1 : 1);
       if ((dir > 0 && dx < 0) || (dir < 0 && dx > 0)) {
         if (dir < 0 && F.spread === 0) { closeCover(); P.mode = 'none'; }
-        else P.mode = beginTurn(dir) ? 'turn' : 'none';
+        else { P.mode = beginTurn(dir) ? 'turn' : 'none'; if (dir > 0 && P.mode === 'none' && atEnd()) F.hooks.onEnd && F.hooks.onEnd(); }
       } else P.mode = F.view.side ? 'slide' : 'none';
     }
     else P.mode = 'none';
@@ -1795,6 +1826,7 @@ function onUp(e) {
   const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null; clearTimeout(P.hold);
   if (P.mode === 'pet') { if (!P.on && F.pet && performance.now() - P.t0 < 450) { setRay(e.clientX, e.clientY); const o = F.dogs.find(D => D !== F.pet.D && free(D) && D.hit(ray.ray, .06)); endPet(); if (o) startPet(o); } else if (F.pet) { F.pet.px = null; if (performance.now() - P.t0 < 250) F.pet.rub = Math.min(1, F.pet.rub + .35); } return; }
   if (P.mode === 'rip') { ripRelease(); return; }
+  if (P.mode === 'mark') { F.hooks.onMark('end'); return; }
   // how fast the finger was going as it let go: the last tenth of a second, however often the screen reports touches
   const all = P.hist, last = all[all.length - 1], h = last ? all.filter(q => last[2] - q[2] <= 100) : [], first = h[0], dtm = h.length > 1 ? Math.max(12, last[2] - first[2]) : 1;
   const vx = h.length > 1 ? (last[0] - first[0]) / dtm : 0, vy = h.length > 1 ? (last[1] - first[1]) / dtm : 0; // px per ms
@@ -1857,6 +1889,8 @@ function onUp(e) {
   }
   if (!on) { setSide(0); return; } // tap above the page: sit back
   const r = F.canvas.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width;
+  // a tap on a highlight opens it (not near the edges, where a tap turns the page, unless you're highlighting)
+  if (F.hooks.onPageTap && (F.mark || (fx >= .28 && fx <= .72))) { const h = hitPage(e.clientX, e.clientY); if (h && F.hooks.onPageTap(h.p, h.u, h.v, e.clientX, e.clientY)) return; }
   if (fx > .72) step(1); else if (fx < .28) step(-1); else F.hooks.onTap && F.hooks.onTap();
 }
 
