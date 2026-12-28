@@ -36,7 +36,7 @@ export function bump(R, t, e, snd, k = 1) {
   if (t.heavy && Math.abs(p.x) < R.caseW / 2 + .3 && areaOf(p) === 'room' && !Quake.wrecked(R) && v > 4 && p.z < 1.6 && p.y > R.floorY + .5 && now - (t.struck || -9) > .5) { t.struck = now; R.knock.push({ x: clamp(p.x, -R.caseW / 2, R.caseW / 2), y: p.y, p: clamp(v / 5.4, 1.8, 3.5), heavy: true }); return; }
   if (u.lamp && !R.tipped) { const q = e.target.velocity; R.tipped = { v, vel: V(q.x, q.y, q.z) }; }
   if (u.man && !u.down && v > 3 && now - (R.ouch || -9) > (R.ouchSoft && !t.soft ? 0 : .3)) { R.ouch = now; R.ouchSoft = !!t.soft; R.struck && R.struck(t, e, v, u.man); }
-  if (u.rack != null && v > 3 && !t.shelf && now - (R.racked || -9) > .3) { R.racked = now; R.hitRack && R.hitRack(t, e, v, u.rack); return; }
+  if (u.rack != null && v > 3 && (!t.shelf || now - (t.thrown ?? -99) < 3) && now - (R.racked || -9) > .3) { R.racked = now; R.hitRack && R.hitRack(t, e, v, u.rack); return; }
   if (u.wood && v > 5 && !t.heavy) R.knock.push({ x: e.target.position.x, y: e.target.position.y, soft: clamp((v - 4) / 10, .2, 1) * k });
   if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; say(R, 'glass', Math.min(1, v / 26)); if (R.nook) R.nook.hit = 1; return; }
   if (now - (t.said || -9) < .07 || t.shelf && now - (R.clatter || -9) < .05) return; t.said = now; if (t.shelf) R.clatter = now; say(R, snd, Math.min(1, v / 14) * k);
@@ -186,6 +186,6 @@ export function aim(R, from, x, y, v, mask = SOLID | RACK) {
   const r = R.canvas.getBoundingClientRect(), sp = Math.hypot(v.vx, v.vy), X = clamp(x + v.vx * .13, r.left + 14, r.right - 14), Y = clamp(y + v.vy * .13, r.top + 20, r.bottom);
   ndc.set((X - r.left) / r.width * 2 - 1, -(Y - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, R.camera); const o = ray.ray.origin, d = ray.ray.direction; A.copy(o); B.set(o.x + d.x * 60, o.y + d.y * 60, o.z + d.z * 60);
   hitR.reset(); const hit = R.world.raycastClosest(A, B, { collisionFilterMask: mask, skipBackfaces: true }, hitR) && hitR.hasHit, to = hit ? v3.copy(hitR.hitPointWorld) : v3.copy(o).addScaledVector(d, 30);
-  const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), hit && (hitR.body.userData.man || hitR.body.userData.rack != null) ? .03 : .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
+  R.aimed = hit && hitR.body.userData.rack != null; const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), hit && (hitR.body.userData.man || hitR.body.userData.rack != null) ? .03 : .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
 }
 export const spin = (R, s = 1) => { const c = R.camera, a = v3.set(-1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(2 + s * 5); return new CANNON.Vec3(a.x + rnd() * 2, rnd() * 2.5, a.z + rnd() * 2); };

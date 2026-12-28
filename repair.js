@@ -117,6 +117,7 @@ const Repair=(()=>{
     tooth:[['Was that a tooth? I believe that was a tooth.','Oh. I was still using that one.'],['My TOOTH! That was one of the GOOD ones!','I only came to work with so many of those!'],['MY TOOTH! Nobody MOVE! It’s on the COUNTER!','You knocked out a TOOTH! How am I supposed to SHUSH people?!']],
     up:[['I’m all right. I’m up. Did I miss anything?','Goodness. It’s very dusty down there.','I found a pencil. So that’s something.'],['I’m up. I’m up. Which way is up?','I had a little lie-down. I didn’t choose to.','Please don’t do that again. I can see the biscuit tin from down there.'],['I SAW THE LIGHT! It was the LAMP!','Is this the library in the SKY? It’s very DUSTY!','I’m telling the OTHER librarians about you!']],
     // the shelves behind him
+    tapped:[['Come in? …Oh. It’s only you.','That’s a shelf. It doesn’t open.','Is that you knocking, or the woodworm?','Hello? Who’s there? …The shelf?'],['Please don’t tap on that. It taps back.','Why are you knocking on it? What’s it DONE?'],['Who’s KNOCKING? Is somebody BEHIND there?','Stop tapping! It’s listening to you!']],
     shook:[['Mind the shelves, please. They’re older than I am.','Careful. Those aren’t screwed to anything.','That one’s always been a bit wobbly.'],['Not the SHELVES! They WOBBLE!','That’s where I keep the HEAVY ones!'],['They’re going to COME DOWN! They’re going to come down on ME!','STOP! They’re not ATTACHED to anything!']],
     creak:['What’s that creaking?','Is that… behind me?','Oh no. Oh no no no.','Why has it gone dark?'],
     // he asks for it, more or less: his own shelves
@@ -147,6 +148,7 @@ const Repair=(()=>{
     tooth:[['That was a perfectly good tooth.','I hope you’re going to pick that up.'],['My TOOTH! I was SAVING that one for toast!','That’s a FINE! That’s a very BIG fine!'],['You knocked out a TOOTH! I’ll SHUSH you into next WEEK!','I am running out of TEETH and PATIENCE!']],
     up:[['I’m up. No thanks to you.','That’s quite enough of that.','Was that necessary?'],['Right. I’m up. And I’m NOT happy.','I lay there and I thought about you. None of it was nice.','You think this is FUNNY, don’t you?'],['I’m UP! And I’m FURIOUS!','Do you know how HARD it is to shush somebody from the FLOOR?!','That’s the LAST TIME! …It’s never the last time, is it?']],
     dugout:[['My shelves. My lovely shelves. Look at them.','I’m not touching that. You ask me nicely and I’ll tidy it up.','Well, I hope you’re pleased with yourself.'],['They were in ORDER! They were ALPHABETICAL!','Look at this MESS! LOOK at it!','I built those MYSELF! It took a WEEK!'],['MY SHELVES! You FLATTENED my SHELVES! And ME!','I’m not cleaning that up! I’m NOT! …I’ll have to, won’t I?','FOUR HUNDRED BOOKS! ON! MY! HEAD!']],
+    tapped:[['Yes, very good. It’s a shelf.','Do you knock on everything?'],['Will you STOP that tapping?','Tap, tap, tap. ALL day long.'],['STOP! TAPPING! ON! MY! SHELVES!','ONE more tap. I DARE you.']],
     shook:[['Hands off the shelves, please.','Do you mind? Those are holding things up.'],['Leave the SHELVES out of this!','If that comes down, YOU’RE picking it up!'],['Don’t you DARE! Don’t you DARE!','Touch that shelf AGAIN and see what happens!']],
     spilt:[['I’d only just put that there.','That was where I keep that.'],['Oh, just knock EVERYTHING over, why don’t you?','I had that EXACTLY how I like it!'],['Is NOTHING safe on this counter?!','STOP knocking my THINGS over!']],
     ruins:[['Come to admire your handiwork?','Notice anything? Anything at ALL?'],['Still like that, yes. Nobody’s tidied it. I wonder why.','Look at it. Go on. Have a good LOOK.'],['LOOK at my SHELVES! Look what you DID!','I’m working in a RUIN! Because of YOU!']],
@@ -317,6 +319,8 @@ const Repair=(()=>{
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
     if(ev==='dodge'||ev==='slam'){rattle('ham');vex(.1);if(ev==='dodge')sfx('eek',.7);if(now)return;if(cranky()){ev==='dodge'?snap('dodge','hide',2600,750):snap('slam','startled',2100,300);return;}react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
+    // knocking on his shelves with a finger: he only says something about it now and then, until it starts to wobble
+    if(ev==='tapped'||ev==='wobbly'){rattle('knock',1);vex(.015);const t=performance.now(),k=ev==='wobbly'?'shook':'tapped';if(now||pokeT||t-tapT<(k==='shook'?2600:4200))return;tapT=t;if(cranky())snap(k,'startled',2000,250);else react(k,k==='shook'?['startled','poked','poked']:['nod','startled','poked'],1500);return;}
     if(ev==='shook'){rattle('knock',5);vex(.07);if(!now&&!pokeT)if(cranky())snap('shook','startled',2100,300);else react('shook',['startled','poked','poked']);return;}
     if(ev==='creak'){sfx('gasp',.8);clearTimeout(pokeT);pokeT=0;if(!now&&SET.tab==='repair')setSay(pick('creak'));return;}
     if(ev==='crash'){Stats.wreck('topple',1,'rack');vex(.12);sayUp='dugout';return;}
@@ -337,7 +341,7 @@ const Repair=(()=>{
   function tookHammer(){rattle('ham');vex(.04);if(SET.tab==='repair'&&!now)if(cross()>.12&&cranky())snap('ham');else react('ham',['startled','poked','poked']);}
   /* ---------- his own shelves ---------- */
   // They lie there in pieces until you press Tidy Up, or until he's had enough of it: about three minutes (user, Dec 28)
-  const PATIENCE=18e4;let bySelf=false,asked=false,spiltT=-1e5;
+  const PATIENCE=18e4;let bySelf=false,asked=false,tapT=-1e5,spiltT=-1e5;
   function racks(d){SET.racks=d;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT&&!Lib3D.deskDown()&&mess()!==shown)window.render();}
   async function rebuild(self){
     if(!L3.ok||now||fixing||Lib3D.deskMending())return;clearTimeout(pokeT);pokeT=0;if(window.Hearth&&SET.sceneSound&&!self)Hearth.unlock();const mad=self||cross()>.2&&cranky();setSay(pick(mad?'enough':'rebuild'));sfx('mumble',mad?.85:1.05);

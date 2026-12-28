@@ -1,31 +1,31 @@
 // Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v73';
+const VERSION = 'shelf-v74';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png?v=73',
-  './icon-512.png?v=73',
-  './apple-touch-icon.png?v=73',
-  './lib3d.js?v=73',
-  './scene.js?v=73',
-  './books.js?v=73',
-  './stats.js?v=73',
-  './repair.js?v=73',
-  './arrange.js?v=73',
-  './margins.js?v=73',
-  './marks.js?v=73',
-  './backup.js?v=73',
+  './icon-192.png?v=74',
+  './icon-512.png?v=74',
+  './apple-touch-icon.png?v=74',
+  './lib3d.js?v=74',
+  './scene.js?v=74',
+  './books.js?v=74',
+  './stats.js?v=74',
+  './repair.js?v=74',
+  './arrange.js?v=74',
+  './margins.js?v=74',
+  './marks.js?v=74',
+  './backup.js?v=74',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=73',
-  './assets/scene-rain.jpg?v=73',
-  './assets/scene-park.jpg?v=73'
+  './assets/scene-fire.jpg?v=74',
+  './assets/scene-rain.jpg?v=74',
+  './assets/scene-park.jpg?v=74'
 ];
 
 self.addEventListener('install', e => {
