@@ -536,7 +536,7 @@ function hammerHit(x, y, p, dx = 0, dy = 0) {
 }
 // something loose goes flying, the way the hammer was going and away from you
 function bat(q, p, dx, dy) {
-  q.ref.thrown = R.time;
+  q.ref.thrown = R.tossed = R.time;
   const d = ray.ray.direction, e = R.camera.matrixWorld.elements, r = () => Math.random() - .5, s = 5 + 6 * p, a = .6 * s; const vel = new CANNON.Vec3(d.x * a + e[0] * dx * s + r() * 2, d.y * a * .3 - dy * s * .7 + 2 + 1.6 * p, d.z * a + e[2] * dx * s + r() * 2), ang = new CANNON.Vec3(r() * 14, r() * 14, r() * 14); R.cb.onThump && R.cb.onThump('whack', .35 + p * .25);
   if (q.kind === 'thing') { if (q.ref.fixed) { Things.tip(R, q.ref, vel); return; } if (q.ref.kind === 'hammer') return; Things.take(R, q.ref); Things.loosen(R, q.ref, vel, ang); } else if (q.kind === 'top') { Quake.takeTop(R, q.ref); Quake.letTop(R, q.ref, vel.toArray(), ang.toArray()); if (q.ref.breaks) q.ref.smash = true; } else if (q.kind === 'book') { q.ref.fly = null; setLoose(q.ref, vel, ang); q.ref.coverVel += .5; } wake(2500);
 }
@@ -651,7 +651,7 @@ function updateDrop() {
   if (idx !== d.insert) { d.insert = idx; d.plan = idx == null ? null : planDrop(idx, d.b, d.from); relayoutShelf(); }
 }
 function endHold(x, y, v) {
-  const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null; b.thrown = R.time;
+  const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null; b.thrown = R.tossed = R.time;
   // (wherever it ends up, it still has its place on the shelf)
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy); if (speed > 650) R.cb.onThrow && R.cb.onThrow();
@@ -690,7 +690,7 @@ function startCarry(p) {
   R.cb.onHold && R.cb.onHold(true); navigator.vibrate && navigator.vibrate(8); Quake.notify(R); wake();
 }
 function endCarry(x, y, v) {
-  const c = R.carry, t = c.ref; t.thrown = R.time; const pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
+  const c = R.carry, t = c.ref; t.thrown = R.tossed = R.time; const pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
   const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (t.heavy) Hammer.lift(c.o, 0); if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
   if (t.heavy && R.w.nook) pos.sub(R.camera.position).multiplyScalar(1 + (15.5 / NEAR - 1) * R.w.nook).add(R.camera.position);   // (it was held closer than other things)
   if (still && c.was === 'home') { if (c.kind === 'top') Quake.setTop(R, t, t.x); else Things.sendHome(R, t); return; }

@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=71">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=72">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -631,15 +631,15 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=71"></script>
-<script src="books.js?v=71"></script>
-<script src="stats.js?v=71"></script>
-<script src="repair.js?v=71"></script>
-<script src="arrange.js?v=71"></script>
-<script src="margins.js?v=71"></script>
-<script src="marks.js?v=71"></script>
-<script src="backup.js?v=71"></script>
-<script src="lib3d.js?v=71" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=72"></script>
+<script src="books.js?v=72"></script>
+<script src="stats.js?v=72"></script>
+<script src="repair.js?v=72"></script>
+<script src="arrange.js?v=72"></script>
+<script src="margins.js?v=72"></script>
+<script src="marks.js?v=72"></script>
+<script src="backup.js?v=72"></script>
+<script src="lib3d.js?v=72" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1265,7 +1265,7 @@ function onTabClick(e){
 const L3={ok:false,tried:false,want:false};
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function l3Init(){
-  if(L3.tried||!window.Lib3D)return L3.ok;L3.tried=true;
+  if(L3.tried||!window.Lib3D||!L3.set)return L3.ok;L3.tried=true;   // (not before the saved settings are in, or whatever was broken would look whole again)
   try{
     Lib3D.init($('#scene'),{assetBase:'assets/',
       onOpen:id=>takeOut(id),
@@ -1307,7 +1307,7 @@ function edgeGlow(side,k){
 // Nothing here offers to fix or tidy anything (user, Dec 24): just a word when something breaks, gone again in a moment.
 const UHOH=['Cornelius isn’t going to like that…','Cornelius definitely heard that…','Somebody’s going to have to tell Cornelius…'];let uhoh=0;
 const notLike=()=>setTimeout(()=>{if(!R.open)toast(UHOH[uhoh++%UHOH.length],{ms:2300});},500);
-addEventListener('lib3d',()=>{if(!R.open)render();setTimeout(warmRoom,2500);});
+addEventListener('lib3d',()=>{if(!R.open&&L3.set)render();setTimeout(warmRoom,2500);});
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
 function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,eaten:(b.damage?.chew||0)>=.999,bites:b.damage?.bites||[],slob:window.Hearth?Math.round(Hearth.slobNow(b.damage)*10)/10:0,seed:b.damage?.seed||0,clean:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
@@ -1430,7 +1430,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=71)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=72)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -2423,7 +2423,7 @@ function applyDmgReader(){}
   $('#view').addEventListener('click',onViewClick);
   $('#view').addEventListener('pointerdown',onViewPointerDown);
   $('#tabbar').addEventListener('click',onTabClick);
-  await DB.open();await loadSettings();await reloadBooks();await Stats.load();
+  await DB.open();await loadSettings();L3.set=true;await reloadBooks();await Stats.load();
   if(SET.tab==='search'||SET.tab==='hoops')SET.tab='library';
   if(!SET.libTheme){SET.view='shelf';SET.libTheme=1;saveSettings();}
   render();
