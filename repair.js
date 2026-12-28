@@ -85,14 +85,14 @@ const Repair=(()=>{
     dodge:[['Good heavens! That was my PARTING!','Whoa! I’m a librarian, not a nail!'],['NOT ME! I’m not a NAIL!','I felt the breeze on that one!'],['AAAH! WHAT DID I EVER DO?!','I’M STAYING DOWN HERE!']],
     slam:[['That’s a very old counter, you know.','Goodness. Was there a nail?'],['Please don’t. You’ll dent it.','Everything JUMPED! I jumped!'],['STOP HITTING THINGS!','My COUNTER!']],
     ohno:[['Hello! What can I… is that… is that my BOOKCASE?!','Oh. Oh no. Oh, no no no. The BOOKCASE!'],['I KNEW it! I knew that was the BOOKCASE!','That noise. That was the BOOKCASE, wasn’t it?!'],['NOT THE BOOKCASE! NOT MY BEAUTIFUL BOOKCASE!','IT’S ALL OVER THE FLOOR! ALL OF IT!']],
-    draught:[['There’s quite a draught. I’ll see to that window.','Ah. It’s snowing indoors. Leave it to me.'],['The window? The big one? It’s FREEZING out there!','I thought I could feel a draught. Right. Right!'],['THE WINDOW?! That’s four hundred years OLD!','There’s SNOW! On the CUSHIONS!']],
+    draught:[['There’s quite a draught. I’ll see to that window.','Ah. It’s snowing indoors. Leave it to me.'],['The window? The big one? It’s FREEZING out there!','I thought I could feel a draught. Right. Right!'],['THE WINDOW?! That’s four hundred years OLD!','There’s SNOW! INDOORS! On the FURNITURE!']],
     tidied:[['There. Everything back in its place.','All tidy. No trouble at all.'],['Back where they belong. Let’s leave them there.','There. I’d only just dusted those.'],['Everything has a PLACE! That was its PLACE!','There! Now nobody MOVE anything!']],
-    untidy:[['Oh, has something fallen over? I’ll pop round.','Things lying about? Leave it to me.'],['What do you mean, on the FLOOR?','Right. I’ll see to it. Again.'],['The PILLOWS? What did the PILLOWS ever do?!','I had it all just SO! Just SO!']],
-    neat:['There. Everything back in its place.','Plumped and dusted. Lovely.','That’s better. A tidy room is a tidy mind.'],
+    untidy:[['Oh, has something fallen over? I’ll pop round.','Things lying about? Leave it to me.'],['What do you mean, on the FLOOR?','Right. I’ll see to it. Again.'],['I had it all just SO! Just SO!','On the FLOOR? ALL of it?!']],
+    neat:['There. Everything back in its place.','Straightened and dusted. Lovely.','That’s better. A tidy room is a tidy mind.'],
     minetoo:['And I’ll be having my hammer back, thank you.'],
     run:['Coming through! Mind out! COMING THROUGH!','Nobody touch ANYTHING! I’m coming!','Hold on, books! HOLD ON!'],
     stands:['There. Solid as a rock. Nobody breathe on it.','Phew. Good as new. Please don’t lean on it.','All standing! I’m going back to sit down.'],
-    snug:['There. Snug again. Mind it, please.','Every piece back where it was. Phew.','No more snow on the cushions. There.'],
+    snug:['There. Snug again. Mind it, please.','Every piece back where it was. Phew.','No more snow indoors. There.'],
     // when you ask him for a new book
     else:[['Anything else I can find for you?','Was there another one you wanted?'],['Will that be all?','Anything else? No? Good. I mean, all right.'],['No more today. Please. I need to sit with this.']],
     ask:[['Of course. Which one would you like?','A new one? Lovely. You tell me which.','Take your time. Which one is it?'],['A new one? Yes. You’ll be nice to it, won’t you?','Which one? A sturdy one, maybe?'],['ANOTHER one? After what happened to the LAST one?','Are you sure? Are you SURE you’re sure?']],
@@ -119,13 +119,49 @@ const Repair=(()=>{
     // the shelves behind him
     shook:[['Mind the shelves, please. They’re older than I am.','Careful. Those aren’t screwed to anything.','That one’s always been a bit wobbly.'],['Not the SHELVES! They WOBBLE!','That’s where I keep the HEAVY ones!'],['They’re going to COME DOWN! They’re going to come down on ME!','STOP! They’re not ATTACHED to anything!']],
     creak:['What’s that creaking?','Is that… behind me?','Oh no. Oh no no no.','Why has it gone dark?'],
+    // he asks for it, more or less: his own shelves
+    rebuild:[['Right. Sleeves up. This won’t take a minute.','Let’s get these back on their feet.'],['Yes. Right. Before anything ELSE falls on me.','I’ll do it. You stand over there. Further.'],['STAND BACK! Nobody TOUCH anything! I’ve got a HAMMER!','Deep breath. It’s only wood. It’s only ALL OF MY SHELVES.']],
+    enough:['Fine. I’ll do it MYSELF.','I can’t work like this. Give me a minute.','Nobody else is going to do it, are they? No. Thought not.'],
+    building:['(hammering)','(hammering, and some grumbling)','(nails, held between his remaining teeth)','(muttering about people who throw things)'],
+    rebuilt:[['There. Better than before. Please don’t test it.','All back up, and in order. Lovely.'],['There. I’ve used twice as many nails.','They’re up. Nobody lean on them. Nobody even look at them.'],['THERE! And they’re STAYING up! …Please stay up.','Done! If they come down again I’m moving to the COAST!']],
+    byself:['I put my shelves back up. By myself. Since you’re wondering.','You’ll notice the shelves are back up. You’re welcome.','I’ve seen to the shelves. Don’t get up.'],
+    ruins:[['Mind your step. The shelves had a bit of a fall.','Hello. Excuse the mess. I’ll see to it when you say so.'],['Don’t look at it. If we don’t look at it, it’s fine.','Hello. Yes. I know. The shelves. I know.'],['Everything’s FINE! That’s how shelves LOOK!','They’re still down. I keep hoping they aren’t.']],
+    pillows:['The PILLOWS? What did the PILLOWS ever do?!','Pillows go on the SEAT. That’s the whole idea of PILLOWS.'],
+    light:[['Hm? Did something just bounce off me?','Was that meant for me?'],['What was that? Something hit me.','I felt that. Only a bit, but I felt it.'],['AH! What was that?! Is it on me?!','Something TOUCHED me!']],
+    spilt:[['Whoops. I’ll get that in a moment.','Careful. That’s been there for years.'],['Oh! My things!','That’s fine. It’s fine. It wasn’t breakable. Was it?'],['Everything’s FALLING!','NOT MY THINGS!']],
+    nag:[['Ow. I’m a bit busy just now.','Mind my elbow, please.'],['Please! I’m holding a SHELF!'],['NOT NOW! It’ll all come DOWN again!']],
     under:['(Something under the books says “ow”.)','(muffled groaning)','(He’s under there somewhere.)'],
-    heave:['Hnnnngh… it’s very… FULL…','One… two… HNNNGH!','Lift with… the KNEES…'],
-    dugout:[['There. Up it goes. I may never stand up straight again.','Four hundred books. I counted them as they landed.','I’ve always said I love being surrounded by books.'],['It fell ON me! The WHOLE LOT! Alphabetically!','I’m fine. I’m flat, but I’m fine.'],['I’ve been SQUASHED! By LITERATURE!','That was the ENCYCLOPEDIAS! ALL of them! A to Z!']],
+    dugout:[['Oh dear. My shelves. I’ll need a minute before I can face that.','Four hundred books. I counted them as they landed.','I’ve always said I love being surrounded by books.'],['It fell ON me! The WHOLE LOT! Alphabetically!','I’m fine. I’m flat, but I’m fine. My shelves aren’t.'],['I’ve been SQUASHED! By LITERATURE!','That was the ENCYCLOPEDIAS! ALL of them! A to Z!']],
     floor:['(A hand waves from behind the counter.)','(groaning)','(He’s having a little lie-down.)'],
     patched:[['There. A few plasters and I’m good as new. Hello again.','I’ve patched myself up. I’m quite handy with glue.'],['I’ve used up all the plasters. ALL of them. So no more, please.','I taped my own glasses. I’ve had practice.'],['Look at me! I’m mostly TAPE!','I had to glue MYSELF! I’m not a BOOK!']],
     sore:[['Don’t mind the lumps. What can I do for you?','It only hurts when I smile. So I’m smiling less.'],['Hands where I can see them. Hello.','You’ve not got anything behind your back, have you?'],['Oh no. It’s YOU. Hands EMPTY? Show me!','I’m wearing a BANDAGE because of you! …Hello.']],
   });
+  // ...and when he's had enough of it (user, Dec 28: he should be frustrated more often, not only nervous). Three lists again:
+  // put out, properly cross, and furious
+  const CROSS={
+    knock:[['Do you MIND?','Oh, for heaven’s sake.','I felt that. I also SAW that.','That was uncalled for.'],['Right. Who raised you?','That’s ENOUGH of that!','I am trying to WORK here!','Would you do that to a DENTIST?'],['STOP! THROWING! THINGS! AT ME!','I have a DEGREE! In LIBRARIES!','That is IT! I’m writing your NAME down!','ONE more. Go on. ONE more. See what happens.']],
+    oof:[['Oof. Must you?','That’s where I keep my lunch.'],['Not the STOMACH! What is WRONG with you?','Hff… I’m going to… remember that…'],['Hff… you… are… BANNED!','Right in the CARDIGAN! My MOTHER knitted this!']],
+    light:[['Hey. I felt that.','Very funny.','Stop that, please.'],['Oh, we’re flicking things at me now, are we?','I can do this all day. I’d rather not.'],['STOP IT! Even the LITTLE ones!','I SAW that!']],
+    hurt:[['Well, that’s a lump. Thank you SO much.','Ow! Proud of yourself?'],['That’s going to swell, and I’m going to BLAME you!','I’m seeing double, and I’m cross with BOTH of you!'],['OUT! Both of you! All THREE of you!','I’ve been hit by better READERS than you!']],
+    specs:[['These were new. Well. Newish.','Lovely. Now I’ve got two of everything except patience.'],['Do you know what these COST?','I need those to GLARE at you!'],['MY GLASSES! That’s coming out of your LIBRARY CARD!','You’re lucky I can’t SEE you!']],
+    tooth:[['That was a perfectly good tooth.','I hope you’re going to pick that up.'],['My TOOTH! I was SAVING that one for toast!','That’s a FINE! That’s a very BIG fine!'],['You knocked out a TOOTH! I’ll SHUSH you into next WEEK!','I am running out of TEETH and PATIENCE!']],
+    up:[['I’m up. No thanks to you.','That’s quite enough of that.','Was that necessary?'],['Right. I’m up. And I’m NOT happy.','I lay there and I thought about you. None of it was nice.','You think this is FUNNY, don’t you?'],['I’m UP! And I’m FURIOUS!','Do you know how HARD it is to shush somebody from the FLOOR?!','That’s the LAST TIME! …It’s never the last time, is it?']],
+    dugout:[['My shelves. My lovely shelves. Look at them.','I’m not touching that. You ask me nicely and I’ll tidy it up.','Well, I hope you’re pleased with yourself.'],['They were in ORDER! They were ALPHABETICAL!','Look at this MESS! LOOK at it!','I built those MYSELF! It took a WEEK!'],['MY SHELVES! You FLATTENED my SHELVES! And ME!','I’m not cleaning that up! I’m NOT! …I’ll have to, won’t I?','FOUR HUNDRED BOOKS! ON! MY! HEAD!']],
+    shook:[['Hands off the shelves, please.','Do you mind? Those are holding things up.'],['Leave the SHELVES out of this!','If that comes down, YOU’RE picking it up!'],['Don’t you DARE! Don’t you DARE!','Touch that shelf AGAIN and see what happens!']],
+    spilt:[['I’d only just put that there.','That was where I keep that.'],['Oh, just knock EVERYTHING over, why don’t you?','I had that EXACTLY how I like it!'],['Is NOTHING safe on this counter?!','STOP knocking my THINGS over!']],
+    ruins:[['Come to admire your handiwork?','Notice anything? Anything at ALL?'],['Still like that, yes. Nobody’s tidied it. I wonder why.','Look at it. Go on. Have a good LOOK.'],['LOOK at my SHELVES! Look what you DID!','I’m working in a RUIN! Because of YOU!']],
+    nag:[['Not now. I’m holding a shelf.','Can’t you see I’m busy?'],['I’m FIXING it! Let me FIX it!','I’ve got a HAMMER, you know!'],['NOT! WHILE! I’M! WORKING!','I have NAILS in my MOUTH!']],
+    dodge:[['Excuse ME! That was my head!','Put that down before you hurt someone. Me.'],['Swing that at me ONE more time!','That’s MY hammer! I’m the one who swings it!'],['TRY that again! I DARE you! …Please don’t.','GIVE me that HAMMER!']],
+    slam:[['Must you?','That counter never did anything to you.'],['That’s an ANTIQUE!','Do I come to YOUR house and hit things?'],['STOP HITTING MY COUNTER!','WHAT did that counter EVER do to you?!']],
+    ham:[['That’s mine, thank you. Put it back.','I need that. For work. Unlike you.'],['Oh no you don’t. Hand it over.','That is a TOOL, not a TOY!'],['NO! You are NOT allowed the hammer!','PUT IT DOWN! NOW!']],
+    bell:[['Yes. I heard it. I’m standing right here.','What is it NOW?'],['I’m RIGHT HERE!','One ring is plenty!'],['STOP RINGING IT!','I swear I will MELT that bell!']],
+    poke:[['What?','Yes? WHAT?','I’m not a doorbell.'],['Do NOT prod me.','Is there something you NEED?'],['Take your FINGER away!','WHAT?! What do you WANT?!']],
+    hello:[['Oh. It’s you.','Come to apologise, have you?','What now?'],['You’ve got a nerve, coming back here.','If you’ve got anything in your hands, put it DOWN.'],['YOU! You’ve got some NERVE!','No. NO. We’re CLOSED. …What do you want?']],
+    ohno:[['The bookcase. Of course. Of COURSE it’s the bookcase.','You knocked it over. You actually knocked it over.'],['My BOOKCASE! Can I not leave you alone for FIVE MINUTES?!','WHO knocked that over? As if I need to ASK!'],['THE BOOKCASE?! AGAIN?! Are you DOING this to me on PURPOSE?!','Oh, that is IT! That is absolutely IT!']],
+    draught:[['You broke the window. Naturally.','It’s snowing in here. I wonder whose fault that is.'],['The WINDOW! Who throws things at a WINDOW?!','There’s SNOW indoors, and I’m the one who has to sweep it!'],['FOUR HUNDRED YEARS that window lasted! Then YOU turned up!','THE WINDOW?! Is NOTHING sacred?!']],
+    untidy:[['Fine. I’ll pick it up. Again.','You have hands too, you know.'],['I had it all just SO! Just SO!','Be a librarian, they said. It’s QUIET, they said.'],['I am a LIBRARIAN! Not your MOTHER!','EVERYTHING’S on the FLOOR! WHY is everything on the FLOOR?!']],
+    tidied:[['There. Try to keep it that way.','All back. You’re welcome.'],['There. Now LEAVE it.','That’s a PLACE. Things go IN it.'],['There! Now nobody MOVE anything! EVER!','If I find ONE thing out of place…']],
+  };
   // what he brings up when he's rattled, by whatever upset him most: twitchy, then at the end of his tether
   const WHY={
     topple:['I heard something very large fall over. I’ve decided not to ask.','Was that the BOOKCASE? That sounded like the BOOKCASE!'],
@@ -139,12 +175,13 @@ const Repair=(()=>{
     glass:['Mind the window, won’t you? It’s older than both of us.','The WINDOW! You nearly had the WINDOW!'],
     panes:['There’s a draught. Can you feel a draught?','There’s SNOW in my LIBRARY! SNOW!'],
     ham:['You’ve been busy with that hammer, haven’t you?','Give me back that HAMMER! Give it BACK!'],
+    rack:['I keep looking behind me. It’s a new habit.','They came DOWN on me! My own SHELVES!'],
     bonk:['My ear’s still ringing. It’s fine. I’ve got another one.','You’re not going to throw another one, are you? ARE YOU?'],
   };
 
   /* ---------- his nerves: 0 is calm, 1 is as bad as it gets ---------- */
   // Every way of wrecking things winds him up a little, half of it wears off every 40 minutes, and mending something helps
-  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,bonk:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.1,ham:.06,throw:.012,knock:.004},HALF=24e5;
+  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,bonk:.05,rack:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.04,ham:.06,throw:.012,knock:.004},HALF=24e5;
   const nerves=()=>{const q=SET.nerves;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/HALF)):0;};
   const level=(n=nerves())=>n<.28?0:n<.62?1:2;
   function rattle(k,n=1){
@@ -152,12 +189,24 @@ const Repair=(()=>{
     if(d>0&&d>=(q.w||0)*Math.pow(.5,(t-(q.wt||0))/6e5))Object.assign(o,{why:k,w:d,wt:t});
     SET.nerves=o;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT)D('deskMood','rest',v);
   }
-  const ease=()=>D('deskMood','rest',nerves());
+  // His temper: how cross he is, 0 to 1. It goes up faster than his nerves and wears off faster too: half of it in ten minutes
+  const cross=()=>{const q=SET.cross;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/6e5)):0;};
+  const heat=(c=cross())=>c<.34?0:c<.68?1:2;
+  function vex(d){SET.cross={v:Math.min(1,Math.max(0,cross()+d)),at:Date.now()};saveSettings();D('deskTemper',cross());}
+  // does he take it crossly this time? More and more often the more there is of it
+  const cranky=()=>Math.random()<Math.min(.93,.44+cross()*1.2);
+  const xpick=k=>pick('x-'+k+heat(),CROSS[k][heat()]);
+  const GLARE=['glare','scold','fume'];
+  // `first` is the face he pulls as it happens; what he thinks about it comes a moment later
+  function snap(key,first,ms=2300,wait=430){
+    clearTimeout(pokeT);if(first)D('deskMood',first);const f=GLARE[heat()],go=()=>{if(SET.tab!=='repair'||now)return;D('deskTemper',cross());D('deskMood',f==='fume'&&Math.random()<.25?'seethe':f);sfx('mumble',.82);};if(first)setTimeout(()=>{if(pokeT)go();},wait);else go();setSay(xpick(key));later(ms);
+  }
+  const ease=()=>{D('deskTemper',cross());D('deskMood','rest',nerves());};
 
   /* ---------- lumps and bruises (user, Dec 28): what a blow does to him, kept in SET.hurt ---------- */
   // {m: marks [{id,k,x,y,s,r,at,p}], teeth: [when each went], tp: how many are patched, g: [left, right] lens (1 cracked, 2 gone), gat, gp, n: good hits, last}
   // He patches himself up once you've left him alone for a bit, and everything heals by itself: marks in hours, glasses in a day, teeth in a day and a half
-  const LIFE={lump:216e5,scrape:252e5,bruise:36e6,eye:432e5},SPECS=864e5,TOOTH=1296e5,ALONE=45e3;let groggy=0,grogT=0,sayUp='';
+  const LIFE={lump:216e5,scrape:252e5,bruise:36e6,eye:432e5},SPECS=864e5,TOOTH=1296e5,ALONE=45e3;let groggy=0,grogT=0,sayUp='',sayMad=false,saidSoft=false;
   function heal0(){
     const h=SET.hurt;if(!h)return null;const t=Date.now();h.m=h.m.filter(q=>t-q.at<LIFE[q.k]&&q.at<=t+6e4);h.teeth=h.teeth.filter(a=>t-a<TOOTH);h.tp=Math.min(h.tp||0,h.teeth.length);if(h.g[0]+h.g[1]&&t-h.gat>SPECS){h.g=[0,0];h.gp=false;}
     if(t-h.last>36e5)h.n=Math.min(h.n,1);if(!h.m.length&&!h.teeth.length&&!(h.g[0]+h.g[1]))return SET.hurt=null;return h;
@@ -179,7 +228,7 @@ const Repair=(()=>{
   // Something you threw has hit him. i: {kind, f (how hard), head, x, y (from the middle of his head)}. Says how he takes it:
   // 'soft', 'knock' (a bonk), 'stagger' (he sees stars) or 'fall' (over he goes), and what came off
   function struck(i){
-    const t=performance.now(),busy=!!(now||fixing)||!!i.lying;bonkT=t;if(i.kind==='pillow'||i.f<.2){if(!busy&&i.kind==='pillow')react('soft',['miffed','miffed','miffed']);return{how:'soft'};}
+    const t=performance.now(),busy=!!(now||fixing)||!!i.lying;bonkT=t;if(i.kind==='pillow'||i.f<.2){if(busy||i.kind!=='pillow'&&pokeT&&!saidSoft)return{how:'soft'};vex(.04);if(i.kind==='pillow'){react('soft',['miffed','miffed','miffed']);saidSoft=true;}else if(cranky())snap('light','wince',1700,250);else react('light',['wince','startled','startled']);return{how:'soft'};}   // (only a pillow gets called a pillow)
     groggy=groggy*Math.pow(.5,(t-grogT)/6000)+i.f;grogT=t;const lv0=level(),good=i.f>.38,fall=!busy&&(i.f>=.82||groggy>=1.65),out={how:fall?'fall':i.f>.62||groggy>1.15?'stagger':'knock'};
     Stats.wreck('bonk');sfx('eek',lv0?.7:.35);if(fall){groggy=0;Stats.wreck('kod');}
     if(good||fall){
@@ -195,14 +244,15 @@ const Repair=(()=>{
       if(fall&&!i.crush){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
       if(out.tooth)Stats.wreck('teeth',out.tooth);saveSettings();showHurt();
     }
-    if(busy)return out;
-    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayUp=i.crush?'dugout':out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick(i.crush?'under':'floor'));},i.crush?1300:900);return out;}
-    const st=out.how==='stagger';react(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?['dizzy','dizzy','dizzy']:['wince','ouch','ouch']):['winded','winded','winded'],st?2300:1500);return out;
+    vex(.12+Math.min(.5,i.f*.16)+(fall?.1:0)+(i.crush?.25:0)+(out.tooth||out.specs?.07:0));if(busy)return out;const mad=cranky();
+    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayMad=mad||i.crush&&r1();sayUp=i.crush?'dugout':out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick(i.crush?'under':'floor'));},i.crush?1300:900);return out;}
+    const st=out.how==='stagger';if(mad){snap(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?'dizzy':'ouch'):'winded',st?3100:2500,st?900:430);return out;}
+    react(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?['dizzy','dizzy','dizzy']:['wince','ouch','ouch']):['winded','winded','winded'],st?2300:1500);return out;
   }
   const r1=()=>Math.random()<.6;
   // he can't say his S's with a gap in his teeth (but he can read a book's title out properly)
   const lisp=t=>!gaps()||t[0]==='('?t:t.split(/(“[^”]*”)/).map(p=>p[0]==='“'?p:p.replace(/ss/g,'th').replace(/SS/g,'TH').replace(/s(?!h)/g,'th').replace(/S(?!H|h)(?=[A-Z’!?.,…]|$)/g,'TH').replace(/S(?!H|h)/g,'Th').replace(/c(?=[eiy])/g,'th').replace(/tth/g,'tth')).join('');
-  const setSay=t=>{say=lisp(t);const p=$('#rpSay');if(p)p.textContent=say;};
+  const setSay=t=>{saidSoft=false;say=lisp(t);const p=$('#rpSay');if(p)p.textContent=say;};
   const used={};
   // a random line, but not one you've just heard
   function pick(k,a=LINES[k],lv=level()){if(Array.isArray(a[0])&&a===LINES[k]){a=a[lv];k+=lv;}const u=used[k]=used[k]||[];let c=a.map((_,i)=>i).filter(i=>!u.includes(i));if(!c.length){u.length=0;c=a.map((_,i)=>i);}const i=c[Math.random()*c.length|0];u.push(i);while(u.length>a.length-1)u.shift();return a[i];}
@@ -227,21 +277,24 @@ const Repair=(()=>{
     const better=away&&L3.ok&&patchUp();showHurt();
     if(SET.wreck&&L3.ok&&away&&!fixing){away=false;setTimeout(()=>rescue('room'),0);}
     const pn=SET.panes&&L3.ok?(SET.panes.p||[]).length||1:0;
-    const un=L3.ok&&!pn?Lib3D.untidy().n:0;shown=un;
+    const un0=L3.ok?Lib3D.untidy():{n:0,racks:0},rk=un0.racks,un=pn?0:un0.n;shown=un+rk*1e3;
     const l=broken(),key=l.length||pn?'hello':'clean',lv=level(),came=away;away=!L3.ok;
-    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=lisp(better?pick('patched'):SET.hurt&&came&&Math.random()<.45?pick('sore'):w?WHY[q.why][lv-1]:pick(key));saidFor=key;}
-    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${un===1?'One thing':un+' things'} out of place</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
+    if(came&&bySelf&&un0.racks===0){bySelf=false;say=lisp(pick('byself'));saidFor=key;}else if(came&&!better&&cross()>.2&&cranky()){say=lisp(xpick('hello'));saidFor=key;}
+    else if(came&&rk){say=lisp(cranky()?xpick('ruins'):pick('ruins'));saidFor=key;}
+    else if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=lisp(better?pick('patched'):SET.hurt&&came&&Math.random()<.45?pick('sore'):w?WHY[q.why][lv-1]:pick(key));saidFor=key;}
+    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un||rk?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${rk?(rk>1?'Both his shelves are in pieces':'His shelf is in pieces'):(un===1?'One thing':un+' things')+' out of place'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un||rk?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
     if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
   // back to standing about, in a moment
-  function later(ms){clearTimeout(pokeT);pokeT=setTimeout(()=>{pokeT=0;if(now)return;if(SET.tab==='repair'&&L3.ok&&!SET.panes&&Lib3D.untidy().n!==shown)window.render();ease();},ms);}
+  function later(ms){clearTimeout(pokeT);pokeT=setTimeout(()=>{pokeT=0;if(now)return;if(SET.tab==='repair'&&L3.ok&&mess()!==shown)window.render();if(saidSoft)setSay(pick(broken().length?'hello':'clean'));ease();},ms);}
+  const mess=()=>{const u=Lib3D.untidy();return(SET.panes?0:u.n)+u.racks*1e3;};
   // how much of the screen he has to himself
   const insets=()=>{const h=$('#view .hdr'),p=$('#rpPan')||$('#rpDlg');return[h?h.getBoundingClientRect().bottom-14:70,p?innerHeight-p.getBoundingClientRect().top+4:240];};
   function click(t){
-    if(t.closest('[data-rp=new]')&&!now&&L3.ok&&Lib3D.deskDown()){setSay(pick('floor'));return true;}
+    if(t.closest('[data-rp=new]')&&!now&&L3.ok&&Lib3D.deskDown()){setSay(Lib3D.deskMending()?(cranky()?xpick('nag'):pick('nag')):pick('floor'));return true;}
     const f=t.closest('[data-fix]');if(f){visit(book(f.dataset.fix));return true;}
     if(t.closest('[data-rp=new]')){fetchNew();return true;}
-    if(t.closest('[data-rp=mess]')){if(Lib3D.untidy().home)rescue('nook');else{Lib3D.tidyUp();react('tidied',['nod','greet','greet']);}return true;}
+    if(t.closest('[data-rp=mess]')){const u=Lib3D.untidy();if(u.racks){if(Lib3D.deskDown()){if(!Lib3D.deskMending()){setSay(pick('floor'));asked=true;}}else rebuild();}else if(u.home)rescue('nook');else{Lib3D.tidyUp();if(cross()>.25&&cranky())snap('tidied');else react('tidied',['nod','greet','greet']);}return true;}
     if(t.closest('[data-rp=window]')){rescue('nook');return true;}
     if(t.closest('[data-rp=skip]')){fast=true;tapped&&tapped();return true;}
     if(t.closest('#rpDlg')){tapped&&tapped();return true;}
@@ -251,14 +304,17 @@ const Repair=(()=>{
   function scene(ev){
     if(ev==='hit'){sfx('thud',.7);return;}
     // something was thrown at him, or somebody rang his bell
+    if(ev==='bell'){vex(.05);if(!now&&cross()>.15&&cranky()){snap('bell');return;}}
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
-    if(ev==='dodge'||ev==='slam'){rattle('ham');if(ev==='dodge')sfx('eek',.7);if(now)return;react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
+    if(ev==='dodge'||ev==='slam'){rattle('ham');vex(.1);if(ev==='dodge')sfx('eek',.7);if(now)return;if(cranky()){ev==='dodge'?snap('dodge','hide',2600,750):snap('slam','startled',2100,300);return;}react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
-    if(ev==='shook'){rattle('knock',5);if(!now&&!pokeT)react('shook',['startled','poked','poked']);return;}
+    if(ev==='shook'){rattle('knock',5);vex(.07);if(!now&&!pokeT)if(cranky())snap('shook','startled',2100,300);else react('shook',['startled','poked','poked']);return;}
     if(ev==='creak'){sfx('gasp',.8);clearTimeout(pokeT);pokeT=0;if(!now&&SET.tab==='repair')setSay(pick('creak'));return;}
-    if(ev==='crash'){Stats.wreck('topple');sayUp='dugout';return;}
-    if(ev==='heave'){if(SET.tab==='repair'&&!now){setSay(pick('heave'));sfx('mumble',.7);}return;}
-    if(ev==='up'){if(SET.tab==='repair'&&!now){react(sayUp||'up',['dizzy','dizzy','dizzy'],2600);sayUp='';}return;}
+    if(ev==='crash'){Stats.wreck('topple',1,'rack');vex(.12);sayUp='dugout';return;}
+    if(ev==='spilt'){const t=performance.now();if(now||fixing||pokeT||SET.tab!=='repair'||Lib3D.deskDown()||t-spiltT<9000)return;spiltT=t;vex(.05);if(cranky())snap('spilt','startled',2100,250);else react('spilt',['startled','startled','poked']);return;}
+    if(ev==='nag'){const t=performance.now();vex(.06);if(t-spiltT<900)return;spiltT=t;sfx('mumble',.8);setSay(cranky()?xpick('nag'):pick('nag'));return;}
+    if(ev==='up'){if(SET.tab==='repair'&&!now){const k=sayUp||'up';sayUp='';if(sayMad||cranky())snap(k,'dizzy',k==='dugout'?4200:3300,850);else react(k,['dizzy','dizzy','dizzy'],2600);sayMad=false;if(mess()!==shown)window.render();}if(asked){asked=false;setTimeout(()=>{if(SET.tab==='repair'&&!now)rebuild();},1500);}return;}
+    if(ev==='poke'&&cross()>.12&&cranky()){snap('poke');return;}
     if(ev==='poke')react('poke',['nod','startled','poked']);
   }
   // `faces`: what he does about it when he's calm, twitchy, and past caring
@@ -269,8 +325,24 @@ const Repair=(()=>{
     visit(b,true);return true;
   }
   // somebody has picked up his hammer
-  function tookHammer(){rattle('ham');if(SET.tab==='repair'&&!now)react('ham',['startled','poked','poked']);}
-  function leave(){away=true;clearTimeout(pokeT);pokeT=0;if(!now)return;run++;now=null;tapped=null;D('deskTalk',false);D('deskWork',false);D('deskBook',null);ease();const d=$('#rpDlg');if(d)d.remove();}
+  function tookHammer(){rattle('ham');vex(.04);if(SET.tab==='repair'&&!now)if(cross()>.12&&cranky())snap('ham');else react('ham',['startled','poked','poked']);}
+  /* ---------- his own shelves ---------- */
+  // They lie there in pieces until you press Tidy Up, or until he's had enough of it: about three minutes (user, Dec 28)
+  const PATIENCE=18e4;let bySelf=false,asked=false,spiltT=-1e5;
+  function racks(d){SET.racks=d;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT&&!Lib3D.deskDown()&&mess()!==shown)window.render();}
+  async function rebuild(self){
+    if(!L3.ok||now||fixing||Lib3D.deskMending())return;clearTimeout(pokeT);pokeT=0;if(window.Hearth&&SET.sceneSound&&!self)Hearth.unlock();const mad=self||cross()>.2&&cranky();setSay(pick(mad?'enough':'rebuild'));sfx('mumble',mad?.85:1.05);
+    const p=Lib3D.mendRacks();window.render();const mut=setInterval(()=>{if(!now&&Lib3D.deskMending())setSay(pick('building'));},2400),seen=await p;clearInterval(mut);if(!Lib3D.untidy().racks)SET.racks=null;saveSettings();if(!seen)return;rattle('fixed');vex(-.12);sfx('chime');if(SET.tab!=='repair'||now)return;if(cross()>.3&&cranky())snap('tidied');else react('rebuilt',['nod','greet','greet'],2200);window.render();
+  }
+  function patience(){
+    const q=SET.racks;if(!q||!L3.ok||document.hidden||Date.now()-q.at<PATIENCE||fixing||now)return;
+    if(SET.tab==='repair'){if(!pokeT&&performance.now()-bonkT>9000&&Lib3D.deskReady())rebuild(true);return;}
+    SET.racks=null;bySelf=true;Lib3D.racksWhole();saveSettings();
+  }
+  setInterval(patience,3000);
+  // (when the app opens: if it's been long enough, he did it while you were out)
+  function racksThen(){const q=SET.racks;if(q&&Date.now()-q.at>PATIENCE){SET.racks=null;bySelf=true;saveSettings();}return SET.racks;}
+  function leave(){away=true;asked=false;if(L3.ok&&Lib3D.deskMending()){SET.racks=null;Lib3D.racksWhole();saveSettings();}clearTimeout(pokeT);pokeT=0;if(!now)return;run++;now=null;tapped=null;D('deskTalk',false);D('deskWork',false);D('deskBook',null);ease();const d=$('#rpDlg');if(d)d.remove();}
 
   /* ---------- a visit ---------- */
   const gone=new Error('left the desk');
@@ -383,10 +455,10 @@ const Repair=(()=>{
   const mutter=(n=5,p=1.3)=>{for(let i=0;i<n;i++)setTimeout(()=>sfx('mumble',p),i*95);};
   async function rescue(area){
     if(fixing||now||!L3.ok||(area==='room'?!SET.wreck:!SET.panes&&!Lib3D.untidy().n))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
-    const me=++run,home=area==='nook',glass=home&&!!SET.panes;tidyOnly=home&&!glass;now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
+    const me=++run,home=area==='nook',glass=home&&!!SET.panes,soft=Lib3D.untidy().soft;if(!home)vex(.2);else if(glass)vex(.1);const mad=cranky()&&(!home||glass||cross()>.2);tidyOnly=home&&!glass;now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
     try{
-      await ready(me);D('deskMood',home&&(!lv||!glass)?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
-      await speak(pick(home?glass?'draught':'untidy':'ohno'),me,{pitch:1.25,cls:home?'':'mad',auto:1500});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:1300});}
+      await ready(me);D('deskMood',mad?GLARE[Math.max(home?0:1,heat())]:home&&(!lv||!glass)?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
+      const kk=home?glass?'draught':'untidy':'ohno';await speak(kk==='untidy'&&soft&&Math.random()<.4?pick('pillows'):mad?xpick(kk):pick(kk),me,{pitch:mad?.95:1.25,cls:home?'':'mad',auto:1500});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:1300});}
       hush();D('deskDuck');await wait(140,me);
     }catch(e){if(now&&me===run)leave();fixing='';if(e!==gone)console.error(e);return;}
     // (from here on it's nothing to do with the page: going to another part of the room just finishes the job)
@@ -405,5 +477,5 @@ const Repair=(()=>{
     if(SET.wreck&&L3.ok)after=b.id;   // (the bookcase first)
     goTab('repair');setTimeout(()=>{if(SET.tab==='repair'&&!R.open&&!fixing)visit(book(b.id));},350);
   }
-  return{struck,patchUp,showHurt,lisp,render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,rescue,dashed,tookHammer,fixing:()=>fixing,rattle,nerves,level,bringUp,lines:k=>LINES[k],busy:()=>!!now};
+  return{cross,vex,heat,racks,racksThen,rebuild,patience,mad:k=>CROSS[k],struck,patchUp,showHurt,lisp,render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,rescue,dashed,tookHammer,fixing:()=>fixing,rattle,nerves,level,bringUp,lines:k=>LINES[k],busy:()=>!!now};
 })();

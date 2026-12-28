@@ -27,7 +27,7 @@ const PICS = {
 const LOSE = [['top', 5], ['bot', 3], ['top', 3], ['top', 6], ['bot', 5]];      // which teeth go, in order
 
 export function build(D, H) {
-  const { std, mesh, ball, cyl, face, spec, rims, G } = H, tex = {}, N = D.nk = { marks: [], hands: null, chips: [], stars: [], starK: 0, starTo: 0, fx: 0, jolt: 0, sig: '', side: 0, lens: [] };
+  const { std, mesh, ball, cyl, face, spec, rims, G } = H, tex = {}, N = D.nk = { marks: [], hands: null, chips: [], steam: [], hot: 0, stars: [], starK: 0, starTo: 0, fx: 0, jolt: 0, sig: '', side: 0, lens: [] };
   const mat = k => { if (!tex[k]) { tex[k] = new THREE.MeshStandardMaterial({ map: PICS[k](), transparent: true, roughness: .7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); } return tex[k].clone(); }; N.mat = mat; N.H = H; for (const k in PICS) mat(k);
   N.lumpM = std(0xf09a86, .42);
   // a lens can be cracked, or gone altogether
@@ -39,6 +39,8 @@ export function build(D, H) {
   // stars, going round and round
   const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + Math.PI / 2, r = i % 2 ? .012 : .027; st[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } st.closePath();
   const sg = new THREE.ExtrudeGeometry(st, { depth: .006, bevelEnabled: true, bevelSize: .0025, bevelThickness: .0025, bevelSegments: 2 }), sM = std(0xffcf4a, .35, { emissive: 0xc07a10, emissiveIntensity: .75 }); for (let i = 0; i < 5; i++) { const m = mesh(sg, sM, 0, 0, 0, G, false); m.visible = false; N.stars.push(m); }
+  // steam out of his ears, when he's really had enough
+  for (let i = 0; i < 10; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: D.dotTex, color: 0xf2ece2, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; G.add(m); N.steam.push({ m, t: 9, s: i % 2 ? 1 : -1 }); }
   // teeth and bits of lens that fly off
   const tg = new THREE.SphereGeometry(1, 12, 8), tM = std(0xfffaf0, .25, { emissive: 0x3a382f }), gM = std(0xdff2ff, .08, { transparent: true, opacity: .7, emissive: 0x33505e }), sh = new THREE.ConeGeometry(1, 1, 3); for (let i = 0; i < 12; i++) { const t = i < 5, m = mesh(t ? tg : sh, t ? tM : gM, 0, 0, 0, G); if (t) m.scale.set(.0105, .0145, .0085); else m.scale.set(.008, .003 + Math.random() * .012, .002); m.visible = false; N.chips.push({ m, tooth: t, v: V(0, 0, 0), w: V(0, 0, 0), t: 9 }); }
 }
@@ -118,15 +120,12 @@ function ragdoll(D, dt) {
 }
 // up he comes: one hand on the counter, a look over the top, and then the rest of him
 function getUp(D, dt) {
-  const u = D.up, was = u.ph; u.t += dt; if (u.ph === 'hand' && u.t > .62 && !Rack.falling(D)) { if (Rack.down(D)) { u.ph = 'heave'; setMood(D, 'heave', 0, true); D.onHeave && D.onHeave(); } else u.ph = 'peek'; if (u.ph === 'peek') setMood(D, 'over', 0, true); } else if (u.ph === 'peek' && u.t > 1.05) { D.up = null; const a = D.after; D.after = null; setMood(D, 'dizzy', a && a[0] === 'rest' ? a[1] : 0); D.nk.starT = 2.4; D.onUp && D.onUp(); return; }
-  if (u.ph === 'heave') {   // three good shoves, and he comes up with it
-    const f = clamp((u.t - .35) / 2.3, 0, 1), n = f * 3, i = Math.min(2, Math.floor(n)), e = (i + sm(clamp((n - i) * 1.7, 0, 1))) / 3, sag = f < 1 && f > 0 ? Math.max(0, n - i - .62) * .06 : 0; Rack.raise(D, clamp(e - sag, 0, 1)); if (i !== u.i && f > 0) { u.i = i; say(D, 'heave', 1); D.nk.jolt = Math.max(D.nk.jolt, .3); }
-    const a = Rack.lean(D), y = a > .02 ? Math.min(0, .47 / Math.tan(a) - 1.86) : 0; D.K.y.v += (clamp(y, -1.04, 0) - D.K.y.v) * (1 - Math.exp(-dt * 14)); D.K.y.t = D.K.y.v; D.K.y.d = 0; D.nk.fx = 1; if (f >= 1) { D.onStand && D.onStand(); D.nk.jolt = .7; D.up = null; D.after = null; setMood(D, 'dizzy', 0); D.nk.starT = 1.6; D.nk.starTo = 1; D.onUp && D.onUp(); return; }
-  }
+  const u = D.up, was = u.ph; u.t += dt; if (u.ph === 'hand' && u.t > .62 && !Rack.falling(D)) { u.ph = 'peek'; setMood(D, 'over', 0, true); } else if (u.ph === 'peek' && u.t > 1.05) { D.up = null; const a = D.after; D.after = null; setMood(D, 'dizzy', a && a[0] === 'rest' ? a[1] : 0); D.nk.starT = 2.4; D.onUp && D.onUp(); return; }
   if (u.ph !== was) { u.t = 0; say(D, 'thump', .3); }
 }
-// a shelf is lying over his counter and he's on his feet somewhere: he gets down underneath it
-export function under(D) { if (knocked(D) || D.out) return; D.up = { ph: 'hand', t: 0 }; setMood(D, 'under', 0, true); }
+// while he's down, what falls on him stays on him: where his head and his middle are
+const L1 = V(0, 0, 0), L2 = V(0, 0, 0), LY = [L1, L2];
+export const lying = D => { if (!D.rag || D.rag.ph !== 'down') return null; D.head.getWorldPosition(L1); D.G.worldToLocal(L1); L2.copy(D.rag.B.p); return LY; };
 export const reaching = D => D.up && D.up.ph === 'hand';
 
 /* ---------------- every frame ---------------- */
@@ -141,7 +140,9 @@ export function tick(D, dt, time) {
   // lumps grow with a wobble
   for (const q of N.marks) if (q.t < 1.2) { q.t += dt; const k = q.t < .12 ? .02 : 1 - Math.exp(-(q.t - .12) * 6.5) * Math.cos((q.t - .12) * 19); if (q.lump) q.lump.scale.set(q.size.x * lerp(.8, 1, k), q.size.y * Math.max(.05, k), q.size.z * lerp(.8, 1, k)); if (q.t >= 1.2 && q.lump) q.lump.scale.copy(q.size); }
   if (N.starT > 0) { N.starT -= dt; if (N.starT <= 0) N.starTo = 0; } if (N.starK !== N.starTo) { N.starK += clamp(N.starTo - N.starK, -dt * 2.6, dt * 5); }
-  if (N.starK > .01) { const c = a1; if (D.rag || D.up) { c.set(clamp(D.rag ? D.rag.B.p.x : N.side, -.24, .24), D.rag && D.rag.ph === 'fall' ? Math.max(TOP + .2, D.man.position.y + 1.9) : D.up && D.up.ph === 'heave' ? D.man.position.y + 1.95 : TOP + (D.up && D.up.ph === 'peek' ? .5 : .17), D.up ? .02 : .0); } else { D.head.getWorldPosition(c); D.G.worldToLocal(c); c.y += .335; } N.c = N.c || c.clone(); N.c.lerp(c, 1 - Math.exp(-dt * 9)); N.stars.forEach((m, i) => { const a = time * 3.1 + i / 5 * Math.PI * 2, s = N.starK * (.8 + .25 * Math.sin(a)); m.visible = true; m.position.set(N.c.x + Math.cos(a) * .155, N.c.y + Math.sin(a) * .028 + Math.sin(time * 5 + i * 2) * .007, N.c.z + Math.sin(a) * .1); m.scale.setScalar(s); m.rotation.set(0, Math.sin(time * 2 + i) * .5, time * 1.6 + i); }); } else if (N.c) { N.c = null; for (const m of N.stars) m.visible = false; }
+  if (N.starK > .01) { const c = a1; if (D.rag || D.up) { c.set(clamp(D.rag ? D.rag.B.p.x : N.side, -.24, .24), D.rag && D.rag.ph === 'fall' ? Math.max(TOP + .2, D.man.position.y + 1.9) : TOP + (D.up && D.up.ph === 'peek' ? .5 : .17), D.up ? .02 : .0); } else { D.head.getWorldPosition(c); D.G.worldToLocal(c); c.y += .335; } N.c = N.c || c.clone(); N.c.lerp(c, 1 - Math.exp(-dt * 9)); N.stars.forEach((m, i) => { const a = time * 3.1 + i / 5 * Math.PI * 2, s = N.starK * (.8 + .25 * Math.sin(a)); m.visible = true; m.position.set(N.c.x + Math.cos(a) * .155, N.c.y + Math.sin(a) * .028 + Math.sin(time * 5 + i * 2) * .007, N.c.z + Math.sin(a) * .1); m.scale.setScalar(s); m.rotation.set(0, Math.sin(time * 2 + i) * .5, time * 1.6 + i); }); } else if (N.c) { N.c = null; for (const m of N.stars) m.visible = false; }
+  if ((D.mood === 'fume' || D.mood === 'seethe') && !D.rag && !D.up) { N.hot -= dt; if (N.hot < 0) { N.hot = .13; D.head.getWorldPosition(a1); D.G.worldToLocal(a1); for (const s of [-1, 1]) { const q = N.steam.find(q => q.s === s && q.t > .8); if (q) { q.t = 0; q.m.visible = true; q.m.position.set(a1.x + s * .17, a1.y + .17, a1.z - .01); } } } }
+  for (const q of N.steam) { if (!q.m.visible) continue; q.t += dt; N.fx = Math.max(N.fx, .1); if (q.t > .8) { q.m.visible = false; continue; } q.m.position.x += q.s * dt * .34 * (1 - q.t); q.m.position.y += dt * (.1 + q.t * .3); q.m.scale.setScalar(.05 + q.t * .16); q.m.material.opacity = .62 * Math.min(1, q.t * 14) * (1 - q.t / .8); }
   for (const c of N.chips) { if (!c.m.visible) continue; c.t += dt; if (c.t > 7) { c.m.visible = false; continue; } if (c.hop < 4) { c.v.y -= 7.5 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.w.x * dt; c.m.rotation.y += c.w.y * dt; c.m.rotation.z += c.w.z * dt; const p = c.m.position, r = c.tooth ? .01 : .003; if (p.y < TOP + r && p.z > .14 && p.z < .72 && c.v.y < 0) { p.y = TOP + r; if (c.tooth) say(D, 'tink', Math.min(1, -c.v.y / 2)); c.v.set(c.v.x * .5, -c.v.y * .42, c.v.z * .45); c.w.multiplyScalar(.5); c.hop++; if (c.hop > 3) c.v.set(0, 0, 0); } else if (p.y < .7) c.m.visible = false; } }
 }
 export const busy = D => knocked(D) || D.nk.fx > 0 || D.nk.starK > .01 || D.nk.jolt > 0 || !!D.nk.shove || !!D.nk.side || D.nk.chips.some(c => c.m.visible && c.hop < 4);

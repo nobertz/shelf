@@ -130,7 +130,7 @@ const Stats=(()=>{
       for(const b of BOOKS){const d=b.damage;if(!d)continue;if(d.burn>.02)c.fire++;if(d.crinkle>.02)c.soak++;if(d.chew>=.999)c.eaten++;c.bites+=(d.bites||[]).length;c.torn+=Object.keys(d.torn||{}).length;}SET.chaos=c;}
     return SET.chaos;
   }
-  function wreck(k,n=1){if(!(n>0))return;const c=chaos();c[k]=(c[k]||0)+n;saveSettings();Repair.rattle(k,n);}
+  function wreck(k,n=1,as=k){if(!(n>0))return;const c=chaos();c[k]=(c[k]||0)+n;saveSettings();Repair.rattle(as,n);}
   function chaosHTML(){
     const c=chaos(),it=[['🔥',c.fire,'into the fire'],['💧',c.soak,'soaked'],['🐕',c.eaten,'eaten whole'],['🦷',c.bites,'dog bites'],['📄',c.torn,'pages torn'],['💥',c.topple||0,(c.topple||0)===1?'bookcase toppled':'bookcases toppled'],['🪟',c.panes||0,(c.panes||0)===1?'pane broken':'panes broken'],['🏀',c.hoops,'baskets'],['🤕',c.bonk||0,'hit'+((c.bonk||0)===1?'':'s')+' on Cornelius'],['💫',c.kod||0,'knocked flat'],['😬',c.teeth||0,(c.teeth||0)===1?'tooth lost':'teeth lost'],['🩹',c.fixed,'repaired']];
     return`<section><div class="chs">${it.map(([e,n,l])=>`<div><span>${e}</span><b>${n}</b><i>${l}</i></div>`).join('')}</div></section>`;

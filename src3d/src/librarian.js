@@ -137,15 +137,24 @@ Object.assign(MOOD, {
   dizzy: { jaw: .14, gr: .75, cl: .5, wave: .7, wob: .7, sq: .7, mw: .082, smile: -.1, lid: .28, low: .25, by: .02, ba: -.75, bs: .4, hz: .1, sway: 1, diz: 1, hair: .5, gl: -.25, pale: .35, zoom: .3, hands: 'swoon' },
   ko: { jaw: .5, gr: .5, wave: .5, wob: .4, mw: .074, lid: .1, eye: 1.15, by: .03, ba: -.9, diz: 1, hair: 1, tie: 1, gl: .8, hands: 'beside' },
   under: { y: -1.04, diz: .6, lid: .3, hair: .7, gl: -.5, hands: 'slap' },
-  heave: { jaw: .1, gr: 1.2, cl: 1, sq: .9, mw: .092, smile: -.3, wob: .8, puff: .5, eye: 1.2, lid: .2, low: .7, by: -.004, ba: .3, hx: .1, pale: -1, sweat: 1, shake: .8, hair: .6, gl: -.3, zoom: 0, hands: 'heave' },
   dread: { jaw: .7, gr: .5, sq: .4, mw: .07, smile: -.3, eye: 1.5, lid: 0, low: 0, pup: .4, by: .045, ba: -.8, hy: .5, ly: -1.1, hx: -.12, hair: 1, tie: .8, gl: 1, shake: 1, sweat: .8, hands: 'beside' },
+  // (user, Dec 28: he gets cross, not only nervous)
+  glare: { smile: -.8, mw: .05, wob: 0, lid: .36, low: .4, by: -.012, ba: .95, hx: .07, fw: .03, pale: -.25, shake: 0, zoom: .35, hands: 'fold' },
+  scold: { jaw: .28, gr: .5, sq: .7, mw: .066, smile: -.6, wob: .1, lid: .12, low: .3, by: -.012, ba: 1, bs: .25, hx: .08, fw: .06, pale: -.45, hair: .2, shake: .08, zoom: .35, hands: 'wag' },
+  fume: { jaw: .62, gr: .7, sq: .75, mw: .092, smile: -.75, wob: .3, eye: 1.18, lid: .02, low: .4, by: -.016, ba: 1.15, hx: .06, fw: .07, pale: -1, hair: .55, tie: .5, gl: .3, shake: .55, zoom: .3, hands: 'fist' },
+  seethe: { gr: 1.15, cl: 1, sq: 1, mw: .094, smile: -.55, wob: .5, lid: .22, low: .7, by: -.016, ba: 1.15, hx: .1, fw: .05, pale: -.9, hair: .4, shake: .6, tw: .6, zoom: .5, hands: 'fold' },
+  palm: { smile: -.6, mw: .05, wob: 0, lid: 1, low: .5, by: -.004, ba: .2, hx: .2, fw: .02, shake: 0, zoom: .25, hands: 'palm' },
+  toil: { smile: -.6, gr: .5, cl: 1, sq: .9, mw: .07, by: -.008, ba: .8, hx: .04, hair: .25, sweat: .5, shake: .04, hands: 'build' },
   over: { y: -.33, gr: .6, cl: 1, wave: .5, mw: .066, lid: .2, low: .2, by: .022, ba: -.85, hz: .13, diz: .55, hair: .6, gl: -.6, zoom: .3, hands: 'grip' },
 });
 const LOOSE = ['idle', 'greet', 'rest', 'hi', 'nod'];
 // how he stands about when nothing's happening: at ease (0), his old nervous self (.5), or at the end of his tether (1)
 const CALM = { smile: .6, mw: .062, wob: 0, by: .007, ba: -.25, lid: .14, shake: 0, hands: 'rest' };
 const FRAYED = { ...MOOD.idle, hair: .5, sweat: .8, shake: .4, tw: .7, eye: 1.16, lid: .06, by: .016, pup: .75, gl: -.12, mw: .08, hands: 'chest' };
-function atRest(n) {
+const GRUMPY = { smile: -.72, mw: .054, wob: 0, by: -.009, ba: .8, bs: .12, lid: .3, low: .35, hx: .05, shake: 0, pale: -.2, hands: 'fold' };
+// n: nerves, c: how cross he is
+function atRest(n, c = 0) { const o = easy(n), t = sm(.16, .6, c); if (t > 0) { const G = { ...REST, ...GRUMPY }; for (const k in REST) o[k] = k === 'hands' ? (c > .3 ? 'fold' : o[k]) : lerp(o[k], G[k], t); } return o; }
+function easy(n) {
   const [a, b, t] = n < .5 ? [CALM, MOOD.idle, sm(.12, .46, n)] : [MOOD.idle, FRAYED, sm(.5, .95, n)], o = {}, A = { ...REST, ...a }, B = { ...REST, ...b };
   for (const k in REST) o[k] = k === 'hands' ? (n < .28 ? 'rest' : n < .7 ? 'wring' : 'chest') : lerp(A[k], B[k], t); return o;
 }
@@ -160,7 +169,7 @@ const HAND = {
   nails: { p: [.05, 1.462, .215], r: [.05, -2.75, .5], c: 1.15, h: 1 }, beside: { p: [.232, 1.47, .15], r: [-.1, -.95, -.06], c: .4, s: .3 },
   peek: { p: [.08, 1.55, .215], r: [.0, 3.0, .12], c: .1, s: .75, h: 1 }, hair: { p: [.185, 1.66, .07], r: [-.1, -1.5, .5], c: .65, s: .25, h: 1 },
   swoon: { p: [.13, 1.735, .13], r: [-.35, .1, 1.35], c: .35, o: 'chest', h: 1 }, grip: { p: [.2, TOP + .02, .185], r: [1.55, 0, 0], c: .75, w: 1 },
-  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, build: { p: [.36, 1.5, .14], r: [0, 0, 0], c: 1.65, t: 0, o: 'steady' }, steady: { p: [.3, 1.42, .33], r: [0, 0, .12], c: .12, s: .2 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 }, slap: { p: [.06, TOP + .04, .235], r: [1.45, 0, .25], c: .3, s: .35, w: 1, o: 'down' }, heave: { p: [.2, 1.76, -.07], r: [-.45, 3.0, .1], c: .15, s: .3 },
+  take: { p: [.12, 1.13, .36], r: [1.1, -.9, .2], c: .4 }, show: { p: [.135, 1.24, .34], r: [-.4, -1.3, .15], c: .55 }, thumb: { p: [.205, 1.36, .27], r: [.05, -.25, -1.35], c: 1.8, t: 1, o: 'rest' }, run: { p: [.27, 1.14, .16], r: [-.5, -1.1, .2], c: 1.6 }, build: { p: [.36, 1.5, .14], r: [0, 0, 0], c: 1.65, t: 0, o: 'steady' }, steady: { p: [.3, 1.42, .33], r: [0, 0, .12], c: .12, s: .2 }, wave: { p: [.33, 1.5, .16], r: [-.05, -.15, -.12], c: .06, s: .35, o: 'rest' }, fold: { p: [-.115, 1.215, .235], r: [-.12, -2.75, 1.42], c: .5 }, fist: { p: [.27, 1.5, .23], r: [-.05, -.75, -.12], c: 1.8, o: 'rest' }, wag: { p: [.17, 1.44, .3], r: [.12, -.25, -.05], c: 1.7, i: 0, o: 'rest' }, palm: { p: [-.005, 1.585, .2], r: [.05, 3.0, .12], c: .12, s: .25, h: 1, o: 'rest' }, down: { p: [.18, 1.0, .1], r: [.6, -.6, .2], c: .8 }, slap: { p: [.06, TOP + .04, .235], r: [1.45, 0, .25], c: .3, s: .35, w: 1, o: 'down' },
 };
 
 /* ---------------- building him and his desk ---------------- */
@@ -302,7 +311,7 @@ export function createDesk(R, H) {
 /* ---------------- posing ---------------- */
 export function setMood(D, m, sev, force) {
   if (Knock.knocked(D) && !force) { D.after = [m, sev]; if (m === 'rest') D.nerve = clamp(sev || 0, 0, 1); return; }   // (he's on the floor: it'll have to wait)
-  const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : m === 'rest' ? atRest(clamp(sev || 0, 0, 1)) : MOOD[m] || {}) }; if (m === 'rest') D.nerve = clamp(sev || 0, 0, 1); D.mood = m; D.sev = sev || 0;
+  const o = { ...REST, ...(m === 'shock' ? shock(clamp(sev || 0, 0, 1)) : m === 'rest' ? atRest(clamp(sev || 0, 0, 1), D.temper || 0) : MOOD[m] || {}) }; if (m === 'rest') D.nerve = clamp(sev || 0, 0, 1); D.mood = m; D.sev = sev || 0;
   if (D.sore && LOOSE.includes(m)) { if (D.gappy) { o.gr = Math.max(o.gr, .72); o.cl = 1; o.sq = Math.max(o.sq, .7); o.mw = Math.max(o.mw, .078); } o.hair = Math.max(o.hair, .32 * D.sore); o.gl = Math.min(o.gl, -.12 * D.sore); }   // (his gappy smile)
   for (const k in D.K) D.K[k].t = o[k]; D.hands = o.hands; if (o.eye > 1.25) { D.blink = 9; D.bl = 0; D.K.hx.d -= 1.2; if (o.pop) D.K.pop.d += 9; } else D.blink = Math.min(D.blink, 1.5);
 }
@@ -354,6 +363,9 @@ function armTo(D, A, dt, sh) {
   let arm = null; if (D.out && (name === 'build' || name === 'steady')) { const o = D.out, f = o.beat; tg.y += o.reach * .27; if (name === 'build') { tg.x += .02 - f * .07; tg.y += .13 - f * .16; tg.z += f * .2; arm = -1.05 + f * 1.35; } else { tg.x += Math.sin(t * 2.3) * .025; tg.y += Math.sin(t * 1.7) * .02; } }
   if (name === 'wave') { const a = Math.sin(t * 9); tg.x += a * .03; rz -= a * .3; }
   if (name === 'thumb') { tg.y += Math.sin(t * 13) * .006; rz += Math.sin(t * 17) * .05; }
+  if (name === 'fist') { tg.y += Math.sin(t * 15) * .022; tg.z += Math.cos(t * 15) * .02; }
+  if (name === 'wag') { const a = Math.sin(t * 10); tg.x += a * .018; rz -= a * .28; }
+  if (name === 'fold') { tg.y += s * .022; tg.z += s * .022; }
   if (name === 'swoon') tg.y += Math.sin(t * 2) * .006;
   if (o.h) { const c = P3.set(tg.x - 0, tg.y - (HEAD.y + NECK), tg.z - HEAD.z).applyEuler(D.head.rotation); tg.copy(c).add(D.head.position); if (name === 'nails') tg.y -= D.K.jaw.v * .03; }
   if (o.w) tg.y -= D.man.position.y;
@@ -458,7 +470,8 @@ function stepBits(D, dt) {
 export function sparkle(D) { const a = D.spark.geometry.attributes.position; D.sparkV = []; for (let i = 0; i < a.count; i++) { const an = Math.random() * 6.28, s = .15 + Math.random() * .5; a.setXYZ(i, Math.cos(an) * .06, 1.3 + Math.sin(an) * .1, .4); D.sparkV.push(V(Math.cos(an) * s, Math.sin(an) * s + .2, Math.random() * .3)); } D.sparkT = 0; D.spark.visible = true; }
 // out from behind the counter and into the shared room, or back again
 export function comeOut(D, scene, s) { if (D.out) return; scene.add(D.man); D.man.scale.setScalar(s); D.legs.visible = D.nape.visible = true; D.out = { p: V(0, 0, 0), yaw: 0, k: 0, stride: 0, s }; D.K.y.v = D.K.y.t = D.K.y.d = 0; Object.assign(D.out, { beat: 0, reach: 0, low: 0 });
-  if (!D.tool) { D.tool = hammerModel(); D.tool.position.set(-.1, .045, .014); D.tool.rotation.z = Math.PI / 2; D.tool.scale.setScalar(.95); D.arms[1].hand.add(D.tool); } D.tool.visible = false; }
+  handTool(D); }
+export function handTool(D) { if (!D.tool) { D.tool = hammerModel(); D.tool.position.set(-.1, .045, .014); D.tool.rotation.z = Math.PI / 2; D.tool.scale.setScalar(.95); D.arms[1].hand.add(D.tool); } D.tool.visible = false; }
 export function goBack(D) { if (!D.out) return; D.out = null; D.G.add(D.man); D.man.scale.setScalar(1); D.man.rotation.set(0, 0, 0); D.legs.visible = D.nape.visible = false; if (D.tool) D.tool.visible = false; D.K.y.v = -.9; D.K.y.t = 0; }
 export function setWork(D, on, hunt) { D.work = on; D.hunt = !!hunt; if (on) D.hands = 'down'; else D.K.y.t = 0; }
 export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };

@@ -12,7 +12,7 @@ export const RACK = 16, SIDES = PANE, BACKSTOP = 32;   // (the shelves behind Co
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a = -1, b = 1) => a + Math.random() * (b - a), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const v3 = V(0, 0, 0), q4 = new THREE.Quaternion(), s3 = V(1, 1, 1);
 const say = (R, kind, k = 1) => R.cb.onThump && R.cb.onThump(kind, k);
-export const ALL = 1 | 2 | SOLID | PANE | RACK | BACKSTOP, KERB = 64, SPILT = 1 | 2 | SOLID | KERB;
+export const ALL = 1 | 2 | SOLID | PANE | RACK | BACKSTOP, KERB = 64, SPILT = 1 | 2 | SOLID | KERB | RACK;
 
 /* ---------------- what there is ---------------- */
 export const list = R => R.things || [];
@@ -35,11 +35,11 @@ export function bump(R, t, e, snd, k = 1) {
   if (v < 1.6) return;
   if (t.heavy && Math.abs(p.x) < R.caseW / 2 + .3 && areaOf(p) === 'room' && !Quake.wrecked(R) && v > 4 && p.z < 1.6 && p.y > R.floorY + .5 && now - (t.struck || -9) > .5) { t.struck = now; R.knock.push({ x: clamp(p.x, -R.caseW / 2, R.caseW / 2), y: p.y, p: clamp(v / 5.4, 1.8, 3.5), heavy: true }); return; }
   if (u.lamp && !R.tipped) { const q = e.target.velocity; R.tipped = { v, vel: V(q.x, q.y, q.z) }; }
-  if (u.man && v > 3 && now - (R.ouch || -9) > .3) { R.ouch = now; R.struck && R.struck(t, e, v, u.man); }
+  if (u.man && !u.down && v > 3 && now - (R.ouch || -9) > (R.ouchSoft && !t.soft ? 0 : .3)) { R.ouch = now; R.ouchSoft = !!t.soft; R.struck && R.struck(t, e, v, u.man); }
   if (u.rack != null && v > 3 && !t.shelf && now - (R.racked || -9) > .3) { R.racked = now; R.hitRack && R.hitRack(t, e, v, u.rack); return; }
   if (u.wood && v > 5 && !t.heavy) R.knock.push({ x: e.target.position.x, y: e.target.position.y, soft: clamp((v - 4) / 10, .2, 1) * k });
   if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; say(R, 'glass', Math.min(1, v / 26)); if (R.nook) R.nook.hit = 1; return; }
-  if (now - (t.said || -9) < .07) return; t.said = now; say(R, snd, Math.min(1, v / 14) * k);
+  if (now - (t.said || -9) < .07 || t.shelf && now - (R.clatter || -9) < .05) return; t.said = now; if (t.shelf) R.clatter = now; say(R, snd, Math.min(1, v / 14) * k);
 }
 /* ---------------- nothing hangs in the air ---------------- */
 // A thing that has come to rest goes to sleep, and the physics never looks at it again. So whenever something is taken away or
@@ -70,9 +70,9 @@ export function unstick(R, b, o, dt) {
   o.slow = o.slowB === b && b.sleepState !== CANNON.Body.SLEEPING && b.velocity.length() < .4 && b.angularVelocity.length() < .7 ? (o.slow || 0) + dt : 0; o.slowB = b; if (o.slow > 2) { o.slow = 0; b.sleep(); return; }
   if (b.sleepState === CANNON.Body.SLEEPING || b.velocity.length() > .7) { o.calm = 0; return; } o.calm = (o.calm || 0) + dt; if (o.calm < .28) return; o.calm = 0; const l = local(R, 'desk', l3.copy(b.position)); let to = null;
   const flat = Math.max(...AX.map(a => Math.abs(lv.copy(a).applyQuaternion(b.quaternion).y))), n = o.nudged || 0;
-  if (l.y > TOP + .9 && l.z < -.25) to = [rnd() * .2, .7, 1.5]; else for (const c of R.world.contacts) { if (c.bi !== b && c.bj !== b) continue; const u = c.bi === b ? c.bj : c.bi; if ((u.userData || {}).man) { to = [(Math.abs(l.x) < .04 ? rnd() : Math.sign(l.x)) * .55, .8, 1.15]; break; } }
+  if (l.y > TOP + .9 && l.z < -.25 && !o.shelf) to = [rnd() * .2, .7, 1.5]; else for (const c of R.world.contacts) { if (c.bi !== b && c.bj !== b) continue; const u = c.bi === b ? c.bj : c.bi; if ((u.userData || {}).man && !u.userData.down) { to = [(Math.abs(l.x) < .04 ? rnd() : Math.sign(l.x)) * .55, .8, 1.15]; break; } }
   // balanced on a corner, or wedged against the edge of the picture: a shake, until it's lying on one of its sides
-  if (!to && flat < .965 && l.y > TOP && n < 4) to = [-l.x * .9 + rnd() * .3, .3 + .04 * n, (.42 - l.z) * .9 + rnd() * .25];
+  if (!to && !o.plank && flat < .965 && l.y > TOP && n < 4) to = [-l.x * .9 + rnd() * .3, .3 + .04 * n, (.42 - l.z) * .9 + rnd() * .25];
   if (!to) return; const k = 1 + Math.min(3, o.nudged = n + 1) * .12, f = Hall.world(R, 'desk', l3.set(to[0] * k, to[1], to[2] * k)).sub(Hall.world(R, 'desk', V(0, 0, 0))); b.velocity.set(f.x, f.y, f.z); b.angularVelocity.set(rnd() * 4, rnd() * 2, rnd() * 4); b.wakeUp();
 }
 export function poke(R, t) {   // just a tap: it hops
@@ -104,8 +104,11 @@ export function goOut(R, o, quiet) {
   if (o.body) { R.world.removeBody(o.body); if (o.info || o.key || o.kind) o.body = o.cut ? o.body : null; } const g = o.grp || o.mesh; g.visible = false; o.outside = true; o.thru = false; o.fly = null; if (o.cut) { o.body.sleep(); return; }
   if (!o.info && !o.key) { o.gone = true; o.out = false; g.removeFromParent(); } else { o.state = 'loose'; if (o.plate) o.plate.visible = false; } R.far.add(keyOf(o)); if (!quiet) R.cb.onFar && R.cb.onFar([...R.far]);
 }
+export const putHome = (R, t) => { if (t.state !== 'home') rest(R, t); };
 function rest(R, t) { t.outside = t.thru = false; t.grp.visible = true; if (t.body) { R.world.removeBody(t.body); t.body = null; } t.parent.add(t.grp); t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); t.grp.scale.setScalar(1); t.state = 'home'; t.back = t.hop = null; if (t.fixed) lampSolid(R); }
-export function sendHome(R, t, wait = 0) { if (t.state === 'home' || t.state === 'back' || t.outside) return; t.outside = t.thru = false; t.grp.visible = true; if (t.grp.parent !== R.scene) R.scene.attach(t.grp); if (t.body) { R.world.removeBody(t.body); t.body = null; } t.state = 'back'; t.back = { p: t.grp.position.clone(), q: t.grp.quaternion.clone(), t: -wait }; }
+const stray = (R, t) => { if (t.rack.ph === 'going') return false; if (!t.body || t.body.position.y < R.floorY - 3) { if (t.grp.parent !== R.scene) R.scene.attach(t.grp); t.grp.position.copy(Hall.world(R, 'desk', V(rnd() * .4, 1.8, .3))); loosen(R, t).collisionFilterMask = SPILT; } return true; };
+// (what belongs to a shelf that's in pieces has no home to go to, until he's putting it back together: `mend`)
+export function sendHome(R, t, wait = 0, mend) { if (t.state === 'home' || t.state === 'back' || t.outside || !mend && t.rack && t.rack.ph !== 'up' && stray(R, t)) return; t.outside = t.thru = false; t.grp.visible = true; if (t.grp.parent !== R.scene) R.scene.attach(t.grp); if (t.body) { R.world.removeBody(t.body); t.body = null; } t.state = 'back'; t.back = { p: t.grp.position.clone(), q: t.grp.quaternion.clone(), t: -wait }; }
 export function tidy(R, which = () => true) { let i = 0; for (const t of list(R)) if (t.state === 'loose' && which(t)) sendHome(R, t, i++ * .06); return i; }
 export const out = R => list(R).filter(t => t.state === 'loose' && !t.outside).length;
 export function tick(R, dt) {
@@ -114,7 +117,7 @@ export function tick(R, dt) {
     if (t.fixed) lampTick(R, t, dt);
     if (t.outside) continue;
     if (t.state === 'loose') { t.grp.position.copy(t.body.position); t.grp.quaternion.copy(t.body.quaternion); if (t.body.position.y < R.floorY - 3 && !t.outside) sendHome(R, t); else if (t.body.sleepState !== CANNON.Body.SLEEPING) R.moved = true; else if (t.area === 'desk' && !t.shelf && !t.tried) { t.tried = true; if (settled(R, t)) rest(R, t); } if (t.body && t.body.sleepState !== CANNON.Body.SLEEPING) t.tried = false; }
-    else if (t.state === 'home' && t.area === 'desk' && !t.shelf) { if (!t.body) guard(R, t); else if (t.body.sleepState !== CANNON.Body.SLEEPING) { R.moved = true; if (v3.copy(t.body.position).distanceTo(t.spot) > .018 * K || Math.abs(q4.copy(t.body.quaternion).dot(t.spin)) < .9992) { t.hop = null; R.scene.attach(t.grp); t.state = 'loose'; } } hop(R, t, dt); }
+    else if (t.state === 'home' && t.area === 'desk' && !t.shelf) { if (!t.body) guard(R, t); else if (t.body.sleepState !== CANNON.Body.SLEEPING) { R.moved = true; if (v3.copy(t.body.position).distanceTo(t.spot) > .018 * K || Math.abs(q4.copy(t.body.quaternion).dot(t.spin)) < .9992) { t.hop = null; R.scene.attach(t.grp); t.state = 'loose'; R.cb.onDesk && R.cb.onDesk('spilt'); } } hop(R, t, dt); }
     else if (t.state === 'back') { R.moved = true; t.back.t += dt / .6; const k = clamp(t.back.t, 0, 1), e = k * k * (3 - 2 * k); t.parent.updateWorldMatrix(true, false); v3.copy(t.at).applyMatrix4(t.parent.matrixWorld); t.parent.getWorldQuaternion(q4).multiply(t.turn); t.grp.position.lerpVectors(t.back.p, v3, e); t.grp.position.y += Math.sin(k * Math.PI) * 1.6; t.grp.quaternion.slerpQuaternions(t.back.q, q4, e); if (k >= 1) { rest(R, t); say(R, t.soft ? 'thump' : 'tock', .22); } }
     else hop(R, t, dt);
   }
@@ -131,7 +134,7 @@ export const local = (R, v, p) => p.sub(R.place[v]).applyAxisAngle(s3.set(0, 1, 
 /* ---------------- the solid parts of Home and the Desk ---------------- */
 export function solids(R) {
   const asp = R.camera.aspect || .46, id = [R.floorY, R.caseW, asp.toFixed(3)].join(); if (R.solidId === id) return; R.solidId = id; for (const b of R.solidBodies || []) R.world.removeBody(b); for (const t of list(R)) if (t.state === 'home' && t.body) { R.world.removeBody(t.body); t.body = null; } const L = R.solidBodies = [];
-  const add = (shape, p, q, group, data) => { const b = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: group === PANE || group === BACKSTOP ? R.paneMat : R.physMat, collisionFilterGroup: group }); b.addShape(shape); b.position.copy(p); if (q) b.quaternion.copy(q); b.userData = data || {}; R.world.addBody(b); L.push(b); return b; };
+  const add = (shape, p, q, group, data) => { const b = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: group === PANE || group === BACKSTOP || group === KERB ? R.paneMat : R.physMat, collisionFilterGroup: group }); b.addShape(shape); b.position.copy(p); if (q) b.quaternion.copy(q); b.userData = data || {}; R.world.addBody(b); L.push(b); return b; };
   const box = (v, x, y, z, w, h, d, data, group = SOLID) => add(new CANNON.Box(new CANNON.Vec3(w / 2 * K, h / 2 * K, d / 2 * K)), Hall.world(R, v, V(x, y, z)), q4.setFromAxisAngle(s3.set(0, 1, 0), Hall.TURN[v]), group, data);
   const post = (v, x, y0, y1, z, r) => box(v, x, (y0 + y1) / 2, z, r * 1.7, y1 - y0, r * 1.7);
   // Home: the wall, the window in it, the seat and sill, the shelves, the lamp and the staircase
@@ -152,7 +155,11 @@ export function solids(R) {
 }
 
 // he can duck, and he can be knocked down: then there's nothing there to hit
-export function follow(R, man, up) { for (const b of R.manBodies || []) { if (!up && b.collisionFilterGroup) rouse(R, b); b.collisionFilterGroup = up ? SOLID : 0; if (!up) continue; Hall.world(R, 'desk', v3.copy(b.userData.at).add(man)); if (b.position.distanceTo(v3) > .06) { rouse(R, b); b.position.copy(v3); b.aabbNeedsUpdate = true; } } }
+// (`lying`: where his head and his middle are while he's down. Things land on him then, and stay there until he gets up)
+export function follow(R, man, up, lying) {
+  (R.manBodies || []).forEach((b, i) => { const on = up || !!lying; if (!on && b.collisionFilterGroup || !!b.userData.down !== !!lying) rouse(R, b); b.collisionFilterGroup = on ? SOLID : 0; b.userData.down = !!lying; if (!on) return;
+    if (lying) v3.copy(lying[i]); else v3.copy(b.userData.at).add(man); Hall.world(R, 'desk', v3); if (b.position.distanceTo(v3) > .06) { rouse(R, b); b.position.copy(v3); b.aabbNeedsUpdate = true; } });
+}
 
 /* ---------------- out of the window ---------------- */
 // Anything thrown at the window hard enough goes through it, and lies out in the snow until it's sent for. This looks a

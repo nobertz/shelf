@@ -509,7 +509,7 @@ function pickAny(x, y, slack = 32, all) {
   const L = [], area = R.view, here = o => Things.areaOf(o.getWorldPosition(tmpV)) === area;
   for (const b of R.books.values()) if (b.state === 'loose' && b.grp.visible && !b.thru && !b.ash && !b.ate && here(b.grp)) L.push({ kind: 'book', ref: b, o: b.grp });
   for (const t of R.tops) if (!t.gone && !t.back && !t.held && !t.outside && !t.thru && here(t.grp)) L.push({ kind: 'top', ref: t, o: t.grp });
-  for (const t of Things.list(R)) if (t.state !== 'back' && t.state !== 'held' && !(t.shelf && t.state === 'home') && !t.outside && !t.thru && (all || !t.fixed) && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
+  for (const t of Things.list(R)) if (t.state !== 'back' && t.state !== 'held' && !(t.shelf && (t.state === 'home' || R.desk.job)) && !t.outside && !t.thru && (all || !t.fixed) && here(t.grp)) L.push({ kind: 'thing', ref: t, o: t.grp });
   screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); let best = null; for (const q of L) { const h = ray.intersectObject(q.o, true).find(h => h.object.isMesh); if (h && (!best || h.distance < best.d)) best = { ...q, d: h.distance }; }
   const cr = R.canvas.getBoundingClientRect(), w = Quake.pickPiece(R, ray, here, slack && !best ? m => { m.getWorldPosition(tmpV).project(R.camera); return Math.hypot((tmpV.x + 1) / 2 * cr.width + cr.left - x, (1 - tmpV.y) / 2 * cr.height + cr.top - y); } : null); if (w && (!best || w.d < best.d)) best = { kind: 'board', ref: w.p, o: w.p.mesh, d: w.d }; if (best || !slack) return best;
   // (small things and far away ones are easy to miss)
@@ -531,11 +531,12 @@ function hammerHit(x, y, p, dx = 0, dy = 0) {
   if (any) { bat(any, p, dx, dy); return; }
   const now = R.time; if (touches(R.desk.man)) { boom('whoosh', 1); if (now - (R.dodged || -9) > 1.6) { R.dodged = now; R.cb.onDesk && R.cb.onDesk('dodge'); } return; }
   // swung high enough, it reaches the shelves behind him
-  { const h = ray.intersectObjects(R.desk.racks.map(k => k.g), true)[0], c = Hall.world(R, 'desk', tmpV.set(0, 1.1, .4)); if (h && ray.ray.at(h.distance, new THREE.Vector3()).y > c.y) { boom('whack', .3 + p * .2); const i = R.desk.racks.findIndex(k => { let o = h.object; while (o && o !== k.g) o = o.parent; return !!o; }); R.blows.push({ rack: i, f: .22 + p * .2, y: Things.local(R, 'desk', h.point.clone()).y }); return; } }
+  { const h = ray.intersectObjects(R.desk.racks.filter(k => k.ph === 'up').map(k => k.g), true).find(h => shows(h.object)), c = Hall.world(R, 'desk', tmpV.set(0, 1.1, .4)); if (h && ray.ray.at(h.distance, new THREE.Vector3()).y > c.y) { boom('whack', .3 + p * .2); const i = R.desk.racks.findIndex(k => { let o = h.object; while (o && o !== k.g) o = o.parent; return !!o; }); R.blows.push({ rack: i, f: .22 + p * .2, y: Things.local(R, 'desk', h.point.clone()).y }); return; } }
   boom('whack', .4 + p * .3); for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1.6 + p * 1.7, y: 0, r: (Math.random() - .5) * 3 }; if (now - (R.slammed || -9) > 1.6) { R.slammed = now; R.cb.onDesk && R.cb.onDesk('slam'); }
 }
 // something loose goes flying, the way the hammer was going and away from you
 function bat(q, p, dx, dy) {
+  q.ref.thrown = R.time;
   const d = ray.ray.direction, e = R.camera.matrixWorld.elements, r = () => Math.random() - .5, s = 5 + 6 * p, a = .6 * s; const vel = new CANNON.Vec3(d.x * a + e[0] * dx * s + r() * 2, d.y * a * .3 - dy * s * .7 + 2 + 1.6 * p, d.z * a + e[2] * dx * s + r() * 2), ang = new CANNON.Vec3(r() * 14, r() * 14, r() * 14); R.cb.onThump && R.cb.onThump('whack', .35 + p * .25);
   if (q.kind === 'thing') { if (q.ref.fixed) { Things.tip(R, q.ref, vel); return; } if (q.ref.kind === 'hammer') return; Things.take(R, q.ref); Things.loosen(R, q.ref, vel, ang); } else if (q.kind === 'top') { Quake.takeTop(R, q.ref); Quake.letTop(R, q.ref, vel.toArray(), ang.toArray()); if (q.ref.breaks) q.ref.smash = true; } else if (q.kind === 'book') { q.ref.fly = null; setLoose(q.ref, vel, ang); q.ref.coverVel += .5; } wake(2500);
 }
@@ -650,7 +651,7 @@ function updateDrop() {
   if (idx !== d.insert) { d.insert = idx; d.plan = idx == null ? null : planDrop(idx, d.b, d.from); relayoutShelf(); }
 }
 function endHold(x, y, v) {
-  const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null;
+  const d = R.drag; const b = d.b; const plan = d.plan; R.drag = null; b.thrown = R.time;
   // (wherever it ends up, it still has its place on the shelf)
   R.cb.onHold && R.cb.onHold(false);
   const speed = Math.hypot(v.vx, v.vy); if (speed > 650) R.cb.onThrow && R.cb.onThrow();
@@ -689,7 +690,7 @@ function startCarry(p) {
   R.cb.onHold && R.cb.onHold(true); navigator.vibrate && navigator.vibrate(8); Quake.notify(R); wake();
 }
 function endCarry(x, y, v) {
-  const c = R.carry, t = c.ref, pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
+  const c = R.carry, t = c.ref; t.thrown = R.time; const pos = c.o.position, speed = Math.hypot(v.vx, v.vy), still = Math.hypot(x - c.x0, y - c.y0) < 14 && speed < 400 && Things.areaOf(c.at0) === R.view; R.carry = null; R.cb.onHold && R.cb.onHold(false); wake(2500);
   const half = c.kind === 'thing' ? t.half : t.half, go = (vel, ang) => { if (t.heavy) Hammer.lift(c.o, 0); if (c.kind === 'thing') Things.loosen(R, t, vel, ang); else if (c.kind === 'top') Quake.letTop(R, t, vel.toArray(), ang.toArray()); else Quake.letPiece(R, t, vel, ang); };
   if (t.heavy && R.w.nook) pos.sub(R.camera.position).multiplyScalar(1 + (15.5 / NEAR - 1) * R.w.nook).add(R.camera.position);   // (it was held closer than other things)
   if (still && c.was === 'home') { if (c.kind === 'top') Quake.setTop(R, t, t.x); else Things.sendHome(R, t); return; }
@@ -709,7 +710,8 @@ function tickEdge(dt) {
 }
 // Something you threw has hit Cornelius. (Kept until the physics has finished its step, as he may be about to fall over)
 function struck(o, e, v, part) {
-  const D = R.desk; if (!D || Knock.knocked(D) || D.out) return; const c = e.contact, r = c.bi === e.body ? c.ri : c.rj, p = Things.local(R, 'desk', new THREE.Vector3(e.body.position.x + r.x, e.body.position.y + r.y, e.body.position.z + r.z)), d = new THREE.Vector3().copy(e.target.velocity).applyAxisAngle(R.camera.up, Math.PI / 2).divideScalar(Hall.K);
+  const D = R.desk; if (!D || Knock.knocked(D) || R.time - (o.thrown ?? -99) > 6) return;   // (only what you threw: not what happens to roll into him)
+  if (D.job) { D.nk.jolt = Math.max(D.nk.jolt, .5); D.K.hx.d -= 3; RACKS.say('bonk', .5); R.cb.onDesk && R.cb.onDesk('nag'); return; } if (D.out) return; const c = e.contact, r = c.bi === e.body ? c.ri : c.rj, p = Things.local(R, 'desk', new THREE.Vector3(e.body.position.x + r.x, e.body.position.y + r.y, e.body.position.z + r.z)), d = new THREE.Vector3().copy(e.target.velocity).applyAxisAngle(R.camera.up, Math.PI / 2).divideScalar(Hall.K);
   const kind = o.info ? 'book' : o.soft ? 'pillow' : o.kind, at = e.body.userData.at, head = part === 'head' && p.y - at.y - D.man.position.y > -.15; R.blows.push({ kind, f: Knock.force(kind, (v + e.target.velocity.length()) / 2, head), v, head, x: p.x - at.x - D.man.position.x, y: p.y - at.y - D.man.position.y, d });
 }
 function blow(b) {
@@ -722,16 +724,20 @@ function hitRack(o, e, v, i) { if (!R.desk) return; const kind = o.info ? 'book'
 const deskBusy = () => !!(R.desk.book || R.cb.deskBusy && R.cb.deskBusy());
 // what rack.js needs from out here
 const RACKS = {
-  T: Things, say: (k, v) => R.cb.onThump && R.cb.onThump(k, v), wake: ms => { R.moved = true; if (ms > 300) wake(ms); }, dir: v => v.applyAxisAngle(R.camera.up, Hall.TURN.desk).multiplyScalar(Hall.K),
-  moved: (k, p, q) => { const b = (R.rackBodies || [])[k.i]; if (!b) return; Hall.world(R, 'desk', p); b.position.copy(p); b.quaternion.copy(qTmp.setFromAxisAngle(R.camera.up, Hall.TURN.desk).multiply(q)); b.aabbNeedsUpdate = true; if (k.ph !== 'up') Things.rouse(R, b, .02); },
+  T: Things, K: Hall.K, say: (k, v) => R.cb.onThump && R.cb.onThump(k, v), wake: ms => { R.moved = true; if (ms > 300) wake(ms); }, dir: v => v.applyAxisAngle(R.camera.up, Hall.TURN.desk).multiplyScalar(Hall.K),
+  local: p => Things.local(R, 'desk', p), world: p => Hall.world(R, 'desk', p),
+  // it's in pieces, and `Rack.save` says where they all lie
+  broke: () => { if (R.cb.onRacks) R.cb.onRacks(Rack.save(R, R.desk, RACKS)); }, whole: () => { RACKS.say('thud', .8); RACKS.say('rattle', .4); },
+  // (on: 1 when it's whole, .5 when only the bottom of it is left, 0 while that's falling back)
+  moved: (k, p, q, on) => { const b = (R.rackBodies || [])[k.i]; if (!b) return; if (on < 1) Things.rouse(R, b, .02); b.collisionFilterGroup = on ? Things.RACK : 0; if (!on) return; if (on < 1) p.y -= 2.05; Hall.world(R, 'desk', p); b.position.copy(p); b.quaternion.copy(qTmp.setFromAxisAngle(R.camera.up, Hall.TURN.desk).multiply(q)); b.aabbNeedsUpdate = true; if (k.ph !== 'up') Things.rouse(R, b, .02); },
   creak: () => { RACKS.say('creak', 1); if (!Knock.knocked(R.desk) && !R.desk.out) { Desk.setMood(R.desk, 'dread'); R.cb.onDesk && R.cb.onDesk('creak'); } },
   // it has reached him. If he's already on the floor it lands on the counter above him, and he feels that too
   meet: k => { const D = R.desk; if (D.out) return; const lying = !!D.rag || D.up && D.up.ph === 'hand', b = { kind: 'case', crush: true, lying, f: 2.4, head: true, x: k.s * .03, y: .08, d: new THREE.Vector3(-k.s * 1.2, -2, 5), hold: .4 }; const q = R.cb.onStruck ? R.cb.onStruck(b) || {} : {}; if (lying) { if (D.rag) D.rag.hold += .9; return; } R.lastBlow = { ...b, how: 'fall' }; Knock.hit(D, b, 'fall', q); RACKS.say('bonk', 1.5); if (q.specs) RACKS.say('specs', 1); },
-  boom: () => { RACKS.say('boom', 1); RACKS.say('crash', 1); R.desk.nk.jolt = 1.6; navigator.vibrate && navigator.vibrate([40, 30, 60]); for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.body && Things.areaOf(t.grp.position) === 'desk') { t.body.wakeUp(); t.body.velocity.y += 3 + Math.random() * 3; t.body.velocity.z += Math.random() * 2 - 1; t.body.angularVelocity.set(Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2); } R.cb.onDesk && R.cb.onDesk('crash'); wake(4000); },
+  boom: () => { R.ouch = R.time + 3; R.ouchSoft = false; RACKS.say('boom', 1); RACKS.say('crash', 1); R.desk.nk.jolt = 1.6; navigator.vibrate && navigator.vibrate([40, 30, 60]); for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.body && Things.areaOf(t.grp.position) === 'desk') { t.body.wakeUp(); t.body.velocity.y += 3 + Math.random() * 3; t.body.velocity.z += Math.random() * 2 - 1; t.body.angularVelocity.set(Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2); } R.cb.onDesk && R.cb.onDesk('crash'); wake(4000); },
 };
 // what lands on Cornelius's side of the room
 function tickDesk(dt) {
-  const at = R.view === 'desk' && !R.pan, up = R.desk && !R.desk.out && !Knock.knocked(R.desk) && !Rack.down(R.desk);
+  const at = R.view === 'desk' && !R.pan, up = R.desk && !R.desk.out && !Knock.knocked(R.desk) && !Rack.falling(R.desk);
   for (const o of [...R.books.values(), ...R.tops, ...Things.list(R)]) {
     if (!o.body || o.held || (o.state && o.state !== 'loose')) continue; if (o.pass > 0) { o.pass -= dt; if (o.pass <= 0) o.body.collisionFilterMask = -1; } if (Things.areaOf(o.body.position) !== 'desk') continue;
     Things.fence(R, o.body, dt); Things.unstick(R, o.body, o, dt); if (up && !o.shelf && Things.tossBack(R, o.body, o, dt) || !at || !o.info || o.given) continue;
@@ -927,9 +933,8 @@ function ensureNook() {
 function ensureDesk() {
   if (R.desk) return R.desk;
   R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot, scale: Hall.K }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); Hall.fit(R, 'desk'); R.desk.onUp = () => R.cb.onDesk && R.cb.onDesk('up');
-  R.desk.onHeave = () => R.cb.onDesk && R.cb.onDesk('heave'); R.desk.onStand = () => { Rack.stand(R, R.desk, RACKS); RACKS.say('thud', 1); RACKS.say('rattle', .8); };
   R.desk.onSay = (k, v) => { const say = (a, b) => R.cb.onThump && R.cb.onThump(a, b); if (k === 'shelf') { say('thud', .6 + v * .6); say('rattle', v); const x = R.desk.rag ? R.desk.rag.B.p.x : 0; for (const i of [0, 1]) if (i ? x > -.12 : x < .12) R.blows.push({ rack: i, f: .7 * v, y: 1.5, quiet: true }); } else if (k === 'floor') { say('thud', .5 + v * .7); if (v > .5) for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1 + v * 1.6, y: 0, r: Math.random() - .5 }; } else say(k, v); };
-  R.desk.props(); for (const k of R.desk.racks) k.was = -1; leaveOut(); wake();
+  R.desk.props(); for (const k of R.desk.racks) k.was = -1; if (R.rackSave) { Things.solids(R); Rack.load(R, R.desk, R.rackSave, RACKS); R.rackSave = null; } leaveOut(); wake();
   return R.desk;
 }
 const ensure = v => { if (v === 'nook') ensureNook(); if (v === 'desk') ensureDesk(); if (v === 'hoops') ensureHoop(); };
@@ -1034,7 +1039,7 @@ function frame(now) {
   // physics
   const anyAwake = awake || (quake && (Quake.wrecked(R) || R.tops.some(t => t.body)));
   if (R.w.room || R.q.wreck || R.tops.some(t => t.body || t.back)) Quake.tick(R, dt); Things.tick(R, dt);
-  if (anyAwake || R.drag) { if (R.seen.nook) Things.windowPane(R, [...R.books.values(), ...R.tops, ...Things.list(R), ...(R.q.wreck ? R.q.wreck.pieces : [])], dt); flyBooks(dt); if (Quake.wrecked(R)) R.world.step(1 / 90, dt, 4); else R.world.step(1 / 120, dt, 7); wake(); if (R.drag || [...R.books.values()].some(b => b.state === 'loose' && !b.fallen)) R.settled = false; }
+  if (anyAwake || R.drag) { if (R.seen.nook) Things.windowPane(R, [...R.books.values(), ...R.tops, ...Things.list(R), ...(R.q.wreck ? R.q.wreck.pieces : [])], dt); flyBooks(dt); if (Quake.wrecked(R) || R.desk && Rack.broken(R.desk)) R.world.step(1 / 90, dt, 4); else R.world.step(1 / 120, dt, 7); wake(); if (R.drag || [...R.books.values()].some(b => b.state === 'loose' && !b.fallen)) R.settled = false; }
   Quake.notify(R);
   if (!(anyAwake || R.drag) && !R.settled) { R.settled = true; if (!Quake.wrecked(R)) emitOrder(); }
   // books
@@ -1071,8 +1076,8 @@ function frame(now) {
   }
   tickShow(dt); tickOpen(now, dt);
   if (R.view === 'hoops' && R.hoop) { Hoop.hoopTick(R.hoop, dt, R.camera, hoopEvt); flicker(R.hoop.lights, R.time); }
-  while (R.blows.length) { const b = R.blows.shift(); b.rack != null ? Rack.hit(R, R.desk, b.rack, b.f, b.y, RACKS, R.calm || deskBusy()) && !b.quiet && !Knock.knocked(R.desk) && R.cb.onDesk && R.cb.onDesk('shook') : blow(b); }
-  if (R.seen.desk || R.view === 'desk' || R.dash) { const D = ensureDesk(); Rack.tick(R, D, dt, RACKS); if (Rack.down(D) && !Rack.falling(D) && R.view === 'desk') Knock.under(D); Desk.deskTick(D, dt, R.time); Things.follow(R, D.man.position, !Knock.knocked(D) && !D.out && D.man.position.y > -.55); }
+  while (R.blows.length) { const b = R.blows.shift(); b.rack != null ? Rack.hit(R, R.desk, b.rack, b.f, b.y, RACKS, R.calm || deskBusy() || !!R.desk.job) && !b.quiet && !Knock.knocked(R.desk) && R.cb.onDesk && R.cb.onDesk('shook') : blow(b); }
+  if (R.seen.desk || R.view === 'desk' || R.dash) { const D = ensureDesk(); Rack.tick(R, D, dt, RACKS); Desk.deskTick(D, dt, R.time); Things.follow(R, D.man.position, !Knock.knocked(D) && (!D.out || D.job) && D.man.position.y > -.55, Knock.lying(D)); }
   if (R.seen.nook && Nook.nookTick(R.nook, R.time, dt)) R.moved = true;
   if (R.pan) flicker(R.hallLights, R.time);
   if (R.seen.room) { flicker(R.flames, R.time); if (Case.tellTime(R.tops, R.time)) R.moved = true; }
@@ -1206,7 +1211,7 @@ const DASH = { px: () => R.renderer.domElement.height, say: k => R.cb.onDash && 
   knock: (x, y) => { const d = R.dash; if (d.area === 'nook') { const w = R.nook.win, n = w.count(); d.left = Math.max(1, d.left - 1); if (n) { w.heal(Math.max(1, Math.ceil(n / d.left)), x, y); R.cb.onThump && R.cb.onThump('glass', .25); wake(); } } } };
 function mendWindow() { if (R.nook) R.nook.win.mend(); R.panes = null; R.cb.onPanes && R.cb.onPanes(null, 0); wake(); }
 export function dash(area) {
-  if (!R || R.dash) return Promise.resolve(false); ensureDesk(); if (R.carry || R.drag) letGo(); if (area === 'nook') ensureNook();
+  if (!R || R.dash) return Promise.resolve(false); ensureDesk(); if (R.desk.job) racksWhole(); if (R.carry || R.drag) letGo(); if (area === 'nook') ensureNook();
   if (R.calm) { if (area === 'room') Quake.restore(R); else { Things.tidy(R); if (R.panes) mendWindow(); } return Promise.resolve(true); } wake(9000); return new Promise(res => Dash.start(R, R.desk, area, res, area === 'nook' ? R.nook.win.middle() : 0));
 }
 // (you looked away before he was done, so it's just done)
@@ -1250,14 +1255,26 @@ export function bookRect(id) {
 export function tidy() { if (R) { letGo(); Quake.tidy(R); } }
 // The pillows, the lamp, what's on his desk: once moved they stay where they are, whichever tab you go to, until Cornelius is
 // asked to tidy up (user, Dec 24). `untidy` says how many there are, and whether any of it is over at Home
-export function untidy() { const L = R ? Things.list(R).filter(t => t.state === 'loose' && !t.outside) : []; return { n: L.length, home: L.some(t => t.area === 'nook' || (t.shelf ? Things.areaOf(t.grp.position) === 'nook' : Things.areaOf(t.grp.position) !== 'desk')) }; }
+export function untidy() { const L = R ? Things.list(R).filter(t => t.state === 'loose' && !t.outside) : []; const W = R && R.desk ? R.desk.racks.filter(k => k.ph === 'broken' && !R.desk.job).length : R && R.rackSave ? (R.rackSave.r || []).filter(Boolean).length : 0, own = t => t.rack && t.rack.ph === 'broken', N = L.filter(t => !own(t)); return { n: N.length, racks: W, soft: L.some(t => t.soft), home: N.some(t => t.area === 'nook' || (t.shelf ? Things.areaOf(t.grp.position) === 'nook' : Things.areaOf(t.grp.position) !== 'desk')) }; }
 export function tidyUp() { if (R) { Things.tidy(R); wake(1500); } }
 export function mess() { return R ? R.q.told : ''; }
 export function scrollToTop() { if (R) { R.scroll = 0; R.scrollVel = 0; } }
 export function stats() { return R ? { calls: R.renderer.info.render.calls, tris: R.renderer.info.render.triangles, books: R.books.size, rows: R.rows, scroll: R.scroll, scrollMax: R.scrollMax, order: R.order.slice(), states: [...R.books.values()].map(b => b.state) } : null; }
 // the repair desk. `info` is a book like the ones given to setBooks (it doesn't have to be on the shelf)
-export function deskReady() { return !!(R && R.desk && R.view === 'desk' && !R.xf && !R.pan && !Knock.knocked(R.desk) && !Rack.down(R.desk)); }
-export const deskDown = () => !!(R && R.desk && (Knock.knocked(R.desk) || Rack.down(R.desk)));
+const cantHelp = D => Knock.knocked(D) || Rack.falling(D) || !!D.job;
+export function deskReady() { return !!(R && R.desk && R.view === 'desk' && !R.xf && !R.pan && !cantHelp(R.desk)); }
+export const deskDown = () => !!(R && R.desk && cantHelp(R.desk));
+/* ---- the shelves behind him (rack.js) ---- */
+// `d` is what onRacks last said: which of them are in pieces, and where the pieces lie
+export function setRacks(d) { if (!R) return; if (R.desk) { if (d) Rack.load(R, R.desk, d, RACKS); } else R.rackSave = d || null; }
+export const deskMending = () => !!(R && R.desk && R.desk.job);
+// He puts them back together, and everything else goes home meanwhile. True once he's done, false if you didn't stay to watch
+export function mendRacks() {
+  if (!R || !R.desk || R.desk.job || !Rack.broken(R.desk) || cantHelp(R.desk)) return Promise.resolve(false); letGo(); Things.tidy(R, t => R.calm || t.area !== 'desk'); wake(9000); if (R.calm) { Rack.whole(R, R.desk, RACKS); return Promise.resolve(true); }
+  return new Promise(res => Rack.work(R, R.desk, res));
+}
+export function racksWhole() { if (!R) return; R.rackSave = null; if (R.desk) { letGo(); Rack.whole(R, R.desk, RACKS); wake(); } }
+export function deskTemper(v) { if (R && R.desk) R.desk.temper = v; }
 // the state he's in (repair.js works it out)
 export function deskHurt(h) { if (!R) return; Knock.setHurt(ensureDesk(), h); wake(1500); }
 export function deskBook(info, where) {
@@ -1271,12 +1288,14 @@ export function deskBook(info, where) {
 export function deskTake(id) {
   if (!R) return; const b = R.books.get(id); if (b && b.state === 'loose' && !b.outside) { placeOnShelf(b, b.slot); relayoutShelf(); b.rest = null; b.grp.position.copy(b.target); b.grp.quaternion.identity(); }
   Things.tidy(R, t => Things.areaOf(t.grp.position) === 'desk');
+  // (what's left of his shelves has nowhere to go yet: he sweeps it off the counter)
+  for (const t of Things.list(R)) if (t.rack && t.state === 'loose' && t.body && !t.outside && Things.areaOf(t.grp.position) === 'desk') { const l = Things.local(R, 'desk', tmpV.copy(t.body.position)); if (l.y > 1 && l.z > -.05) { t.body.collisionFilterMask = Things.SPILT; t.body.wakeUp(); const v = RACKS.dir(new THREE.Vector3(Math.sign(l.x || 1) * .5, .7, 1.7)); t.body.velocity.set(v.x, v.y, v.z); } }
   for (const o of R.books.values()) if (o.state === 'loose' && Things.areaOf(o.grp.position) === 'desk') { const p = o.grp.position.clone(), q = o.grp.quaternion.clone(); placeOnShelf(o, o.slot); o.back = { p, q, t: 0, hush: true }; }
   for (const t of R.tops) if (t.out && !t.gone && !t.held && Things.areaOf(t.grp.position) === 'desk') { const p = t.grp.position.clone(); if (t.body) { R.world.removeBody(t.body); t.body = null; } Quake.setTop(R, t, t.x); t.back = { p, t: 0 }; }
   relayoutShelf(); emitOrder(); wake(1500);
 }
 export function deskMove(where) { if (R && R.desk) { Desk.moveBook(R.desk, where); wake(); } }
-export function deskMood(m, sev) { if (R && R.desk) { Desk.setMood(R.desk, m, sev); wake(); } }
+export function deskMood(m, sev) { if (R && R.desk && !R.desk.job) { Desk.setMood(R.desk, m, sev); wake(); } }
 export function deskTalk(on) { if (R && R.desk) { R.desk.talk = on; wake(); } }
 export function deskWork(on, hunt) { if (R && R.desk) { Desk.setWork(R.desk, on, hunt); wake(); } }
 export function deskDuck() { if (R && R.desk) { Desk.duck(R.desk); wake(); } }
