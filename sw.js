@@ -1,28 +1,28 @@
 // Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v65';
+const VERSION = 'shelf-v66';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png?v=65',
-  './icon-512.png?v=65',
-  './apple-touch-icon.png?v=65',
-  './lib3d.js?v=65',
-  './scene.js?v=65',
-  './books.js?v=65',
-  './stats.js?v=65',
-  './repair.js?v=65',
-  './arrange.js?v=65',
+  './icon-192.png?v=66',
+  './icon-512.png?v=66',
+  './apple-touch-icon.png?v=66',
+  './lib3d.js?v=66',
+  './scene.js?v=66',
+  './books.js?v=66',
+  './stats.js?v=66',
+  './repair.js?v=66',
+  './arrange.js?v=66',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=65',
-  './assets/scene-rain.jpg?v=65',
-  './assets/scene-park.jpg?v=65'
+  './assets/scene-fire.jpg?v=66',
+  './assets/scene-rain.jpg?v=66',
+  './assets/scene-park.jpg?v=66'
 ];
 
 self.addEventListener('install', e => {
@@ -49,9 +49,15 @@ self.addEventListener('fetch', e => {
   // The page itself: try the network first so updates show up, fall back to cache offline.
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
-        .then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
-        .catch(() => caches.match('./index.html'))
+      caches.match('./index.html').then(saved => {
+        const live = fetch(req).then(res => {
+          if (!res.ok) { if (saved) return saved; return res; }   // (the site is having trouble: keep the copy that works)
+          return res;   // (not saved here: each version saves its own page and files together, so they always match offline)
+        });
+        if (!saved) return live;
+        // on a very slow connection, open the saved copy instead of waiting. The update is there next time
+        return Promise.race([live.catch(() => saved), new Promise(ok => setTimeout(ok, 4000, saved))]);
+      })
     );
     return;
   }

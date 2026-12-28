@@ -102,6 +102,7 @@ const Repair=(()=>{
     and:['And this one. {t}.','And here’s {t}.'],
     back:['{t}. I kept it safe for you.'],
     have:['You already have that one. It’s on your shelf.'],haveAll:['You already have all of those. They’re on your shelf.'],
+    blank:['{f} is empty. There’s not a word in it.'],full:['There’s no room left on your phone for {f}.'],
     locked:['{f} is copy-protected, so I can’t open it. Only the shop has the key.'],broken:['I can’t get {f} open. Something’s wrong with the file.'],
     wrong:['I can’t shelve that kind. PDF, EPUB, Kindle, Word, text and comics are all fine.'],
     yours:[['There you go. Happy reading.','All yours. It’s on your shelf whenever you want it.'],['All yours. Mind how you go with it.'],['Take it. Be GENTLE. I’ll be listening.']],
@@ -291,12 +292,12 @@ const Repair=(()=>{
       if(list.length>3)await line(`And ${list.length-3} more, all on your shelf.`,{auto:900});
       if(got.none)await line(pick('wrong'));
       else if(got.dup.length&&!got.added.length&&!got.back.length&&!got.bad.length)await line(pick(got.dup.length>1?'haveAll':'have'));
-      for(const q of got.bad.slice(0,2)){D('deskMood',lv?'startled':'hmm');await line(pick(q.drm?'locked':'broken').replace('{f}',q.name==='that'?'that one':`“${cut(q.name)}”`));}
+      for(const q of got.bad.slice(0,2)){D('deskMood',lv?'startled':'hmm');await line(pick(q.drm?'locked':q.empty?'blank':q.full?'full':'broken').replace('{f}',q.name==='that'?'that one':`“${cut(q.name)}”`));}
       if(list.length){D('deskMood',lv<2?'thumbs':'thumb');D('deskMove','gone');await line(pick('yours'),{auto:900});}
       const one=list.length===1&&list[0][0];finish(said(),one?{action:{label:'Read It',on:()=>pickScene(one)}}:{},'else');
     }catch(e){
       if(e!==gone){console.error('new book',e);leave();window.render();}
-      await job;const m=said()||(got.none?'Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics':got.bad.length?`Couldn’t import ${got.bad[0].name}`:got.dup.length?'Already in your library':'');if(m)toast(m);   // (you didn't wait for him, but it's still on your shelf)
+      await job;const m=said()||(got.none?'Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics':got.bad.length?importErr({drm:got.bad[0].drm,empty:got.bad[0].empty,name:got.bad[0].full?'QuotaExceededError':''},got.bad[0].name):got.dup.length?'Already in your library':'');if(m)toast(m);   // (you didn't wait for him, but it's still on your shelf)
     }
   }
   /* ---------- to the rescue ---------- */

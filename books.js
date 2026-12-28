@@ -877,7 +877,7 @@
         const line = { top: y, h: lineH, words: [] };
         L.toks.forEach((t, j) => {
           const sp = j < L.toks.length - 1 && t.sp ? t.spw + extra : 0;
-          const w = { s: t.s, x, y: base + t.f.rise, w: t.w, sw: sp, f: t.f, cs: t.cs, ce: t.ce, top: y, h: lineH };
+          const w = { s: t.s, x, y: base + t.f.rise, w: t.w, sw: sp, f: t.f, cs: t.cs, ce: t.ce, top: y, h: lineH, end: j === L.toks.length - 1 && !!(t.sp || L.last) };   // (`end`: a space or a new paragraph follows, but not half a word)
           page.words.push(w); line.words.push(w); x += t.w + sp;
         });
         page.lines.push(line);
@@ -941,7 +941,7 @@
       async getPage(n) {
         const P = pages[n - 1]; if (!P) throw new Error('no page ' + n);
         return {
-          pageNumber: n,
+          pageNumber: n, picture: P.full ? P.imgs[0] : null,
           getViewport: ({ scale = 1 } = {}) => pageViewport(PAGE_W, PAGE_H, scale),
           render({ canvasContext: g, viewport }) {
             let cancelled = false;
@@ -964,7 +964,7 @@
               if (w.deco) continue;
               const fn = 'f_' + styleKey(w.f); styles[fn] = styles[fn] || { fontFamily: w.f.fam, ascent: .8, descent: -.2, vertical: false };
               const str = w.s + (w.sw ? ' ' : '');
-              items.push({ str, dir: 'ltr', width: w.w + (w.sw || 0), height: w.f.size, transform: [w.f.size, 0, 0, w.f.size, w.x, PAGE_H - w.y], fontName: fn, hasEOL: false });
+              items.push({ str, dir: 'ltr', width: w.w + (w.sw || 0), height: w.f.size, transform: [w.f.size, 0, 0, w.f.size, w.x, PAGE_H - w.y], fontName: fn, hasEOL: !!w.end });
             }
             return { items, styles, lang: null };
           },
@@ -1075,7 +1075,7 @@
   }
   async function open(buf, fmt, opt = {}) {
     if (fmt === 'cbz' || fmt === 'cbr' || fmt === 'cbt') return cbzDoc(buf, opt.name, fmt);
-    let model = models.get(buf); if (!model) { model = await parse(buf, fmt, opt.name); headingsToc(model); models.set(buf, model); }
+    let model = models.get(buf); if (!model) { model = await parse(buf, fmt, opt.name); if (!model.blocks.some(b => b.t === 'img' || b.runs && b.runs.some(r => /\S/.test(r.s || '')))) throw Object.assign(new Error('nothing in it'), { empty: true }); headingsToc(model); models.set(buf, model); }
     return reflowDoc(model, opt);
   }
   // A second layout of the same book with older settings, to carry positions across a text-size change

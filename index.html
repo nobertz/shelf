@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=65">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=66">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -281,7 +281,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .rs-item b{color:#fff;background:rgba(255,214,10,.3);font-weight:600;border-radius:2px}
 .finbar{bottom:calc(var(--sb) + 70px)}
 .finbar span{font-size:15px;padding:0 6px;white-space:nowrap}
-.finbar .pbtn{padding:8px 14px;font-size:14px}
+.finbar .pbtn{padding:8px 14px;font-size:14px}@media (min-width:370px){.finbar{width:max-content}.finbar .pbtn{white-space:nowrap}}
 .disp{padding:6px 0;width:min(330px,calc(100vw - 24px))}
 .d-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:.5px solid rgba(84,84,88,.45)}
 .d-row .seg{margin:0;flex:0 0 auto}.d-row .seg button{padding:5px 10px;font-size:13px}
@@ -413,6 +413,8 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 .up-b{display:flex;flex-direction:column;gap:10px;width:100%;max-width:520px;margin:0 auto}
 .up-b button{min-height:54px;border-radius:27px;font-size:18px;font-weight:700}.up-go{background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 6px 18px rgba(0,0,0,.5)}.up-go:active{filter:brightness(.92)}.up-b .up-x{min-height:46px;font-size:16px;font-weight:600;color:var(--gold);background:rgba(38,21,10,.9);border:1px solid rgba(240,196,106,.34)}
 .up-say{width:100%;max-width:520px;margin:0 auto;color:var(--parch);font:500 16px/1.38 var(--serif);text-shadow:0 1px 6px #000}
+@media (max-width:350px){.up-s{flex-basis:35%}.up-r{gap:10px}.up-m button{font-size:13.5px;gap:8px;padding:0 9px}.up-m svg{width:18px;height:18px}.up-b button{font-size:16px}}
+@media (max-height:480px){.up-m{overflow-y:auto}.up-m button{flex-shrink:0}}
 @media (max-height:640px){#upb{gap:10px;padding-top:calc(var(--st) + 12px)}.up-t{font-size:23px}.up-b button{min-height:46px}.up-b{flex-direction:row}.up-b button{flex:1}}
 /* ===== Home (v48): the window up top, then today at a glance and a tile for everything else ===== */
 #view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) 190px,rgba(13,7,4,.55) 340px,rgba(13,7,4,.66))!important}
@@ -618,12 +620,12 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,.json" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=65"></script>
-<script src="books.js?v=65"></script>
-<script src="stats.js?v=65"></script>
-<script src="repair.js?v=65"></script>
-<script src="arrange.js?v=65"></script>
-<script src="lib3d.js?v=65" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=66"></script>
+<script src="books.js?v=66"></script>
+<script src="stats.js?v=66"></script>
+<script src="repair.js?v=66"></script>
+<script src="arrange.js?v=66"></script>
+<script src="lib3d.js?v=66" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -687,7 +689,7 @@ const I={
 };
 const HL_COLORS=['yellow','green','blue','pink','purple'];
 const HL_HEX={yellow:'#ffd60a',green:'#5ee07a',blue:'#64c8ff',pink:'#ff7aa6',purple:'#c99bff'};
-const INK_COLORS=['#1c1c1e','#ff3b30','#0a84ff','#34c759','#ffcc00'];
+const INK_NAMES={'#1c1c1e':'Black','#ff3b30':'Red','#0a84ff':'Blue','#34c759':'Green','#ffcc00':'Yellow'},INK_COLORS=Object.keys(INK_NAMES);
 const THEMES=[{id:'light',name:'Original'},{id:'sepia',name:'Sepia'},{id:'gray',name:'Gray'},{id:'night',name:'Night'}];
 const SA={top:0,bottom:0};
 function measureSA(){const p=el('<div style="position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)"></div>');document.body.append(p);const cs=getComputedStyle(p);SA.top=parseFloat(cs.paddingTop)||0;SA.bottom=parseFloat(cs.paddingBottom)||0;p.remove();
@@ -711,8 +713,8 @@ const docOpts=data=>({data,cMapUrl:CDN+'cmaps/',cMapPacked:true,standardFontData
 /* ================= storage ================= */
 const STORES=['books','files','annots','collections','kv','sessions'];
 const DB={db:null,mem:null,
-  async open(){
-    try{
+  async open(){try{await this.connect();}catch(e){this.mem={};for(const s of STORES)this.mem[s]=new Map();}},
+  async connect(){
       if(!window.indexedDB) throw new Error('no idb');
       this.db=await new Promise((res,rej)=>{
         const r=indexedDB.open('shelf',1);
@@ -721,16 +723,25 @@ const DB={db:null,mem:null,
           d.createObjectStore('annots',{keyPath:'id'}).createIndex('bookId','bookId');
           d.createObjectStore('collections',{keyPath:'id'});d.createObjectStore('kv',{keyPath:'k'});
           d.createObjectStore('sessions',{keyPath:'id'}).createIndex('bookId','bookId');};
-        r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));
-        setTimeout(()=>rej(new Error('timeout')),4000);
+        r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>d.close();res(d);};r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));
+        setTimeout(()=>rej(new Error('timeout')),15000);   // (a phone that's just woken up can take a while, and giving up makes the library look empty)
       });
-    }catch(e){this.mem={};for(const s of STORES)this.mem[s]=new Map();}
   },
   kp(s){return s==='kv'?'k':'id';},
-  req(s,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(s,mode);const r=fn(t.objectStore(s));t.oncomplete=()=>res(r?r.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});},
+  once(s,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(s,mode);const r=fn(t.objectStore(s));t.oncomplete=()=>res(r?r.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});},
+  // iPhones drop the connection to the storage when the app has been in the background. Connect again, and try once more
+  again:null,
+  async req(s,mode,fn){
+    try{return await this.once(s,mode,fn);}
+    catch(e){
+      if(e&&!['InvalidStateError','UnknownError','AbortError'].includes(e.name))throw e;
+      this.again=this.again||this.connect().finally(()=>{this.again=null;});await this.again;return this.once(s,mode,fn);
+    }
+  },
   async get(s,k){if(this.mem)return this.mem[s].get(k);return this.req(s,'readonly',o=>o.get(k));},
   async all(s){if(this.mem)return[...this.mem[s].values()];return this.req(s,'readonly',o=>o.getAll());},
   async put(s,v){if(this.mem){this.mem[s].set(v[this.kp(s)],v);return;}return this.req(s,'readwrite',o=>{o.put(v);});},
+  async putAll(s,l){if(!l.length)return;if(this.mem){for(const v of l)this.mem[s].set(v[this.kp(s)],v);return;}return this.req(s,'readwrite',o=>{for(const v of l)o.put(v);});},
   async del(s,k){if(this.mem){this.mem[s].delete(k);return;}return this.req(s,'readwrite',o=>{o.delete(k);});},
   async byBook(s,id){if(this.mem)return[...this.mem[s].values()].filter(a=>a.bookId===id);return this.req(s,'readonly',o=>o.index('bookId').getAll(id));},
 };
@@ -839,7 +850,8 @@ function cleanTitle(t,fname){
 /* books: PDFs go through pdf.js; EPUB, text, Markdown, HTML and comics through books.js, which hands back a pdf.js-like document */
 const bookFmt=b=>(b&&b.fmt)||'pdf';
 const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
-const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn't open this ${fname}`;
+const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn’t open this ${fname}`;
+const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
 const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
@@ -851,7 +863,9 @@ async function renderCover(doc,n=1,w=360){
   const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
   const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:ctx,viewport:vp}).promise;
-  const url=c.toDataURL('image/jpeg',.82);c.width=c.height=0;return url;
+  // an ebook's cover picture is rarely the shape of our page: leave out the white bars beside it
+  let out=c;const q=page.picture,k=vp.scale;if(q&&(q.w<vp1.width-1||q.h<vp1.height-1)){out=document.createElement('canvas');out.width=Math.max(1,Math.floor(q.w*k)-1);out.height=Math.max(1,Math.floor(q.h*k)-1);out.getContext('2d').drawImage(c,-Math.ceil(q.x*k),-Math.ceil(q.y*k));}
+  const url=out.toDataURL('image/jpeg',.82);c.width=c.height=0;return url;
 }
 // `quiet` leaves the talking to Cornelius (repair.js). Either way it answers with the ids of what was added, found again, or already here
 async function importFiles(files,{quiet=false,step=null}={}){
@@ -882,7 +896,7 @@ async function importFiles(files,{quiet=false,step=null}={}){
       await DB.put('files',{id,blob});await DB.put('books',b);
       const i=BOOKS.findIndex(x=>x.id===id);if(i>=0)BOOKS[i]=b;else BOOKS.push(b);
       (ex?out.back:out.added).push(id);doc.destroy();
-    }catch(e){console.error(e);out.bad.push({name:f.name,drm:!!(e&&e.drm)});if(quiet)continue;toast(e&&e.drm?`“${f.name}” is copy-protected (DRM), so Bad Books can’t open it`:`Couldn't import ${f.name}`);await new Promise(r=>setTimeout(r,1500));}
+    }catch(e){console.error(e);out.bad.push({name:f.name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)continue;toast(importErr(e,f.name));await new Promise(r=>setTimeout(r,1500));}
   }
   t.close();await reloadBooks();render();
   const msg=[added&&`Added ${added} book${added>1?'s':''}`,relinked&&`Restored ${relinked}`,dup&&`${dup} already in library`].filter(Boolean).join(' · ');
@@ -900,7 +914,7 @@ async function setFinished(ids,val){
 }
 async function removeBooks(ids){
   const one=ids.length===1&&book(ids[0]);
-  const ok=await confirmDanger(one?`Remove “${one.title}”?`:`Remove ${ids.length} books?`,'This deletes the PDF, highlights, notes and bookmarks from this device.');
+  const ok=await confirmDanger(one?`Remove “${one.title}”?`:`Remove ${ids.length} books?`,`This deletes the book${one?'':'s'}, highlights, notes and bookmarks from this device.`);
   if(!ok)return false;
   for(const id of ids){const b=book(id);if(b&&b.finished&&b.finishedAt){(SET.gone=SET.gone||[]).push({title:b.title,finishedAt:b.finishedAt});saveSettings();}await DB.del('books',id);await DB.del('files',id);for(const a of await DB.byBook('annots',id))await DB.del('annots',a.id);}
   await reloadBooks();if(S.select)ids.forEach(i=>S.select.delete(i));render();toast(ids.length>1?`Removed ${ids.length} books`:'Removed');return true;
@@ -942,7 +956,7 @@ function manageCollections(){
   const draw=()=>{
     sh.body.innerHTML=`<button class="cell add" data-new>${I.plus}<span>New Collection…</span></button>`+
       BUILTIN.filter(c=>c.id!=='all').map(c=>`<div class="cell"><span class="grow">${esc(c.name)}</span><span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></div>`).join('')+
-      COLLS.map(c=>`<div class="cell"><span class="grow">${esc(c.name)} <span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></span><button class="act" data-arr="${c.id}" aria-label="Arrange">${I.sort}</button><button class="act" data-ren="${c.id}">${I.pencil}</button><button class="act" data-del="${c.id}">${I.trash}</button></div>`).join('');
+      COLLS.map(c=>`<div class="cell"><span class="grow">${esc(c.name)} <span style="color:var(--ter);font-size:14px">${BOOKS.filter(b=>inColl(b,c.id)).length}</span></span><button class="act" data-arr="${c.id}" aria-label="Arrange">${I.sort}</button><button class="act" data-ren="${c.id}" aria-label="Rename">${I.pencil}</button><button class="act" data-del="${c.id}" aria-label="Delete">${I.trash}</button></div>`).join('');
   };
   sh.body.onclick=async e=>{
     if(e.target.closest('[data-new]')){await newCollection();draw();return;}
@@ -1018,7 +1032,7 @@ function editDetails(b){
       if(a==='page'){const n=await ask({title:'Use Page as Cover',message:`Enter a page number (1–${b.pages}).`,input:{placeholder:'Page',type:'numeric'},buttons:[{label:'Cancel',value:null},{label:'Use',value:true,bold:true}]});
         if(n&&+n>0)setCv(await coverFromPage(b,+n),+n);}
       if(a==='first')setCv(await coverFromPage(b,1),1);
-    }catch(err){toast("Couldn't update the cover");}
+    }catch(err){toast('Couldn’t update the cover');}
   };
   async function save(){
     b.title=$('#ed-title',sh.body).value.trim()||b.title;b.author=$('#ed-author',sh.body).value.trim()||'Unknown Author';b.cover=cover;b.coverPage=coverPage;if(b.coverDmg)await redoCover(b);
@@ -1094,6 +1108,13 @@ function libMoreMenu(anchor){
 }
 async function doImport(){const f=await pickFile('#filepick');if(f.length)importFiles(f);}
 
+// goals you haven't changed here, the higher of each record, and books you'd finished and then removed
+function restoreRecords(s){
+  for(const k of ['goalMin','goalDays','goalBooks'])if(!SET[k]&&s[k])SET[k]=s[k];
+  if((s.hoopBest||0)>(SET.hoopBest||0)){SET.hoopBest=s.hoopBest;if(L3.ok)Lib3D.setHoopBest(SET.hoopBest);}
+  if(s.chaos){const c=Stats.chaos();for(const [k,n] of Object.entries(s.chaos))c[k]=Math.max(c[k]||0,n||0);}
+  const at=x=>x.title+'|'+x.finishedAt,had=new Set((SET.gone||[]).map(at)),more=(s.gone||[]).filter(x=>!had.has(at(x)));if(more.length)SET.gone=[...(SET.gone||[]),...more];
+}
 async function storageSheet(){
   const sh=openSheet({title:'Storage & Backup',half:true});
   let est='',persisted=false;
@@ -1101,33 +1122,36 @@ async function storageSheet(){
   try{persisted=await navigator.storage.persisted();}catch(e){}
   sh.body.innerHTML=`<div class="form" style="line-height:1.45">
     <p style="margin:0 0 8px">${BOOKS.length} book${BOOKS.length===1?'':'s'}${est?` · ${est}`:''}${DB.mem?' · <b style="color:var(--red)">temporary storage (nothing will be saved)</b>':''}</p>
-    <p style="margin:0 0 16px;color:var(--sub);font-size:15px">Your PDFs are stored only on this device, inside this app. ${persisted?'Storage is marked as persistent.':'If you don’t open the app for a long time, iOS may clear its storage — keep a backup of your notes.'}</p>
+    <p style="margin:0 0 16px;color:var(--sub);font-size:15px">Your books are stored only on this device, inside this app. ${persisted?'Storage is marked as persistent.':'If you don’t open the app for a long time, iOS may clear its storage — keep a backup of your notes.'}</p>
     ${persisted?'':'<button class="sbtn" data-a="persist" style="margin-bottom:12px">Ask to Keep Storage</button><br>'}
     <button class="sbtn" data-a="export" style="margin-bottom:12px">Export Backup</button><br>
     <button class="sbtn" data-a="import">Restore Backup…</button>
-    <p style="margin:16px 0 0;color:var(--sub);font-size:13px">The backup holds titles, covers, progress, collections, highlights, notes, bookmarks and markup, not the PDFs. After restoring, books show a cloud icon: tap one and pick the same PDF to reconnect it.</p>
+    <p style="margin:16px 0 0;color:var(--sub);font-size:13px">The backup holds titles, covers, progress, collections, highlights, notes, bookmarks, markup, reading history and goals, but not the book files. After restoring, books show a cloud icon: tap one and pick the same file to reconnect it.</p>
   </div>`;
   sh.body.onclick=async e=>{
     const a=e.target.closest('[data-a]')?.dataset.a;
     if(a==='persist'){try{const ok=await navigator.storage.persist();toast(ok?'Storage will be kept':'iOS declined — add the app to your Home Screen');}catch(err){}}
     if(a==='export'){
       const data={app:'shelf',v:1,at:Date.now(),books:BOOKS,collections:COLLS,annots:await DB.all('annots'),sessions:await DB.all('sessions'),settings:SET};
-      const blob=new Blob([JSON.stringify(data)],{type:'application/json'});const name=`bad-books-backup-${new Date().toISOString().slice(0,10)}.json`;
+      const blob=new Blob([JSON.stringify(data)],{type:'application/json'});const name=`bad-books-backup-${Stats.key()}.json`;
       const file=new File([blob],name,{type:'application/json'});
       if(navigator.canShare&&navigator.canShare({files:[file]}))doShare({files:[file]},()=>download(blob,name));else download(blob,name);
     }
     if(a==='import'){
       const [f]=await pickFile('#jsonpick');if(!f)return;
-      try{const d=JSON.parse(await f.text());if(d.app!=='shelf')throw 0;
-        for(const c of d.collections||[])await DB.put('collections',c);
+      let d=null;try{d=JSON.parse(await f.text());}catch(err){}
+      if(!d||d.app!=='shelf'){toast('That isn’t a Bad Books backup file');return;}
+      const busy=toast('Restoring…',{sticky:true});
+      try{const mine=new Set((await DB.all('annots')).map(a=>a.id));
+        await DB.putAll('collections',d.collections||[]);const save=[];
         for(const nb of d.books||[]){const ex=book(nb.id);
-          if(ex){ex.lastPage=Math.max(ex.lastPage||0,nb.lastPage||0);ex.progress=Math.max(ex.progress||0,nb.progress||0);ex.finished=ex.finished||nb.finished;ex.colls=[...new Set([...(ex.colls||[]),...(nb.colls||[])])];ex.title=nb.title;ex.author=nb.author;if(nb.damage){ex.damage=nb.damage;ex.coverDmg=nb.coverDmg||'';}ex.lastOpenedAt=Math.max(ex.lastOpenedAt||0,nb.lastOpenedAt||0);ex.readSeconds=Math.max(ex.readSeconds||0,nb.readSeconds||0);await saveBook(ex);}
-          else await saveBook({...nb,hasFile:false});}
-        for(const a2 of d.annots||[])await DB.put('annots',a2);
-        for(const s of d.sessions||[])await DB.put('sessions',s);
-        if(d.settings){SET.ords={...(d.settings.ords||{}),...(SET.ords||{})};SET.slots={...(d.settings.slots||{}),...(SET.slots||{})};saveSettings();}   // (the order you put things in)
-        await reloadBooks();await Stats.load();render();sh.close();toast('Backup restored');
-      }catch(err){toast("That isn't a Bad Books backup file");}
+          if(ex){ex.lastPage=Math.max(ex.lastPage||0,nb.lastPage||0);ex.progress=Math.max(ex.progress||0,nb.progress||0);if(nb.finished&&!ex.finished){ex.finished=true;ex.finishedAt=nb.finishedAt||0;}ex.colls=[...new Set([...(ex.colls||[]),...(nb.colls||[])])];ex.title=nb.title;ex.author=nb.author;if(nb.damage){ex.damage=nb.damage;ex.coverDmg=nb.coverDmg||'';}ex.lastOpenedAt=Math.max(ex.lastOpenedAt||0,nb.lastOpenedAt||0);ex.readSeconds=Math.max(ex.readSeconds||0,nb.readSeconds||0);save.push(ex);}
+          else save.push({...nb,hasFile:false});}
+        await DB.putAll('books',save);await DB.putAll('annots',(d.annots||[]).filter(a=>!mine.has(a.id)));   // (one that's already here is newer than the backup's)
+        await DB.putAll('sessions',d.sessions||[]);
+        if(d.settings){restoreRecords(d.settings);SET.ords={...(d.settings.ords||{}),...(SET.ords||{})};SET.slots={...(d.settings.slots||{}),...(SET.slots||{})};saveSettings();}   // (the order you put things in)
+        await reloadBooks();await Stats.load();busy.close();render();sh.close();toast('Backup restored');
+      }catch(err){console.error(err);busy.close();await reloadBooks();render();toast(err&&err.name==='QuotaExceededError'?'There isn’t enough space on your phone to restore everything':'Couldn’t restore all of the backup. Try again');}
     }
   };
 }
@@ -1158,7 +1182,7 @@ function renderTabbar(){
   }
   nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Shelf</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.desk}Service</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
-function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDFs, EPUBs, text files and comics (CBZ) from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
+function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Library Is Empty</h2><p>Import PDF, EPUB, Kindle, Word and text files, or comics, from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
 function renderLibrary(v){
   if(!allColls().some(c=>c.id===SET.coll)){SET.coll='all';}
   const sel=S.select;const list=Arrange.list(SET.coll);
@@ -1173,7 +1197,7 @@ function renderLibrary(v){
   else body=`<div class="list">${list.map(b=>`<div class="row" data-id="${b.id}">${sel?`<div class="chk${sel.has(b.id)?' on':''}">${sel.has(b.id)?I.check:''}</div>`:''}<div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span><span class="sp"></span>${b.hasFile?'':`<span class="cloudi">${I.cloud}</span>`}${sel?(Arrange.editable(SET.coll)?`<span class="handle" aria-label="Reorder">${I.grip}</span>`:''):`<button class="more" data-a="bmenu" aria-label="More">${I.more}</button>`}</div></div></div>`).join('')}</div>`;
   const cs=$('.chips',v),cx=cs?cs.scrollLeft:null;
   v.innerHTML=`<div class="hdr"><h1 class="big">Shelf</h1><div class="hbtns">${sel?`<button class="txtbtn" data-a="seldone">Done</button>`:`${L3.ok?`<button class="round" data-gotab="hoops" aria-label="Play Hoops">${I.hoop}</button>`:''}<button class="round" data-a="sort" aria-label="Sort and view">${I.sort}</button><button class="round" data-a="libmore" aria-label="More">${I.more}</button>`}</div></div>
-   ${sel?`<div class="subhdr"><span>${sel.size} selected${Arrange.editable(SET.coll)&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${sel.size&&sel.size===list.length?'Deselect All':'Select All'}</button></div>`:''}
+   ${sel?`<div class="subhdr"><span>${sel.size} selected${Arrange.editable(SET.coll)&&SET.view==='list'?' · drag ☰ to reorder':''}</span><button class="txtbtn" data-a="selall">${list.length&&list.every(b=>sel.has(b.id))?'Deselect All':'Select All'}</button></div>`:''}
    ${BOOKS.length?`<div class="chips">${chips}</div>`:''}${body}`;
   // the row of chips stays where you'd scrolled it, with the chosen one in view
   const nc=$('.chips',v),on=nc&&$('.chip.on',nc);if(on){if(cx!=null)nc.scrollLeft=cx;const l=on.offsetLeft-nc.offsetLeft,w=on.offsetWidth;if(l<nc.scrollLeft+12)nc.scrollLeft=l-20;else if(l+w>nc.scrollLeft+nc.clientWidth-12)nc.scrollLeft=l+w-nc.clientWidth+20;}
@@ -1251,7 +1275,7 @@ function onViewClick(e){
     if(act==='hprev'){Lib3D.hoopSpot(-1);return;}
     if(act==='hnext'){Lib3D.hoopSpot(1);return;}
     if(act==='seldone'){S.select=null;render();return;}
-    if(act==='selall'){const list=Arrange.list(SET.coll);S.select=S.select.size===list.length?new Set():new Set(list.map(b=>b.id));render();return;}
+    if(act==='selall'){const list=Arrange.list(SET.coll);S.select=list.every(b=>S.select.has(b.id))?new Set():new Set(list.map(b=>b.id));render();return;}
     if(act==='resume'){openBookFx(card.dataset.id,card);return;}
   }
   if(t.closest('.handle'))return;
@@ -1437,7 +1461,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=65)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=66)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1508,7 +1532,7 @@ function buildReaderDOM(){
   <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
-  <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy">${I.copy}</button></div>
+  <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div>
   <div class="rsearch" id="rsearch" hidden><div class="pill">${I.find}<input type="search" id="rq" placeholder="Search in book" enterkeyhint="search" autocomplete="off"><span id="rcount"></span><button data-r="sprev" aria-label="Previous">${I.up}</button><button data-r="snext" aria-label="Next">${I.down}</button><button data-r="slist" aria-label="Results">${I.toc}</button></div><button class="txtbtn" data-r="scancel">Cancel</button></div>
   <div class="rresults" id="rresults" hidden></div>
@@ -1538,31 +1562,38 @@ function buildReaderDOM(){
   $('#rq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#rq').blur();if(R.search&&R.search.hits.length)jumpHit(R.search.idx<0?0:R.search.idx);}});
 }
 function setLoading(v){$('#rload').hidden=!v;}
+// `opening` stops a second tap from opening it twice, and `tok` stops a book you've already backed out of from carrying on loading
 async function openBook(id,page){
-  const b=book(id);if(!b||R.open)return;
+  if(R.open||R.opening)return;R.opening=true;
+  try{await openBookNow(id,page);}catch(e){console.error(e);if(!R.open)toast('Couldn’t open this book');}finally{R.opening=false;}
+}
+async function openBookNow(id,page){
+  const b=book(id);if(!b)return;
   if(isAshes(b)){ashesPrompt(b);return;}
   if(isEaten(b)){eatenPrompt(b);return;}
   const fmt=bookFmt(b),fname=FMT_NAME[fmt]||'file';
   if(!b.hasFile){toast(`Choose the ${fname} for “${b.title}”`);doImport();return;}
-  if(fmt==='pdf'){try{await ensurePdfjs();}catch(e){toast("Couldn't load the PDF engine — check your connection");return;}}
+  if(fmt==='pdf'){try{await ensurePdfjs();}catch(e){toast('Couldn’t load the PDF reader. Check your connection');return;}}
   const rec=await DB.get('files',id);
   if(!rec){b.hasFile=false;await saveBook(b);render();toast(`The ${fname} is missing — tap the book to re-add it`);return;}
   if(!$('#scroller'))buildReaderDOM();
-  Object.assign(R,{open:true,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
+  const tok=R.tok=(R.tok||0)+1,left=()=>R.tok!==tok||!R.open;
+  Object.assign(R,{open:true,opening:false,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
     finishPrompted:!!b.finished,hit:null,openedAt:Date.now(),chrome:true,pendingSel:null,loopRunning:false,gen:0});
-  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();
+  const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();if(toastEl&&!toastEl._sticky)toastEl.remove();
   if(window.Lib3D&&L3.ok&&!document.body.classList.contains('opening3d')){Lib3D.setActive(false);$('#stage').classList.remove('on');}
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
-  try{const buf=await rec.blob.arrayBuffer();R.doc=await openDocument(buf,fmt,readOpts(b));
+  let p1;
+  try{const buf=await rec.blob.arrayBuffer(),got=left()?null:await openDocument(buf,fmt,readOpts(b));
+    if(left()){got&&got.destroy();return;}R.doc=got;
     // the text size changed since this book was last laid out: carry everything over to the new pages
     if(R.doc.reflow&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
-    if(R.doc.reflow)b.lay=R.doc.key;}
-  catch(e){console.error(e);R.open=false;closeReaderUI();toast(openErr(e,fname));return;}
-  const doc=R.doc;R.num=doc.numPages;
-  const p1=await doc.getPage(1);const v1=p1.getViewport({scale:1});
+    if(left())return;if(got.reflow)b.lay=got.key;p1=await got.getPage(1);if(left())return;}
+  catch(e){if(left())return;console.error(e);R.open=false;closeReaderUI();render();toast(openErr(e,fname));return;}
+  const doc=R.doc;R.num=doc.numPages;const v1=p1.getViewport({scale:1});
   R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
-  R.annots=await DB.byBook('annots',id);
+  const an=await DB.byBook('annots',id);if(left())return;R.annots=an;
   Stats.begin(b,page!=null?clamp(page,0,R.num-1):clamp(b.lastPage||0,0,R.num-1));
   buildPages();layout();
   const start=page!=null?clamp(page,0,R.num-1):clamp(b.lastPage||0,0,R.num-1);
@@ -1631,7 +1662,7 @@ function syncNeighbors(){
 function goTo(p,f=0,smooth=false){
   p=clamp(p|0,0,R.num-1);const sc=$('#scroller');
   if(!SET.vertical&&R.zoom>1.01&&R.slots[R.cur]){const fr=slotFrac(R.slots[R.cur]);for(const i of [p-1,p,p+1])applySlotFrac(i,fr);}
-  if(SET.vertical)sc.scrollTo({top:R.offsets[p]-SA.top+f*R.cssH[p],behavior:smooth?'smooth':'auto'});
+  if(SET.vertical){sc.scrollTo({top:R.offsets[p]-SA.top+f*R.cssH[p],behavior:smooth?'smooth':'auto'});R.sent=smooth?null:{y:sc.scrollTop,p};}
   else sc.scrollTo({left:p*R.W,behavior:smooth?'smooth':'auto'});
   if(!smooth&&p!==R.cur){R.cur=p;onPageChange();}
   schedule();
@@ -1639,7 +1670,9 @@ function goTo(p,f=0,smooth=false){
 function turn(d){goTo(R.cur+d,0,!SET.vertical);}
 function onScroll(){
   if(!R.open)return;Stats.touch();const sc=$('#scroller');let p;
-  if(SET.vertical){const y=sc.scrollTop+R.H*.4;let lo=0,hi=R.num-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R.offsets[m]<=y)lo=m;else hi=m-1;}p=lo;}
+  if(SET.vertical){const y=sc.scrollTop+R.H*.4;let lo=0,hi=R.num-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R.offsets[m]<=y)lo=m;else hi=m-1;}p=lo;
+    // near the end there may be no more room to scroll: the bottom is the last page (wide slides), and a page you were sent to is that page
+    if(R.sent&&Math.abs(sc.scrollTop-R.sent.y)<2)p=R.sent.p;else{R.sent=null;const room=sc.scrollHeight-sc.clientHeight;if(room>4&&sc.scrollTop>=room-3)p=R.num-1;}}
   else p=Math.round(sc.scrollLeft/R.W);
   p=clamp(p,0,R.num-1);
   if(p!==R.cur){R.cur=p;onPageChange();}
@@ -1660,7 +1693,7 @@ function updateUI(){
   if(!R.scrubbing)updateScrub();
 }
 const saveProgress=debounce(()=>{
-  if(!R.open)return;const b=R.book,pos=getPos();
+  if(!R.open||!R.doc||!R.num||R.cur<0)return;const b=R.book,pos=getPos();   // (still loading: there's no page to remember yet)
   b.lastPage=pos.p;b.lastOffset=clamp(pos.f,-1,1);b.progress=R.num?(pos.p+1)/R.num:0;b.lastOpenedAt=Date.now();saveBook(b);
 },700);
 function setChrome(v){R.chrome=v;$('#reader').classList.toggle('nochrome',!v);clearTimeout(R.hideT);}
@@ -1790,7 +1823,7 @@ function hitHighlight(x,y){
   return null;
 }
 function highlightMenu(a,x,y){
-  const top=el(`<div class="mcolors">${HL_COLORS.map(c=>`<button class="cdot c-${c}${a.color===c?' on':''}" data-c="${c}"></button>`).join('')}</div>`);
+  const top=el(`<div class="mcolors">${HL_COLORS.map(c=>`<button class="cdot c-${c}${a.color===c?' on':''}" data-c="${c}" aria-label="${c[0].toUpperCase()+c.slice(1)}"></button>`).join('')}</div>`);
   const m=openMenu({x,y},[
     {label:a.note?'Edit Note':'Add Note',icon:I.note,on:()=>editNote(a)},
     {label:'Copy',icon:I.copy,on:()=>copyText(a.text)},
@@ -1928,11 +1961,12 @@ function openDisplay(anchor){
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
     ${R.doc&&R.doc.reflow?`<div class="d-row"><span>Text Size</span><div class="zoom"><button data-fs="-1" aria-label="Smaller text">A−</button><span id="fsv">${Math.round((SET.rfs||1)*100)}%</span><button data-fs="1" aria-label="Larger text">A+</button></div></div>
     <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>`:''}
-    <div class="d-row"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
-    <div class="d-row themes">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
+    <div class="d-row flatonly"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
+    <div class="d-row themes flatonly">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
     ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Repair It</button></div>':''}
-    <div class="d-row"><span>Zoom</span><div class="zoom"><button data-z="-1">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1">+</button></div></div>
+    <div class="d-row flatonly"><span>Zoom</span><div class="zoom"><button data-z="-1" aria-label="Zoom out">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1" aria-label="Zoom in">+</button></div></div>
   </div>`);
+  const flat=()=>$$('.flatonly',c).forEach(x=>{x.hidden=in3d();});flat();   // (in a scene you pinch the book itself, and its paper takes the light of the room)
   const rng=$('input',c);const fill=()=>{const p=(SET.brightness-.25)/.75*100;rng.style.background=`linear-gradient(90deg,#fff ${p}%,#555 ${p}%)`;};fill();
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
   c.onclick=e=>{
@@ -1940,7 +1974,7 @@ function openDisplay(anchor){
     if(t.closest('[data-d=newcopy]')){closeOverlays();Repair.bring(R.book);return;}
     const fsb=t.closest('[data-fs]');if(fsb){const steps=[.8,.9,1,1.12,1.25,1.4,1.6,1.85];let k=steps.findIndex(x=>x>=(SET.rfs||1)-.001);if(k<0)k=2;k=clamp(k+ +fsb.dataset.fs,0,steps.length-1);if(steps[k]!==SET.rfs){SET.rfs=steps[k];saveSettings();$('#fsv',c).textContent=Math.round(SET.rfs*100)+'%';reflowSoon();}return;}
     const fnb=t.closest('[data-font]');if(fnb){if(SET.rfont!==fnb.dataset.font){SET.rfont=fnb.dataset.font;saveSettings();$$('[data-font]',c).forEach(x=>x.classList.toggle('on',x===fnb));reflowSoon();}return;}
-    const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;}
+    const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;flat();}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
     const th=t.closest('[data-th]');if(th){SET.theme=th.dataset.th;saveSettings();const rc=$('#reader').classList;THEMES.forEach(x=>rc.remove('th-'+x.id));rc.add('th-'+SET.theme);$$('.th',c).forEach(x=>x.classList.toggle('on',x===th));}
@@ -1983,7 +2017,7 @@ function openContents(tab){
       const o=await loadOutline();if(R.tocTab!=='contents')return;
       const curIdx=o.reduce((acc,it,k)=>it.p!=null&&it.p<=R.cur?k:acc,-1);
       sh.body.innerHTML=seg+(o.length?o.map((it,k)=>`<button class="toc${k===curIdx?' cur':''}" style="padding-left:${20+it.d*18}px;${it.d===0?'font-weight:600':''}" ${it.p!=null?`data-p="${it.p}"`:''}><span>${esc(it.title)}</span><span class="pn">${it.p!=null?it.p+1:''}</span></button>`).join('')
-        :`<div class="empty-s">This PDF has no table of contents.<br>Use the page scrubber at the bottom or search to get around.</div>`);
+        :`<div class="empty-s">This book has no table of contents.<br>Use the page scrubber at the bottom or search to get around.</div>`);
       sh.body.querySelector('.toc.cur')?.scrollIntoView({block:'center'});
     }else if(t==='bookmarks'){
       const bms=R.annots.filter(a=>a.type==='bookmark').sort((a,b)=>a.page-b.page);
@@ -2043,15 +2077,13 @@ async function runBookSearch(q){
   $('#rcount').textContent=n?`${n}`:'0';
   for(const i of R.textBuilt){const tl=R.pgs[i].querySelector('.textLayer');if(tl)markText(tl,q);}
 }
+// Every word can be its own piece of the page, so look through all of them joined up, then color the parts that match
 function markText(tl,q){
-  const ql=q.toLowerCase();
-  for(const s of tl.querySelectorAll('span')){
-    if(s.childElementCount&&!s.dataset.t)continue;
-    const t=s.dataset.t??s.textContent;const tl2=t.toLowerCase();if(!tl2.includes(ql))continue;
-    s.dataset.t=t;let out='',from=0,k;
-    while((k=tl2.indexOf(ql,from))!==-1){out+=esc(t.slice(from,k))+`<mark>${esc(t.substr(k,q.length))}</mark>`;from=k+ql.length;}
-    s.innerHTML=out+esc(t.slice(from));
-  }
+  const sp=[...tl.querySelectorAll('span')].filter(s=>!s.childElementCount||s.dataset.t!=null),txt=sp.map(s=>s.dataset.t??s.textContent),ql=q.toLowerCase().replace(/\s+/g,' ');if(!ql)return;
+  let all='';const at=[],hits=new Map();
+  txt.forEach((t,i)=>{if(all&&!all.endsWith(' ')){all+=' ';at.push(null);}for(let k=0;k<t.length;k++){const c=/\s/.test(t[k])?' ':t[k].toLowerCase()[0];if(c===' '&&(!all||all.endsWith(' ')))continue;all+=c;at.push([i,k]);}});
+  for(let k,from=0,n=0;(k=all.indexOf(ql,from))!==-1;from=k+ql.length,n++)for(let j=k;j<k+ql.length;j++){const a=at[j];if(!a)continue;const l=hits.get(a[0])||[],z=l[l.length-1];if(z&&z.n===n)z.b=a[1]+1;else l.push({a:a[1],b:a[1]+1,n});hits.set(a[0],l);}
+  for(const [i,l] of hits){const t=txt[i],s=sp[i];s.dataset.t=t;let out='',from=0;for(const h of l){out+=esc(t.slice(from,h.a))+`<mark data-k="${h.n}">${esc(t.slice(h.a,h.b))}</mark>`;from=h.b;}s.innerHTML=out+esc(t.slice(from));}
 }
 function clearMarks(){$$('#pages .textLayer span[data-t]').forEach(s=>{s.textContent=s.dataset.t;delete s.dataset.t;});}
 function jumpHit(n){
@@ -2063,8 +2095,8 @@ function jumpHit(n){
   if(R.textBuilt.has(h.p)&&R.pgs[h.p].querySelector('.textLayer mark'))focusMark(h.p);else R.pendingMark=h.p;
 }
 function focusMark(i){
-  const marks=R.pgs[i].querySelectorAll('.textLayer mark');$$('#pages mark.cur').forEach(m=>m.classList.remove('cur'));
-  const m=marks[Math.min(R.markOcc||0,marks.length-1)];if(!m)return;m.classList.add('cur');
+  const marks=[...R.pgs[i].querySelectorAll('.textLayer mark')];$$('#pages mark.cur').forEach(m=>m.classList.remove('cur'));
+  const last=marks.reduce((n,m)=>Math.max(n,+m.dataset.k),0),mine=marks.filter(m=>+m.dataset.k===Math.min(R.markOcc||0,last)),m=mine[0];if(!m)return;mine.forEach(x=>x.classList.add('cur'));
   const sc=$('#scroller'),r=m.getBoundingClientRect();
   if(SET.vertical)sc.scrollTop+=r.top-R.H*.35;else{const s=R.slots[i];s.scrollTop+=r.top-R.H*.35;}
 }
@@ -2077,7 +2109,7 @@ function toggleInk(on=!R.inkMode){
 function drawInkBar(){
   const tools=[['pen',I.pen,'Pen'],['marker',I.marker,'Highlighter'],['eraser',I.eraser,'Eraser']];
   $('#inkbar').innerHTML=tools.map(([k,ic,l])=>`<button class="tool${SET.inkTool===k?' on':''}" data-tool="${k}" aria-label="${l}">${ic}</button>`).join('')+'<span class="vs"></span>'+
-   INK_COLORS.map(c=>`<button class="cdot${SET.inkColor===c?' on':''}" data-ic="${c}" style="background:${c}"></button>`).join('')+'<span class="vs"></span>'+
+   INK_COLORS.map(c=>`<button class="cdot${SET.inkColor===c?' on':''}" data-ic="${c}" style="background:${c}" aria-label="${INK_NAMES[c]}"></button>`).join('')+'<span class="vs"></span>'+
    `<button class="tool" data-r="inkundo" aria-label="Undo">${I.undo}</button><button class="done" data-r="inkdone">Done</button>`;
 }
 function sizeInk(i){
@@ -2183,7 +2215,9 @@ document.addEventListener('visibilitychange',()=>{
 });
 // re-lay out a reflowable book with the new text size/font, keeping your place
 const reflowSoon=debounce(()=>reflowInPlace(),350);
-async function reflowInPlace(){
+let reflowP=Promise.resolve(),reflowing=0;
+function reflowInPlace(){reflowing++;return reflowP=reflowP.catch(()=>{}).then(reflowNow).finally(()=>{reflowing--;});}
+async function reflowNow(){
   if(!R.open||!R.doc||!R.doc.reflow)return;
   const b=R.book,old=R.doc,pos=getPos();
   const doc=Books.relayout(old,readOpts(b));if(doc.key===old.key){doc.destroy();return;}
@@ -2229,8 +2263,8 @@ async function migrateLayout(b,doc){
 }
 function closeReaderUI(){$('#reader').hidden=true;$('#view').hidden=false;$('#tabbar').hidden=false;}
 async function closeReader(){
-  if(!R.open)return;
-  saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
+  if(!R.open)return;if(reflowing)await reflowP;if(!R.open)return;
+  R.tok++;saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);
   stopFireside();
   R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
@@ -2238,7 +2272,7 @@ async function closeReader(){
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
   const d=R.doc;R.doc=null;try{d&&await d.destroy();}catch(e){}
   R.thumbs=new Map();R.gthumbs=new Map();R.gq=[];R.textCache=[];
-  await reloadBooks();render();
+  if(keeping.size)await Promise.all([...keeping]);await reloadBooks();render();
   if(won.streak||won.goal){const n=Stats.streak().run;toast(won.goal?`Daily goal done · ${n}-day streak 🔥`:`${n}-day streak 🔥`,{ms:3400});}
 }
 window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){relayout();buildScrubber();}},200));
@@ -2279,7 +2313,7 @@ function setScene(kind){
 function startFireside(){
   const rd=$('#reader');
   if(!window.Fireside){
-    if(window.__lib3d){toast('The fireplace is still updating. Close Bad Books fully and reopen it',{ms:4000});return;}
+    if(window.__lib3d){toast('The scenes are still updating. Close Bad Books fully and reopen it',{ms:4000});return;}
     addEventListener('lib3d',()=>{if(R.open&&SET.scene)startFireside();},{once:true});return;
   }
   try{
@@ -2292,6 +2326,8 @@ function startFireside(){
     for(const t of R.tasks.values())try{t.cancel();}catch(e){}for(const i of [...R.rendered])unrender(i);
   }catch(e){firesideFailed(e);}
 }
+// the damage a room hands back is drawn and saved in the background: closing the book waits for it, so it's never lost
+const keeping=new Set(),keep=f=>(...a)=>{const p=f(...a).catch(e=>console.error(e));keeping.add(p);p.finally(()=>keeping.delete(p));return p;};
 function fsInit(){
     Fireside.init($('#reader'),{
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
@@ -2309,22 +2345,22 @@ function fsInit(){
       chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all),
       chewPage:(c,f,mirror,bites,slob)=>Hearth.chewPage(c,f,mirror,bites,slob),
       // the dog gave it back (or ate it): keep the bite marks, the slobber, and how much of it he's chewed
-      onBookChew:async st=>{const b=R.book;if(!b)return;const d=dmgOf(b);Stats.wreck('bites',(st.bites||[]).length-(d.bites||[]).length);if((st.chew||0)>=.999&&(d.chew||0)<.999)Stats.wreck('eaten');d.chew=Math.max(d.chew||0,Math.min(1,st.chew||0));d.bites=st.bites||[];d.slob=Math.max(Hearth.slobNow(d),Math.min(1,st.slob||0));d.slobAt=Date.now();
+      onBookChew:keep(async st=>{const b=R.book;if(!b)return;const d=dmgOf(b);Stats.wreck('bites',(st.bites||[]).length-(d.bites||[]).length);if((st.chew||0)>=.999&&(d.chew||0)<.999)Stats.wreck('eaten');d.chew=Math.max(d.chew||0,Math.min(1,st.chew||0));d.bites=st.bites||[];d.slob=Math.max(Hearth.slobNow(d),Math.min(1,st.slob||0));d.slobAt=Date.now();
         await redoCover(b);
-        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
+        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
       // pulled out of a puddle: it's soaked now, dries over a few days, and stays rippled and stained
-      onBookSoak:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>.05)Stats.wreck('soak');d.wet=Math.max(Hearth.wetNow(d),Math.min(1,L));d.wetAt=Date.now();d.crinkle=Math.max(d.crinkle||0,Math.min(1,L));
+      onBookSoak:keep(async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>.05)Stats.wreck('soak');d.wet=Math.max(Hearth.wetNow(d),Math.min(1,L));d.wetAt=Date.now();d.crinkle=Math.max(d.crinkle||0,Math.min(1,L));
         await redoCover(b);
-        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
+        await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
       // a leaf torn out in the room: both of its sides go with it
       onTear:leaf=>{const b=R.book;if(!b)return;Stats.wreck('torn',leaf.length);const d=dmgOf(b),at=Date.now();for(const q of leaf)d.torn[q]={fate:'torn',taped:false,at,leaf:[...leaf]};saveBook(b);applyDmgReader();},
       onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b);let ch=false;for(const q of leaf){const t=d.torn[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
       makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
       charPage:(c,p)=>charPage(c,p),
       sfx:(n,a,v)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a,v);}catch(e){}},
-      onBookBurn:async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>(d.burn||0)+.01)Stats.wreck('fire');d.burn=Math.max(d.burn||0,Math.min(1,L));
+      onBookBurn:keep(async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>(d.burn||0)+.01)Stats.wreck('fire');d.burn=Math.max(d.burn||0,Math.min(1,L));
         await redoCover(b);
-        await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();},
+        await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
     },{assetBase:'assets/'});
 }
 // get your reading room ready quietly in the background, once you've stopped touching the screen, so the first book opens fast
@@ -2336,8 +2372,8 @@ function warmRoom(){
 }
 function firesideFailed(e){
   console.error('fireplace',e);try{window.Fireside&&Fireside.close();}catch(er){}
-  $('#reader').classList.remove('scene');Hearth.stop();
-  toast("The fireplace room couldn't start: "+String(e&&e.message||e).slice(0,90),{ms:6000});
+  $('#reader').classList.remove('scene');Hearth.stop();if(R.open)schedule();
+  toast('That scene couldn’t start, so here’s the plain page instead',{ms:5000});
 }
 function stopFireside(){$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();if(R.open)schedule();}
 function mountScene(r){
@@ -2384,7 +2420,7 @@ function applyDmgReader(){}
   if(SET.tab==='search'||SET.tab==='hoops')SET.tab='library';
   if(!SET.libTheme){SET.view='shelf';SET.libTheme=1;saveSettings();}
   render();
-  if(DB.mem)toast("Storage isn't available here, so books won't be saved",{ms:4000});
+  if(DB.mem)toast('Storage isn’t available here, so books won’t be saved',{ms:6000});
   if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
   setTimeout(()=>ensurePdfjs().catch(()=>{}),300);
 })();

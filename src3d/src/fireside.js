@@ -1949,6 +1949,14 @@ export function init(container, hooks, opts = {}) {
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
   addEventListener('resize', () => setTimeout(resize, 60));
+  // iPhones sometimes take the graphics away from an app in the background and give them back later. The page pictures only
+  // live on the graphics card, so they're drawn again; if the graphics don't come back, you get the plain page instead
+  canvas.addEventListener('webglcontextrestored', () => {
+    clearTimeout(F.lostT); if (!F.active) return;
+    for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0; for (const [, t] of F.stale) t.dispose(); F.stale.clear();
+    for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p); F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame);
+  });
+  canvas.addEventListener('webglcontextlost', () => { clearTimeout(F.lostT); F.lostT = setTimeout(() => { if (!F.active || document.hidden || !F.renderer.getContext().isContextLost()) return; F.active = false; cancelAnimationFrame(F.raf); F.hooks.onError && F.hooks.onError(new Error('graphics lost')); }, 5000); });
   document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { cancelAnimationFrame(F.raf); F.raf = 0; } else if (!F.opening) { F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame); } });
 }
 function resize(keep) {
@@ -1965,7 +1973,8 @@ export function open(info) {
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
   setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
-  F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
+  F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.book.turnF.visible = F.book.turnB.visible = false;   // (the last book may have been shut halfway through a page turn)
+  F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
   const r = info.ratio && info.ratio > .8 && info.ratio < 2 ? info.ratio : 1.47; BOOK.ph = BOOK.pw * r;
   for (const m of [F.book.left, F.book.right]) { m.geometry.dispose(); m.geometry = pageGeom(m === F.book.left ? -1 : 1); }
