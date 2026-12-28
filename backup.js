@@ -75,7 +75,7 @@ const Backup={
 // goals you haven't changed here, the higher of each record, and books you'd finished and then removed.
 // On a new phone, or a fresh copy of the app, how you like everything set up comes back too
 function restoreRecords(s,fresh){
-  if(fresh)for(const [k,v] of Object.entries(s))if(!['tab','coll','wreck','panes','far','loose','nerves','slots','ords','chaos','gone','hoopBest'].includes(k))SET[k]=v;
+  if(fresh)for(const [k,v] of Object.entries(s))if(!['tab','coll','wreck','panes','far','loose','nerves','hurt','slots','ords','chaos','gone','hoopBest'].includes(k))SET[k]=v;
   for(const k of ['goalMin','goalDays','goalBooks'])if(!SET[k]&&s[k])SET[k]=s[k];
   if((s.hoopBest||0)>(SET.hoopBest||0)){SET.hoopBest=s.hoopBest;if(L3.ok)Lib3D.setHoopBest(SET.hoopBest);}
   if(s.chaos){const c=Stats.chaos();for(const [k,n] of Object.entries(s.chaos))c[k]=Math.max(c[k]||0,n||0);}

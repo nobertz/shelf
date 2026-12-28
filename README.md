@@ -80,6 +80,8 @@ Books, the globe, the clock, the potted plant, broken boards, the pillows on the
 
 The **Service** tab is where Cornelius the librarian sits. Tap a damaged book to hand it over: he's a big, gentle, kind man who has a look at it, ducks behind the counter and mends it. He can even fix a heap of ashes. But everything you wreck gets on his nerves: burn, soak, tear and throw enough, or bring the bookcase down, and he starts to twitch, then goes through every bit of damage with a different horrified face and panics (he faints if it's really bad). Leave things alone for a while, or let him mend something, and he calms down again. Tap to hurry him along, or **Skip**. Repairs are free, and your highlights, notes and progress are never affected.
 
+You can throw things at him too. A gentle one only bonks him; a hard throw, or something heavy, knocks him flat behind his counter, and up he comes again seeing stars. A few good hits and he has lumps, a black eye, cracked glasses and missing teeth (so he lisps). It's slapstick: there's no blood, and pillows only annoy him. Leave him alone for a minute and he patches himself up; everything heals within a day or two. He goes on mending books whatever state he's in. If you swing the hammer at him by hand he ducks.
+
 Tap **New Book** and choose a file, and Cornelius picks it up from behind the counter and hands it to you. **Read It** opens it straight away. (Import Books is still on the Shelf too.)
 
 ## Fireplace

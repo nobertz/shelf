@@ -31,7 +31,7 @@ export function bump(R, t, e, snd, k = 1) {
   let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } const u = e.body.userData || {}, now = R.time; if (v < 1.6) return;
   if (t.heavy && Math.abs(t.grp.position.x) < R.caseW / 2 + .3 && areaOf(t.grp.position) === 'room' && !Quake.wrecked(R) && v > 4 && t.grp.position.z < 1.6 && t.grp.position.y > R.floorY + .5 && now - (t.struck || -9) > .5) { t.struck = now; R.knock.push({ x: clamp(t.grp.position.x, -R.caseW / 2, R.caseW / 2), y: t.grp.position.y, p: clamp(v / 5.4, 1.8, 3.5), heavy: true }); return; }
   if (u.lamp && !R.tipped) { const q = e.target.velocity; R.tipped = { v, vel: V(q.x, q.y, q.z) }; }
-  if (u.man && v > 3 && now - (R.ouch || -9) > .8) { R.ouch = now; R.cb.onDesk && R.cb.onDesk('bonk'); }
+  if (u.man && v > 3 && now - (R.ouch || -9) > .3) { R.ouch = now; R.struck && R.struck(t, e, v, u.man); }
   if (u.wood && v > 5 && !t.heavy) R.knock.push({ x: e.target.position.x, y: e.target.position.y, soft: clamp((v - 4) / 10, .2, 1) * k });
   if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; say(R, 'glass', Math.min(1, v / 26)); if (R.nook) R.nook.hit = 1; return; }
   if (now - (t.said || -9) < .07) return; t.said = now; say(R, snd, Math.min(1, v / 14) * k);
@@ -100,7 +100,7 @@ export function solids(R) {
   for (let t = -.75; t < 13; t += .5) { const a = 3.3 + t * .3, y = Math.max(0, (t + 1) * .185 - .2); box('nook', 1.2 + Math.cos(a) * .575, y + .6, .85 - Math.sin(a) * .575, .17, 1.2, .17); }
   // the Desk: the wall, his shelves, the counter, and him
   box('desk', 0, 3.1, -1.2, 12, 8, .5); box('desk', -.95, 1.7, -.85, 1.36, 3.4, .5); box('desk', .95, 1.7, -.85, 1.36, 3.4, .5); box('desk', 0, TOP / 2, .44, 3.4, TOP, .6);
-  add(new CANNON.Sphere(.19 * K), Hall.world(R, 'desk', V(0, 1.62, .0)), null, SOLID, { man: true }); add(new CANNON.Sphere(.29 * K), Hall.world(R, 'desk', V(0, 1.16, -.12)), null, SOLID, { man: true });
+  R.manBodies = [[.185, V(0, 1.62, .0), 'head'], [.29, V(0, 1.16, -.12), 'body']].map(([r, p, man]) => { const b = add(new CANNON.Sphere(r * K), Hall.world(R, 'desk', p.clone()), null, SOLID, { man }); b.userData.at = p; return b; });   // (these go where he goes: `follow` below)
   // the edges of what you can see, so nothing rolls out of sight
   for (const [v, fov, lim, near, len] of [['nook', 50, 15, 13.6, 40], ['desk', 34, 17, 5, 18]]) {
     const a = Math.min(lim * Math.PI / 180, Math.atan(Math.tan(fov * Math.PI / 360) * asp) * .97), c = R.place[v], out = v === 'nook' ? -1 : 1, Y = R.floorY + 14;
@@ -108,6 +108,9 @@ export function solids(R) {
     const x = v === 'nook' ? -near : Hall.world(R, 'desk', V(0, 0, .76)).x; add(new CANNON.Box(new CANNON.Vec3(.5, 16, 7)), V(x - out * .5, Y, c.z), null, PANE);
   }
 }
+
+// he can duck, and he can be knocked down: then there's nothing there to hit
+export function follow(R, man, up) { for (const b of R.manBodies || []) { b.collisionFilterGroup = up ? SOLID : 0; if (!up) continue; Hall.world(R, 'desk', v3.copy(b.userData.at).add(man)); if (b.position.distanceTo(v3) > .004) { b.position.copy(v3); b.aabbNeedsUpdate = true; } } }
 
 /* ---------------- out of the window ---------------- */
 // Anything thrown at the window hard enough goes through it, and lies out in the snow until it's sent for. This looks a
@@ -134,6 +137,6 @@ export function aim(R, from, x, y, v, mask = SOLID) {
   const r = R.canvas.getBoundingClientRect(), sp = Math.hypot(v.vx, v.vy), X = clamp(x + v.vx * .13, r.left + 14, r.right - 14), Y = clamp(y + v.vy * .13, r.top + 20, r.bottom);
   ndc.set((X - r.left) / r.width * 2 - 1, -(Y - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, R.camera); const o = ray.ray.origin, d = ray.ray.direction; A.copy(o); B.set(o.x + d.x * 60, o.y + d.y * 60, o.z + d.z * 60);
   hitR.reset(); const hit = R.world.raycastClosest(A, B, { collisionFilterMask: mask, skipBackfaces: true }, hitR) && hitR.hasHit, to = hit ? v3.copy(hitR.hitPointWorld) : v3.copy(o).addScaledVector(d, 30);
-  const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
+  const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), hit && hitR.body.userData.man ? .03 : .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
 }
 export const spin = (R, s = 1) => { const c = R.camera, a = v3.set(-1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(2 + s * 5); return new CANNON.Vec3(a.x + rnd() * 2, rnd() * 2.5, a.z + rnd() * 2); };

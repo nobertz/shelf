@@ -188,7 +188,7 @@ function comeApart(R, s) {
     body.addShape(new CANNON.Box(new CANNON.Vec3(b.half.x, Math.max(.035, b.half.y), Math.max(.035, b.half.z)))); body.position.copy(v3); body.quaternion.copy(q4);
     body.velocity.set(rnd() * 1.1 * j, -w * rz * .9 + rnd() * j, w * ry * .8 + rnd() * j); body.angularVelocity.set(w + rnd() * .8 * j, rnd() * .7 * j, rnd() * .9 * j);
     body.addEventListener('collide', e => { let v = 0; try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { } if (v > 2.4) W.crash = Math.max(W.crash, v); });
-    R.world.addBody(body); W.pieces.push({ ...b, body, cut: true, grp: b.mesh });
+    const piece = { ...b, body, cut: true, grp: b.mesh }; body.addEventListener('collide', e => { if ((e.body.userData || {}).man) H.bump(piece, e, 'crash'); }); R.world.addBody(body); W.pieces.push(piece);
   }
   for (const t of R.tops) if (!t.out && !t.gone) { const g = t.grp; g.updateWorldMatrix(true, false); const y = g.matrixWorld.elements[13] - F.y, z = g.matrixWorld.elements[14] - F.z; dropTop(R, t, 1, [rnd(), -w * z * .8, w * y * .9], [w + rnd() * 3, rnd() * 3, rnd() * 3]); }
   for (const b of R.books.values()) if (b.body && b.state === 'loose') b.body.allowSleep = true;

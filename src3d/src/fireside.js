@@ -1611,6 +1611,8 @@ function soakView() {
   if (F.soaking) F.soaking.view = pos.clone();
   return { pos, tgt, up };
 }
+// when the whole page fits on the screen with room to spare, it sits this far above the middle
+const rise = z => Math.max(0, Math.tan(F.camera.fov * PI / 360) * closeDist() / z - BOOK.ph / 2) * .55;
 function poseFor(side, pan) {
   const cam = F.camera, vf = Math.tan(cam.fov * PI / 360), hf = vf * cam.aspect, { q, n, up } = bookFrame();
     if (F.watch === 'fire' && F.env === 'rain') return soakView();
@@ -1636,7 +1638,7 @@ function poseFor(side, pan) {
   }
   // up close: your own zoom level, and where you've panned to on the page
   const d = closeDist() / F.zoom, lim = panRoom(), pn = pan || F.pan;
-  const slack = Math.max(0, vf * d - BOOK.ph / 2), px = clamp(pn.x, -lim.x, lim.x), py = clamp(pn.y, -lim.y, lim.y) + slack * .55;
+  const px = clamp(pn.x, -lim.x, lim.x), py = clamp(pn.y, -lim.y, lim.y) + rise(F.zoom);
   // aim at the top page of that side, so the left and right stacks are the same distance away however thick each is
   const top = (side < 0 ? F.lift.l : F.lift.r) + .0045;
   const local = new THREE.Vector3(side * BOOK.pw / 2 + px, py, top).applyQuaternion(q).add(BOOK_POS);
@@ -1768,7 +1770,7 @@ function onMove(e) {
       if (F.pinch.z0 * k < ZMIN * .82) { F.pinch.done = true; F.pinch.zoomed = false; F.zoom = F.pinch.z0; setSide(0); return; }
       // the spot between your fingers stays between your fingers, so two fingers can zoom and move the page at once
       const a = [...F.touches.values()], r = F.canvas.getBoundingClientRect(), hf = Math.tan(F.camera.fov * PI / 360) * F.camera.aspect, m = z => 2 * hf * (closeDist() / z) / r.width, cx = r.left + r.width / 2, cy = r.top + (r.height + F.inset.t - F.inset.b) / 2, m0 = m(F.pinch.z0), m1 = m(F.zoom), lim = panRoom();
-      F.pan = { x: clamp(F.pinch.pan0.x + (F.pinch.mx - cx) * m0 - ((a[0].x + a[1].x) / 2 - cx) * m1, -lim.x, lim.x), y: clamp(F.pinch.pan0.y + (cy - F.pinch.my) * m0 - (cy - (a[0].y + a[1].y) / 2) * m1, -lim.y, lim.y) };
+      F.pan = { x: clamp(F.pinch.pan0.x + (F.pinch.mx - cx) * m0 - ((a[0].x + a[1].x) / 2 - cx) * m1, -lim.x, lim.x), y: clamp(F.pinch.pan0.y + rise(F.pinch.z0) - rise(F.zoom) + (cy - F.pinch.my) * m0 - (cy - (a[0].y + a[1].y) / 2) * m1, -lim.y, lim.y) };
       aimCamera(true); zoomLabel();
     }
     return;

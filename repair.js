@@ -107,6 +107,19 @@ const Repair=(()=>{
     wrong:['I can’t shelve that kind. PDF, EPUB, Kindle, Word, text and comics are all fine.'],
     yours:[['There you go. Happy reading.','All yours. It’s on your shelf whenever you want it.'],['All yours. Mind how you go with it.'],['Take it. Be GENTLE. I’ll be listening.']],
   };
+  // when you throw things at him
+  Object.assign(LINES,{
+    soft:[['Was that a pillow? That was rather nice, actually.','Oh! Soft. Thank you?','(He puts up with it.)'],['A pillow. All right. We’re doing pillows now.','That tickled. Please don’t do it again.'],['STOP THAT! …Was that a pillow?','I’m not in the MOOD for pillows!']],
+    knock:[['Ow. That’s all right. Accidents happen.','Oof. Good arm. Not at me, though, please.','I was only standing here.'],['OW! I think that one was on purpose.','My glasses! …They’re fine. I’m fine.','That’s my HEAD, you know.'],['OW! That was my HEAD!','You threw that. At ME. A LIBRARIAN.','WHY is it always ME?']],
+    oof:[['Oof! Right in the biscuits.','Hff. Give me a moment.'],['OOF! I’d only just had lunch!','Hff… hff… why?'],['OOF! NOT THE CARDIGAN!','I can’t… breathe… and it’s YOUR fault!']],
+    hurt:[['Ooh. That’s going to leave a lump.','Oh dear. I can see two of you. Both of you should stop.'],['There’s a LUMP! I can feel a LUMP!','Which one of you threw that? You’ve all got the same face.'],['I’m WOUNDED! I’m a WOUNDED LIBRARIAN!','I can hear BIRDS! Why can I hear BIRDS?!']],
+    specs:[['Oh, my glasses. Everything’s gone very… zigzag.','That’s a crack. I’ll just look round it.'],['My GLASSES! You’ve gone all jagged!','I need those! To READ! It’s my JOB!'],['MY GLASSES! I can’t see what you’re going to throw NEXT!','I’m BLIND! …No. No, it’s just the lens. MY LENS!']],
+    tooth:[['Was that a tooth? I believe that was a tooth.','Oh. I was still using that one.'],['My TOOTH! That was one of the GOOD ones!','I only came to work with so many of those!'],['MY TOOTH! Nobody MOVE! It’s on the COUNTER!','You knocked out a TOOTH! How am I supposed to SHUSH people?!']],
+    up:[['I’m all right. I’m up. Did I miss anything?','Goodness. It’s very dusty down there.','I found a pencil. So that’s something.'],['I’m up. I’m up. Which way is up?','I had a little lie-down. I didn’t choose to.','Please don’t do that again. I can see the biscuit tin from down there.'],['I SAW THE LIGHT! It was the LAMP!','Is this the library in the SKY? It’s very DUSTY!','I’m telling the OTHER librarians about you!']],
+    floor:['(A hand waves from behind the counter.)','(groaning)','(He’s having a little lie-down.)'],
+    patched:[['There. A few plasters and I’m good as new. Hello again.','I’ve patched myself up. I’m quite handy with glue.'],['I’ve used up all the plasters. ALL of them. So no more, please.','I taped my own glasses. I’ve had practice.'],['Look at me! I’m mostly TAPE!','I had to glue MYSELF! I’m not a BOOK!']],
+    sore:[['Don’t mind the lumps. What can I do for you?','It only hurts when I smile. So I’m smiling less.'],['Hands where I can see them. Hello.','You’ve not got anything behind your back, have you?'],['Oh no. It’s YOU. Hands EMPTY? Show me!','I’m wearing a BANDAGE because of you! …Hello.']],
+  });
   // what he brings up when he's rattled, by whatever upset him most: twitchy, then at the end of his tether
   const WHY={
     topple:['I heard something very large fall over. I’ve decided not to ask.','Was that the BOOKCASE? That sounded like the BOOKCASE!'],
@@ -125,7 +138,7 @@ const Repair=(()=>{
 
   /* ---------- his nerves: 0 is calm, 1 is as bad as it gets ---------- */
   // Every way of wrecking things winds him up a little, half of it wears off every 40 minutes, and mending something helps
-  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,bonk:.12,torn:.03,bites:.025,glass:.015,panes:.035,ham:.06,throw:.012,knock:.004},HALF=24e5;
+  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,bonk:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.1,ham:.06,throw:.012,knock:.004},HALF=24e5;
   const nerves=()=>{const q=SET.nerves;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/HALF)):0;};
   const level=(n=nerves())=>n<.28?0:n<.62?1:2;
   function rattle(k,n=1){
@@ -134,6 +147,54 @@ const Repair=(()=>{
     SET.nerves=o;saveSettings();if(SET.tab==='repair'&&!now&&!pokeT)D('deskMood','rest',v);
   }
   const ease=()=>D('deskMood','rest',nerves());
+
+  /* ---------- lumps and bruises (user, Dec 28): what a blow does to him, kept in SET.hurt ---------- */
+  // {m: marks [{id,k,x,y,s,r,at,p}], teeth: [when each went], tp: how many are patched, g: [left, right] lens (1 cracked, 2 gone), gat, gp, n: good hits, last}
+  // He patches himself up once you've left him alone for a bit, and everything heals by itself: marks in hours, glasses in a day, teeth in a day and a half
+  const LIFE={lump:216e5,scrape:252e5,bruise:36e6,eye:432e5},SPECS=864e5,TOOTH=1296e5,ALONE=45e3;let groggy=0,grogT=0,sayUp='';
+  function heal0(){
+    const h=SET.hurt;if(!h)return null;const t=Date.now();h.m=h.m.filter(q=>t-q.at<LIFE[q.k]&&q.at<=t+6e4);h.teeth=h.teeth.filter(a=>t-a<TOOTH);h.tp=Math.min(h.tp||0,h.teeth.length);if(h.g[0]+h.g[1]&&t-h.gat>SPECS){h.g=[0,0];h.gp=false;}
+    if(t-h.last>36e5)h.n=Math.min(h.n,1);if(!h.m.length&&!h.teeth.length&&!(h.g[0]+h.g[1]))return SET.hurt=null;return h;
+  }
+  const gaps=()=>{const h=SET.hurt;return h?h.teeth.length-(h.tp?1:0):0;};
+  function showHurt(){
+    if(!L3.ok)return;const h=heal0(),t=Date.now();if(!h){D('deskHurt',null);return;}const lumps=h.m.filter(q=>q.k==='lump');
+    D('deskHurt',{marks:h.m.map(q=>({id:q.id,k:q.k,x:q.x,y:q.y,s:q.s,r:q.r,p:!!q.p,v:Math.max(.05,Math.round((1-(t-q.at)/LIFE[q.k])*20)/20)})),band:!!h.band&&h.m.length>1,lost:h.teeth.length,fake:!!h.tp,lens:h.g,bent:Math.min(1,(h.g[0]+h.g[1])*.4),tape:!!h.gp});
+  }
+  // left alone for a minute, he sees to himself: plasters, tape round his glasses, and a false tooth that nearly fits
+  function patchUp(){
+    const h=heal0();if(!h||Date.now()-h.last<ALONE)return false;const raw=h.m.some(q=>!q.p)||h.teeth.length&&!h.tp||h.g[0]+h.g[1]&&!h.gp;if(!raw)return false;
+    for(const q of h.m)q.p=true;if(h.teeth.length)h.tp=1;if(h.g[0]+h.g[1])h.gp=true;if(h.m.length>=4)h.band=true;saveSettings();return true;
+  }
+  function mark(h,k,x,y,s=1){
+    const t=Date.now(),near=h.m.find(q=>q.k===k&&Math.hypot(q.x-x,q.y-y)<.045);if(near){near.s=Math.min(1.45,near.s+.18);near.at=t;near.p=false;return;}
+    h.m.push({id:uid(),k,x:+x.toFixed(3),y:+y.toFixed(3),s:+s.toFixed(2),r:+(Math.random()*1.2-.6).toFixed(2),at:t});while(h.m.length>8)h.m.shift();
+  }
+  // Something you threw has hit him. i: {kind, f (how hard), head, x, y (from the middle of his head)}. Says how he takes it:
+  // 'soft', 'knock' (a bonk), 'stagger' (he sees stars) or 'fall' (over he goes), and what came off
+  function struck(i){
+    const t=performance.now(),busy=!!(now||fixing);bonkT=t;if(i.kind==='pillow'||i.f<.12){if(!busy)react('soft',['miffed','miffed','miffed']);return{how:'soft'};}
+    groggy=groggy*Math.pow(.5,(t-grogT)/6000)+i.f;grogT=t;const lv0=level(),good=i.f>.38,fall=!busy&&(i.f>=.82||groggy>=1.65),out={how:fall?'fall':i.f>.62||groggy>1.15?'stagger':'knock'};
+    Stats.wreck('bonk');sfx('eek',lv0?.7:.35);if(fall){groggy=0;Stats.wreck('kod');}
+    if(good||fall){
+      const h=heal0()||(SET.hurt={m:[],teeth:[],tp:0,g:[0,0],gat:0,n:0,last:0}),s=Math.abs(i.x)<.012?(Math.random()<.5?-1:1):Math.sign(i.x),r=()=>Math.random();h.n++;h.last=Date.now();h.band=false;
+      const lens=()=>{const k=h.g[s>0?1:0]<=h.g[s>0?0:1]?(s>0?1:0):(s>0?0:1);if(h.g[k]>=2||h.g[k]&&h.g[0]+h.g[1]<2&&r()<.6)return;h.g=h.g.slice();h.g[k]++;h.gat=h.last;h.gp=false;out.specs=true;},tooth=()=>{if(h.teeth.length>=5)return;h.teeth.push(h.last);out.tooth=(out.tooth||0)+1;},lump=()=>mark(h,'lump',s*(.03+Math.min(.055,Math.abs(i.x)*.5)+r()*.012),.142+r()*.022,.7+Math.min(.5,i.f*.35)),face=()=>r()<.5?mark(h,'scrape',s*(.098+r()*.02),-.03-r()*.035,.8+r()*.4):mark(h,'bruise',s*(.1+r()*.02),-.045-r()*.035,.9+r()*.3);
+      if(i.head){
+        if(i.y>.07)lump();else if(i.y>-.055){if(i.f>.6&&!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);else face();if(i.f>.6||h.n>1)lens();}else if(i.f>.6&&(h.n>1||i.f>.95))tooth();else face();
+        // (a few good ones and it all starts to show, wherever they land)
+        if(h.n>=2&&!(h.g[0]+h.g[1]))lens();if(h.n>=3&&!h.teeth.length)tooth();if(h.n>=2&&!h.m.some(q=>q.k==='lump'))lump();if(h.n>5&&r()<.3)tooth();
+      }
+      if(fall){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
+      if(out.tooth)Stats.wreck('teeth',out.tooth);saveSettings();showHurt();
+    }
+    if(busy)return out;
+    if(fall){clearTimeout(pokeT);pokeT=0;setSay(i.head?pick('knock',LINES.knock,2):pick('oof',LINES.oof,2));sayUp=out.tooth&&r1()?'tooth':out.specs&&r1()?'specs':'up';setTimeout(()=>{if(SET.tab==='repair'&&Lib3D.deskDown()&&!now)setSay(pick('floor'));},900);return out;}
+    const st=out.how==='stagger';react(out.tooth?'tooth':out.specs?'specs':st&&i.head?'hurt':i.head?'knock':'oof',i.head?(st?['dizzy','dizzy','dizzy']:['wince','ouch','ouch']):['winded','winded','winded'],st?2300:1500);return out;
+  }
+  const r1=()=>Math.random()<.6;
+  // he can't say his S's with a gap in his teeth (but he can read a book's title out properly)
+  const lisp=t=>!gaps()||t[0]==='('?t:t.split(/(“[^”]*”)/).map(p=>p[0]==='“'?p:p.replace(/ss/g,'th').replace(/SS/g,'TH').replace(/s(?!h)/g,'th').replace(/S(?!H|h)(?=[A-Z’!?.,…]|$)/g,'TH').replace(/S(?!H|h)/g,'Th').replace(/c(?=[eiy])/g,'th').replace(/tth/g,'tth')).join('');
+  const setSay=t=>{say=lisp(t);const p=$('#rpSay');if(p)p.textContent=say;};
   const used={};
   // a random line, but not one you've just heard
   function pick(k,a=LINES[k],lv=level()){if(Array.isArray(a[0])&&a===LINES[k]){a=a[lv];k+=lv;}const u=used[k]=used[k]||[];let c=a.map((_,i)=>i).filter(i=>!u.includes(i));if(!c.length){u.length=0;c=a.map((_,i)=>i);}const i=c[Math.random()*c.length|0];u.push(i);while(u.length>a.length-1)u.shift();return a[i];}
@@ -155,11 +216,12 @@ const Repair=(()=>{
   const broken=()=>BOOKS.filter(isDamaged).sort((a,b)=>severity(b)-severity(a));
   function render(v){
     if(now&&$('#rpDlg'))return;          // he's busy: leave the scene alone
+    const better=away&&L3.ok&&patchUp();showHurt();
     if(SET.wreck&&L3.ok&&away&&!fixing){away=false;setTimeout(()=>rescue('room'),0);}
     const pn=SET.panes&&L3.ok?(SET.panes.p||[]).length||1:0;
     const un=L3.ok&&!pn?Lib3D.untidy().n:0;shown=un;
     const l=broken(),key=l.length||pn?'hello':'clean',lv=level(),came=away;away=!L3.ok;
-    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=w?WHY[q.why][lv-1]:pick(key);saidFor=key;}
+    if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=lisp(better?pick('patched'):SET.hurt&&came&&Math.random()<.45?pick('sore'):w?WHY[q.why][lv-1]:pick(key));saidFor=key;}
     v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${un===1?'One thing':un+' things'} out of place</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
     if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
@@ -168,6 +230,7 @@ const Repair=(()=>{
   // how much of the screen he has to himself
   const insets=()=>{const h=$('#view .hdr'),p=$('#rpPan')||$('#rpDlg');return[h?h.getBoundingClientRect().bottom-14:70,p?innerHeight-p.getBoundingClientRect().top+4:240];};
   function click(t){
+    if(t.closest('[data-rp=new]')&&!now&&L3.ok&&Lib3D.deskDown()){setSay(pick('floor'));return true;}
     const f=t.closest('[data-fix]');if(f){visit(book(f.dataset.fix));return true;}
     if(t.closest('[data-rp=new]')){fetchNew();return true;}
     if(t.closest('[data-rp=mess]')){if(Lib3D.untidy().home)rescue('nook');else{Lib3D.tidyUp();react('tidied',['nod','greet','greet']);}return true;}
@@ -183,13 +246,14 @@ const Repair=(()=>{
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
     if(ev==='dodge'||ev==='slam'){rattle('ham');if(ev==='dodge')sfx('eek',.7);if(now)return;react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
+    if(ev==='up'){if(SET.tab==='repair'&&!now){react(sayUp||'up',['dizzy','dizzy','dizzy'],2600);sayUp='';}return;}
     if(ev==='poke')react('poke',['nod','startled','poked']);
   }
   // `faces`: what he does about it when he's calm, twitchy, and past caring
-  function react(key,faces){const lv=level();D('deskMood',faces[lv]);sfx('mumble',[1,1.2,1.35][lv]);say=pick(key);const p=$('#rpSay');if(p)p.textContent=say;later(1500);}
+  function react(key,faces,ms=1500){const lv=level();D('deskMood',faces[lv]);sfx('mumble',[1,1.2,1.35][lv]);setSay(pick(key));later(ms);}
   // a book was put down on his counter. If it's hurt he gets to work on it; false means ask again in a moment
   function give(b){
-    if(!b||SET.tab!=='repair')return true;if(now)return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine',['study','peer','peer']);return true;}   // (not when you've just hit him with it)
+    if(!b||SET.tab!=='repair')return true;if(now||Lib3D.deskDown())return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine',['study','peer','peer']);return true;}   // (not when you've just hit him with it)
     visit(b,true);return true;
   }
   // somebody has picked up his hammer
@@ -201,7 +265,7 @@ const Repair=(()=>{
   const wait=(ms,me)=>new Promise((ok,no)=>{const t0=performance.now();(function f(){if(me!==run)return no(gone);if(fast||performance.now()-t0>=ms)return ok();setTimeout(f,40);})();});
   // type a line out while he talks. A tap finishes the line, and the next tap (or a few seconds) moves on
   function speak(text,me,o={}){
-    return new Promise((ok,no)=>{
+    text=lisp(text);return new Promise((ok,no)=>{
       const p=$('#rpTxt'),nx=$('#rpNext');if(!p){return me!==run?no(gone):ok();}
       p.className='rtx'+(o.cls?' '+o.cls:'');nx.style.opacity=0;let i=0,done=false,tm,due=performance.now();
       const fin=()=>{clearTimeout(tm);tapped=null;D('deskTalk',false);me!==run?no(gone):ok();};
@@ -218,7 +282,7 @@ const Repair=(()=>{
   async function heal(b){b.damage=null;b.coverDmg='';b.fixes=(b.fixes||0)+1;await saveBook(b);Stats.wreck('fixed');if(R.edge&&R.edge.id===b.id)R.edge=null;}
   // his panel while he's busy with something. Tap it to move him along
   function panel(){const pan=$('#rpPan');if(pan)pan.remove();$('#view').append(el(`<div class="rpan rdlg" id="rpDlg" role="log"><div class="rnm">${NAME}</div><button class="rskip" data-rp="skip">Skip</button><p class="rtx" id="rpTxt"></p><span class="rnx" id="rpNext" style="opacity:0">▾</span></div>`));l3Insets();}
-  const ready=async me=>{if(L3.ok){for(let i=0;i<100&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;};
+  const ready=async me=>{if(L3.ok){for(let i=0;i<180&&!Lib3D.deskReady();i++)await new Promise(r=>setTimeout(r,50));}if(me!==run)throw gone;};
   const nar=t=>t[0]==='(',narrate=t=>{const p=$('#rpTxt'),n=$('#rpNext');if(p){p.className='rtx nar';p.textContent=t;}if(n)n.style.opacity=0;};
   const NOISE=[[/saw/,'saw'],[/glue|tape/,'squish'],[/humming/,'hum'],[/brush|smooth/,'brush'],[/sneez/,'sneeze']];
   function noise(w){if(/whisper/.test(w)){[0,160,300,520,640].forEach(d=>setTimeout(()=>sfx('mumble',.8),d));return;}const q=NOISE.find(([r])=>r.test(w));sfx(q?q[1]:'hammer');}
@@ -263,7 +327,7 @@ const Repair=(()=>{
       else if(me+1<run||!now){/* he was left in the middle of it: the book stays as it was unless it had been mended */}
     }
   }
-  function finish(msg,o,after){now=null;tapped=null;$('#rpDlg')?.remove();D('deskBook',null);const n=broken().length;say=pick(after||(n?'more':'rest'));saidFor=n?'hello':'clean';window.render();if(msg)toast(msg,o);}
+  function finish(msg,o,after){now=null;tapped=null;$('#rpDlg')?.remove();D('deskBook',null);const n=broken().length;say=lisp(pick(after||(n?'more':'rest')));saidFor=n?'hello':'clean';window.render();if(msg)toast(msg,o);}
 
   /* ---------- a new book ---------- */
   // You ask, choose a file, and he reaches under the counter for it. (The file picker only opens straight from a tap, so it comes first.)
@@ -303,7 +367,7 @@ const Repair=(()=>{
   /* ---------- to the rescue ---------- */
   // The bookcase is down, or the window's broken: he panics, runs over and puts it right (dash.js), and you go with him.
   let fixing='',after=null,tidyOnly=false;
-  const crn=t=>{let e=$('#crn');if(!t){if(e){e.classList.add('out');setTimeout(()=>e.remove(),220);}return;}if(!e||e.classList.contains('out')){e&&e.remove();e=el(`<div id="crn" role="status"><div class="rnm">${NAME}</div><p></p></div>`);document.body.append(e);}const p=$('p',e);p.className=t[0]==='('?'nar':'';p.textContent=t;};
+  const crn=t=>{if(t)t=lisp(t);let e=$('#crn');if(!t){if(e){e.classList.add('out');setTimeout(()=>e.remove(),220);}return;}if(!e||e.classList.contains('out')){e&&e.remove();e=el(`<div id="crn" role="status"><div class="rnm">${NAME}</div><p></p></div>`);document.body.append(e);}const p=$('p',e);p.className=t[0]==='('?'nar':'';p.textContent=t;};
   const mutter=(n=5,p=1.3)=>{for(let i=0;i<n;i++)setTimeout(()=>sfx('mumble',p),i*95);};
   async function rescue(area){
     if(fixing||now||!L3.ok||(area==='room'?!SET.wreck:!SET.panes&&!Lib3D.untidy().n))return;if(window.Hearth&&SET.sceneSound)Hearth.unlock();
@@ -329,5 +393,5 @@ const Repair=(()=>{
     if(SET.wreck&&L3.ok)after=b.id;   // (the bookcase first)
     goTab('repair');setTimeout(()=>{if(SET.tab==='repair'&&!R.open&&!fixing)visit(book(b.id));},350);
   }
-  return{render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,rescue,dashed,tookHammer,fixing:()=>fixing,rattle,nerves,level,bringUp,lines:k=>LINES[k],busy:()=>!!now};
+  return{struck,patchUp,showHurt,lisp,render,click,scene,leave,visit,give,bring,insets,label,kinds,severity,script,rescue,dashed,tookHammer,fixing:()=>fixing,rattle,nerves,level,bringUp,lines:k=>LINES[k],busy:()=>!!now};
 })();

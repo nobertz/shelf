@@ -341,6 +341,12 @@ const Snd = {
     else if (kind === 'whoosh') this.swish();
     else if (kind === 'whack') { this.tone(t, .2, 190, 62, .34 * k); this.tone(t, .09, 900, 860, .05 * k, null, 'triangle'); this.noise(this.white, t, .05, 'bandpass', 1300, .9, .5 * k, .001); this.noise(this.brown, t, .16, 'lowpass', 420, .8, .8 * k, .001); }
     else if (kind === 'thud') this.thud(Math.min(1.4, k));
+    // things hitting Cornelius: a hollow coconut knock, the wind going out of him, a tooth on the counter, a cracked lens, and little birds
+    else if (kind === 'bonk') { const f = 430 - 70 * k + r() * 50; this.tone(t, .16, f * 1.5, f, .3 * (.5 + k * .5)); this.tone(t, .07, f * 3.1, f * 2.6, .07, null, 'triangle'); this.noise(this.brown, t, .09, 'bandpass', 520, 1.1, .5 * k, .001); if (k > .6) { this.tone(t + .015, .34, 150, 66, .3 * k); this.tone(t + .05, .4, 700, 1050, .025 * k, null, 'triangle'); } }
+    else if (kind === 'oof') { this.tone(t, .16, 128, 58, .34 * k); this.noise(this.brown, t, .14, 'lowpass', 480, .8, .7 * k, .002); this.noise(this.white, t + .04, .26, 'bandpass', 820, 1.6, .16, .05); this.tone(t + .04, .2, 250, 150, .09, null, 'sawtooth'); }
+    else if (kind === 'tink') { const f = 2700 + r() * 700; this.tone(t, .12, f, f * .99, .03 + .05 * k, null, 'triangle'); this.tone(t, .05, f * 2.2, f * 2.2, .02 * k); }
+    else if (kind === 'specs') { this.noise(this.white, t, .03, 'highpass', 3200, .8, .3, .001); for (let i = 0; i < 6; i++) { const a = t + .01 + Math.pow(r(), 1.4) * .26, f = 2600 + r() * 2600; this.tone(a, .05 + r() * .05, f, f * .98, .03, null, 'triangle'); } }
+    else if (kind === 'birds') { for (let i = 0; i < 7; i++) { const a = t + .1 + i * .2 + r() * .05, f = 2100 + (i % 3) * 330 + r() * 120; this.tone(a, .07, f, f * 1.25, .026, null, 'sine'); this.tone(a + .08, .06, f * 1.22, f * .96, .022, null, 'sine'); } }
     else if (kind === 'step') { this.tone(t, .07, 120, 62, .2); this.noise(this.brown, t, .05, 'lowpass', 700, .7, .45, .001); }
     else if (kind === 'poof') { const n = this.noise(this.white, t, .7, 'lowpass', 900, .6, .32, .03); n.fl.frequency.setValueAtTime(1500, t); n.fl.frequency.exponentialRampToValueAtTime(240, t + .6); }
     else if (kind === 'tap') { const f = 240 + r() * 90; this.tone(t, .1, f, f * .5, .24); this.tone(t, .07, f * 7.6, f * 7.2, .03, null, 'triangle'); this.noise(this.white, t, .035, 'bandpass', 1500, 1.2, .3, .001); }
