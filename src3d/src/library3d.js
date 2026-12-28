@@ -626,7 +626,7 @@ function onUp(e) {
   if (p.desk && p.mode === 'pending') { ray.setFromCamera((screenToNdc(e.clientX, e.clientY), ndc), R.camera); R.cb.onDesk && R.cb.onDesk(touches(R.desk.head) ? 'poke' : 'tap'); return; }
   if (p.mode === 'pending') {
     if (e.type === 'pointercancel') return;
-    if (p.heap) { screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); const a = p.any && p.any.kind === 'book' && p.any.d < 900 ? p.any.ref : pickBook(e.clientX, e.clientY); if (a && a.state === 'loose') { R.cb.onOpen && R.cb.onOpen(a.id); return; } screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); Quake.pokeHeap(R, ray); }
+    if (p.heap) { screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); const a = p.any && p.any.d < 900 ? p.any.kind === 'book' ? p.any.ref : null : pickBook(e.clientX, e.clientY); /* (a board in front of a book is what you tapped, not the book behind it) */ if (a && a.state === 'loose') { R.cb.onOpen && R.cb.onOpen(a.id); return; } screenToNdc(e.clientX, e.clientY); ray.setFromCamera(ndc, R.camera); Quake.pokeHeap(R, ray); }
     else if (p.book) R.cb.onOpen && R.cb.onOpen(p.book.id);
     else if (p.any && p.any.kind === 'thing') { R.cb.onTouchWood && R.cb.onTouchWood(); Things.poke(R, p.any.ref); wake(1500); }
     else if (p.top) { R.cb.onTouchWood && R.cb.onTouchWood(); Quake.pokeTop(R, p.top, worldAt(e.clientX, e.clientY, .1).x); }

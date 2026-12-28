@@ -45,13 +45,36 @@ const TAPS = 26;
 export function hit(R, D, i, f, y, hook, hold, tap) {
   const k = D.racks[i]; if (k.ph !== 'up') return false; k.loose = Math.max(0, k.loose - Math.max(0, R.time - k.at - REST) / MEND); k.at = R.time; if (!k.loose) k.tough = rnd(.88, 1.15); k.loose = Math.min(hold ? .92 : 2, k.loose + (tap ? (1 + Math.max(0, tap - 1) * .55) / TAPS / (k.tough || 1) : Math.min(.34, .3 * f))); k.v += clamp(f * .55, .06, .6);
   hook.say('knock', clamp(f, .3, 1.4)); hook.say('rattle', clamp(f, .3, 1)); if (k.loose > .5) hook.say('creak', clamp(k.loose, .3, 1));
-  let n = tap ? +(Math.random() < (tap > 2 ? .35 : .06) + .22 * k.loose) : f > .3 ? 1 + Math.floor(Math.random() * 2.4 * f) : 0; for (const t of k.free.filter(t => t.state === 'home').sort((a, b) => Math.abs(a.at.y - y) + Math.random() * .4 - Math.abs(b.at.y - y) - Math.random() * .4)) { if (n-- <= 0) break; out(R, k, t, .5 + f * .4, hook); }
+  // the books nearest the knock rock on their front edges: most settle back, and some go over (user, Dec 28: they used to fly off oddly)
+  let n = tap ? +(Math.random() < (tap > 2 ? .4 : .08) + .24 * k.loose) : f > .3 ? 1 + Math.floor(Math.random() * 2.4 * f) : 0, m = tap ? 1 + Math.floor(Math.random() * (1.5 + tap)) : 2 + Math.floor(Math.random() * 3);
+  for (const t of k.free.filter(t => t.state === 'home').sort((a, b) => Math.abs(a.at.y - y) + Math.random() * .4 - Math.abs(b.at.y - y) - Math.random() * .4)) { if (n > 0) { n--; rock(k, t, hook, rnd(1.04, tap ? 1.3 : 1.2 + .3 * Math.min(f, 1.5))); } else if (m-- > 0) rock(k, t, hook, rnd(.25, .7)); else break; }
   if (k.loose >= 1) { k.ph = 'going'; k.t = 0; k.v = .1; k.a = Math.min(k.a, .03); hook.creak(k); return false; } return true;
 }
 const v1 = V(0, 0, 0), v2 = V(0, 0, 0), q1 = new THREE.Quaternion(), UP = V(0, 1, 0);
 // one book comes out of its shelf, as fast as the shelf is moving there and a bit more
 function out(R, k, t, push, hook) {
-  if (t.state !== 'home') return; v1.copy(t.at).applyQuaternion(k.g.quaternion); v2.copy(k.axis).multiplyScalar(k.v).cross(v1); const far = Math.random() < .4, lv = V(v2.x - k.s * (.1 + Math.random() * .45), v2.y + (far ? .6 : .1), v2.z + push * (far ? 2 + Math.random() : .7)); hook.T.take(R, t); const b = hook.T.loosen(R, t, hook.dir(lv), V(rnd() * 5, rnd() * 3, rnd() * 5)); b.collisionFilterMask = hook.T.SPILT; hook.wake(2500);   // (no invisible edges for these: what doesn't fit on the counter slides off it)
+  if (t.state !== 'home') return; t.tt = null; v1.copy(t.at).applyQuaternion(k.g.quaternion); v2.copy(k.axis).multiplyScalar(k.v).cross(v1); const far = Math.random() < .4, lv = V(v2.x - k.s * (.1 + Math.random() * .45), v2.y + (far ? .6 : .1), v2.z + push * (far ? 2 + Math.random() : .7)); hook.T.take(R, t); const b = hook.T.loosen(R, t, hook.dir(lv), V(rnd() * 5, rnd() * 3, rnd() * 5)); b.collisionFilterMask = hook.T.SPILT; hook.wake(2500);   // (no invisible edges for these: what doesn't fit on the counter slides off it)
+}
+
+// A book knocked on rocks forward on its front bottom edge, the way the big bookcase's do: it slides a little further out each time, and
+// either falls back into place or tips over the edge of the shelf, and only then does the physics take over, at the speed it was going
+const LIP = -.015, SPILL = .62, G = 26;     // LIP: the front of a shelf, in the shelf's own metres. G: the physics' gravity (in the room's units)
+const size = (t, hook) => { const T = t.tt, hy = t.half.y / hook.K, hz = t.half.z / hook.K, pz = Math.min(LIP, t.at.z + hz + T.zo); return { hy, hz, h: 2 * hy, d: 2 * hz, pz, e: pz - t.at.z - T.zo, A: 1.5 * G / hook.K / (4 * hy * hy + 4 * hz * hz) }; };
+// k: how hard, compared with just enough to tip it over from where it stands
+function rock(k, t, hook, f) {
+  if (t.state !== 'home') return; const T = t.tt = t.tt || { a: 0, w: 0, zo: 0 }, hz = t.half.z / hook.K; T.zo = Math.min(T.zo + rnd(.004, .014), Math.max(0, LIP - t.at.z - hz + .6 * hz));   // (it never hangs out so far that it can't stay up)
+  const { h, e, A } = size(t, hook), need = Math.sqrt(2 * A * Math.max(0, Math.sqrt(h * h + 4 * e * e) - h)); T.w = Math.max(T.w, 0) + need * f; hook.wake(1500);
+}
+function teeter(R, k, t, dt, hook) {
+  const T = t.tt; if (!T) return; if (t.state !== 'home') { t.tt = null; return; } const { hy, h, pz, e, A } = size(t, hook), lean = k.a * Math.cos(INWARD), n = Math.max(1, Math.ceil(dt * 240)), s = dt / n;
+  if (T.a || T.w || lean > .05) for (let i = 0; i < n; i++) { const a = T.a + lean; T.w += (A * (h * Math.sin(a) - 2 * e * Math.cos(a)) - .5 * T.w) * s; T.a += T.w * s; if (T.a <= 0) { T.a = 0; if (T.w < -.7 && Math.random() < .5) hook.say('tock', .12); T.w = T.w < -.35 ? -T.w * .26 : 0; } }
+  // turned about the shelf's front edge (or its own, if it hasn't slid that far yet)
+  const c = Math.cos(T.a), sn = Math.sin(T.a), oz = t.at.z + T.zo - pz, ry = hy * c - oz * sn, rz = hy * sn + oz * c;
+  t.grp.position.set(t.at.x, t.at.y - hy + ry, pz + rz); t.grp.quaternion.copy(t.turn).multiply(q1.setFromAxisAngle(v1.set(1, 0, 0), T.a)); if (T.a || T.w) hook.wake(300);
+  if (T.a < SPILL) return;
+  // over it goes
+  const w = T.w; k.g.updateMatrixWorld(true); v1.copy(t.grp.position).applyQuaternion(k.g.quaternion); v2.copy(k.axis).multiplyScalar(k.v).cross(v1); const lv = V(0, -w * rz, w * ry).applyQuaternion(k.g.quaternion).add(v2), av = V(w, 0, 0).applyQuaternion(k.g.quaternion); t.tt = null;
+  hook.T.take(R, t); const b = hook.T.loosen(R, t, hook.dir(lv), hook.dir(av).divideScalar(hook.K).add(V(rnd() * .4, rnd() * .4, rnd() * .4))); b.collisionFilterMask = hook.T.SPILT; hook.wake(2500);
 }
 
 /* ---------------- to pieces ---------------- */
@@ -121,7 +144,7 @@ export function load(R, D, d, hook) {
 
 /* ---------------- putting it back together ---------------- */
 const done = k => { k.frame.visible = true; for (const t of k.planks) if (t.state === 'home') { t.grp.visible = false; if (t.stump) crook(t, k, 0); } };
-function shelve(k) { k.g.attach(k.books); k.books.position.set(0, 0, 0); k.books.quaternion.identity(); k.books.scale.setScalar(1); for (const { n, m } of k.slots) k.books.setMatrixAt(n, m); k.books.instanceMatrix.needsUpdate = true; k.rest = k.keep = null; Object.assign(k, { ph: 'up', a: 0, v: 0, loose: 0, met: false, was: -1, home: 0 }); }
+function shelve(k) { for (const t of k.free) if (t.tt) { t.tt = null; if (t.state === 'home') { t.grp.position.copy(t.at); t.grp.quaternion.copy(t.turn); } } k.g.attach(k.books); k.books.position.set(0, 0, 0); k.books.quaternion.identity(); k.books.scale.setScalar(1); for (const { n, m } of k.slots) k.books.setMatrixAt(n, m); k.books.instanceMatrix.needsUpdate = true; k.rest = k.keep = null; Object.assign(k, { ph: 'up', a: 0, v: 0, loose: 0, met: false, was: -1, home: 0 }); }
 // at once, as if he'd done it while you weren't looking
 export function whole(R, D, hook) { if (D.job) { const f = D.job.end; stopWork(R, D, hook); f && f(false); } for (const k of D.racks) { if (k.ph === 'up' || k.ph === 'going') continue; for (const t of all(k)) if (!t.outside) hook.T.putHome(R, t); done(k); shelve(k); } }
 const spot = k => k.s * .34;
@@ -150,10 +173,11 @@ const solid = (k, hook, on) => hook.moved(k, v1.set(0, TALL / 2, -DEEP / 2 - .1)
 export function tick(R, D, dt, hook) {
   for (const k of D.racks) {
     k.t += dt; if (k.ph === 'up') { for (const t of k.planks) if (t.state === 'home' && t.grp.visible) t.grp.visible = false;
+      for (const t of k.free) if (t.tt) teeter(R, k, t, dt, hook);
       if (k.a || k.v) { const st = 70 * (1 - .6 * Math.min(1, k.loose)); k.v += (-st * k.a - 3.2 * k.v) * dt; k.a += k.v * dt; if (k.a < 0) { k.a = 0; if (k.v < -.12) hook.say('knock', Math.min(1, -k.v)); k.v = k.v < -.12 ? -k.v * .28 : 0; } if (k.a < .0008 && Math.abs(k.v) < .02) k.a = k.v = 0; hook.wake(200); }
     } else if (k.ph === 'going') {
       hook.wake(800); const n = Math.max(1, Math.ceil(dt / .008)); for (let j = 0; j < n; j++) { k.v += 4.6 * Math.sin(k.a + .03) * dt / n; k.a += k.v * dt / n; }
-      for (const t of k.free) if (t.state === 'home' && k.a > .1 && Math.random() < dt * (3 + 26 * k.a)) out(R, k, t, .25, hook);
+      for (const t of k.free) { if (t.state === 'home' && k.a > .08 && !(t.tt && t.tt.w > 0) && Math.random() < dt * (3 + 26 * k.a)) rock(k, t, hook, rnd(.5, 1.2)); if (t.tt) teeter(R, k, t, dt, hook); }
       if (k.a > .285 && !k.met) { k.met = true; hook.meet(k); }
       if (k.a >= END) { k.a = END; k.g.quaternion.setFromAxisAngle(k.axis, k.a); hook.boom(k); dust(k, D); burst(R, D, k, hook); hook.broke(); }
     } else if (k.ph === 'mending') { if (k.a) { k.a = Math.max(0, k.a - dt * .12); for (const t of k.planks) if (t.stump) crook(t, k, sm(k.a / LEAN)); k.g.quaternion.setFromAxisAngle(k.axis, k.a); k.g.updateMatrixWorld(true); draw(k); } }
