@@ -149,6 +149,13 @@ function bookGeo() {   // 1 × 1 × 1, spine facing +z, standing on its bottom e
   const o = pos.length / 3; for (const [x, z] of [[-.4, 0], [.4, 0], [.4, .9], [-.4, .9]]) { pos.push(x, .985, z); att.push(2); } idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
   _bk = new THREE.BufferGeometry(); _bk.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); _bk.setAttribute('g', new THREE.Float32BufferAttribute(att, 1)); _bk.setIndex(idx); _bk.computeVertexNormals(); return _bk;
 }
+// the same book with a back, a bottom and its pages, for one that can leave the shelf
+let _wb; export function wholeBook() {
+  if (_wb) return _wb; const b = bookGeo(), pos = [...b.attributes.position.array], att = [...b.attributes.g.array], idx = [...b.index.array]; const quad = (g, ...p) => { const o = pos.length / 3; for (const q of p) { pos.push(...q); att.push(g); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }, e = .003;
+  for (const [y, s] of [[0, -1], [1, 1]]) { const f = (Y, x, z0, z1) => { const p = [[-x, Y, z1], [x, Y, z1], [x, Y, z0], [-x, Y, z0]]; return s > 0 ? p : p.reverse(); }; quad(0, ...f(y, .5, 0, .93)); quad(2, ...f(y + s * e, .4, .01, .9)); }
+  quad(0, [.5, 0, 0], [-.5, 0, 0], [-.5, 1, 0], [.5, 1, 0]); quad(2, [.4, .012, -e], [-.4, .012, -e], [-.4, .988, -e], [.4, .988, -e]);
+  _wb = new THREE.BufferGeometry(); _wb.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); _wb.setAttribute('g', new THREE.Float32BufferAttribute(att, 1)); _wb.setIndex(idx); _wb.computeVertexNormals(); return _wb;
+}
 export function leatherMat() {
   if (_bkM) return _bkM; _bkM = new THREE.MeshStandardMaterial({ roughness: .55, envMap: _env, envMapIntensity: .5 });
   _bkM.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float g; varying float vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = g;');

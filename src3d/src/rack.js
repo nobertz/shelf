@@ -3,7 +3,7 @@
 // against the counter until he has got out from under it and heaved it up again (knock.js acts that out).
 // In metres, inside the Desk's group. The rooms use this, so it can't import things.js: `hook` brings what it needs from there.
 import * as THREE from 'three';
-import { bookRows } from './room.js';
+import { bookRows, wholeBook } from './room.js';
 import { mergeAll } from './foliage.js';
 import { make } from './props.js';
 
@@ -23,7 +23,7 @@ export function build(G, { mesh, caseM }) {
 }
 const M = new THREE.Matrix4(), C = new THREE.Color(), NIL = new THREE.Matrix4().makeScale(0, 0, 0);
 export function props(R, D) {
-  for (const k of D.racks) { for (const [n, [x, y, z, w, h, d]] of k.pick) { const b = new THREE.InstancedMesh(k.books.geometry, k.books.material, 1); k.books.getColorAt(n, C); b.setMatrixAt(0, M.identity()); b.setColorAt(0, C); b.position.set(x, y, z - d); b.scale.set(w, h, d); b.castShadow = b.receiveShadow = true; k.g.add(b); k.books.setMatrixAt(n, NIL); k.free.push(make(R, k.g, [b], { kind: 'book', area: 'desk', mass: .7, shelf: k.i + 1 })); } k.books.instanceMatrix.needsUpdate = true; }
+  for (const k of D.racks) { for (const [n, [x, y, z, w, h, d]] of k.pick) { const b = new THREE.InstancedMesh(wholeBook(), k.books.material, 1); k.books.getColorAt(n, C); b.setMatrixAt(0, M.identity()); b.setColorAt(0, C); b.position.set(x, y, z - d); b.scale.set(w, h, d); b.castShadow = b.receiveShadow = true; k.g.add(b); k.books.setMatrixAt(n, NIL); k.free.push(make(R, k.g, [b], { kind: 'book', area: 'desk', mass: .7, shelf: k.i + 1 })); } k.books.instanceMatrix.needsUpdate = true; }
 }
 export const down = D => D.racks.some(k => k.ph !== 'up');
 export const falling = D => D.racks.some(k => k.ph === 'going');
@@ -40,7 +40,7 @@ export function hit(R, D, i, f, y, hook, hold) {
 const v1 = V(0, 0, 0), v2 = V(0, 0, 0), q1 = new THREE.Quaternion(), UP = V(0, 1, 0);
 // one book comes out of its shelf, as fast as the shelf is moving there and a bit more
 function out(R, k, t, push, hook) {
-  if (t.state !== 'home') return; v1.copy(t.at).applyQuaternion(k.g.quaternion); v2.copy(k.axis).multiplyScalar(k.v).cross(v1); const far = Math.random() < .6, lv = V(v2.x - k.s * (.1 + Math.random() * .45), v2.y + (far ? .6 : .1), v2.z + push * (far ? 2 + Math.random() : .7)); hook.T.take(R, t); const b = hook.T.loosen(R, t, hook.dir(lv), V(rnd() * 5, rnd() * 3, rnd() * 5)); b.collisionFilterMask = hook.T.ALL & ~hook.T.RACK & ~hook.T.SIDES; hook.wake(2500);
+  if (t.state !== 'home') return; v1.copy(t.at).applyQuaternion(k.g.quaternion); v2.copy(k.axis).multiplyScalar(k.v).cross(v1); const far = Math.random() < .4, lv = V(v2.x - k.s * (.1 + Math.random() * .45), v2.y + (far ? .6 : .1), v2.z + push * (far ? 2 + Math.random() : .7)); hook.T.take(R, t); const b = hook.T.loosen(R, t, hook.dir(lv), V(rnd() * 5, rnd() * 3, rnd() * 5)); b.collisionFilterMask = hook.T.SPILT;   // (no invisible edges for these: what doesn't fit on the counter slides off it) hook.wake(2500);
 }
 
 /* ---------------- every frame ---------------- */

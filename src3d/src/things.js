@@ -12,7 +12,7 @@ export const RACK = 16, SIDES = PANE, BACKSTOP = 32;   // (the shelves behind Co
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a = -1, b = 1) => a + Math.random() * (b - a), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const v3 = V(0, 0, 0), q4 = new THREE.Quaternion(), s3 = V(1, 1, 1);
 const say = (R, kind, k = 1) => R.cb.onThump && R.cb.onThump(kind, k);
-export const ALL = 1 | 2 | SOLID | PANE | RACK | BACKSTOP;
+export const ALL = 1 | 2 | SOLID | PANE | RACK | BACKSTOP, KERB = 64, SPILT = 1 | 2 | SOLID | KERB;
 
 /* ---------------- what there is ---------------- */
 export const list = R => R.things || [];
@@ -21,9 +21,11 @@ export const awake = R => list(R).some(t => t.state === 'back' || t.body && t.bo
 export const areaOf = p => p.x < -6.2 ? 'nook' : p.x > 6.2 ? 'desk' : 'room';
 
 /* ---------------- letting go ---------------- */
+// (one plain box round a lamp would leave its foot in the air when it lies down.) parts: half sizes, and where from its middle
+const solidParts = (t, b) => { for (const [x, y, z, ox, oy, oz] of t.parts) b.addShape(new CANNON.Box(new CANNON.Vec3(x * K, y * K, z * K)), new CANNON.Vec3(ox * K, oy * K, oz * K)); };
 export function loosen(R, t, vel, ang) {   // it's in the scene by now (see `take`)
   if (t.body) R.world.removeBody(t.body); const h = t.half, body = new CANNON.Body({ mass: t.mass, material: R.physMat, linearDamping: t.soft ? .2 : .06, angularDamping: t.soft ? .45 : .2, allowSleep: true, sleepSpeedLimit: .3, sleepTimeLimit: .5, collisionFilterMask: ALL });
-  if (t.shapes) for (const [x, y, z, at] of t.shapes) body.addShape(new CANNON.Box(new CANNON.Vec3(x * K, y * K, z * K)), new CANNON.Vec3(0, (at - t.at.y) * K, 0)); else body.addShape(new CANNON.Box(new CANNON.Vec3(h.x, h.y, h.z))); body.position.copy(t.grp.position); body.quaternion.copy(t.grp.quaternion); if (vel) body.velocity.copy(vel); if (ang) body.angularVelocity.copy(ang);
+  if (t.parts) solidParts(t, body); else if (t.shapes) for (const [x, y, z, at] of t.shapes) body.addShape(new CANNON.Box(new CANNON.Vec3(x * K, y * K, z * K)), new CANNON.Vec3(0, (at - t.at.y) * K, 0)); else body.addShape(new CANNON.Box(new CANNON.Vec3(h.x, h.y, h.z))); body.position.copy(t.grp.position); body.quaternion.copy(t.grp.quaternion); if (vel) body.velocity.copy(vel); if (ang) body.angularVelocity.copy(ang);
   body.addEventListener('collide', e => bump(R, t, e, t.snd, t.soft ? .35 : 1)); R.world.addBody(body); t.body = body; t.state = 'loose'; return body;
 }
 export function take(R, t) { t.nudged = 0; if (t.body) { R.world.removeBody(t.body); t.body = null; } if (t.grp.parent !== R.scene) R.scene.attach(t.grp); t.state = 'held'; t.back = null; }
@@ -42,7 +44,7 @@ export function bump(R, t, e, snd, k = 1) {
 /* ---------------- nothing hangs in the air ---------------- */
 // A thing that has come to rest goes to sleep, and the physics never looks at it again. So whenever something is taken away or
 // moves off, whatever was lying on it or against it is woken, and falls
-const RM = new CANNON.AABB();
+const RM = new CANNON.AABB(), AX = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)];
 export function rouse(R, b, grow = .12) {
   if (!b.shapes.length) return; b.updateAABB(); RM.copy(b.aabb); for (const a of ['x', 'y', 'z']) { RM.lowerBound[a] -= grow; RM.upperBound[a] += grow; }
   for (const o of R.world.bodies) if (o !== b && o.type === CANNON.Body.DYNAMIC && o.sleepState === CANNON.Body.SLEEPING) { if (o.aabbNeedsUpdate) o.updateAABB(); if (RM.overlaps(o.aabb)) { o.wakeUp(); R.stir = true; } }
@@ -50,7 +52,7 @@ export function rouse(R, b, grow = .12) {
 export function watch(R) { const w = R.world, rm = w.removeBody.bind(w); w.removeBody = b => { if (b.world === w && b.collisionFilterGroup) rouse(R, b); rm(b); }; }
 // what's standing on his counter is solid too: hit it, or pull away what it's standing on, and off it goes
 function guard(R, t) {
-  t.parent.updateWorldMatrix(true, false); const h = t.half, b = new CANNON.Body({ mass: t.mass, material: R.physMat, linearDamping: .06, angularDamping: .2, allowSleep: true, sleepSpeedLimit: .3, sleepTimeLimit: .5, collisionFilterMask: ALL & ~PANE }); b.addShape(new CANNON.Box(new CANNON.Vec3(h.x * .97, h.y, h.z * .97)));
+  t.parent.updateWorldMatrix(true, false); const h = t.half, b = new CANNON.Body({ mass: t.mass, material: R.physMat, linearDamping: .06, angularDamping: .2, allowSleep: true, sleepSpeedLimit: .3, sleepTimeLimit: .5, collisionFilterMask: ALL & ~PANE }); if (t.parts) solidParts(t, b); else b.addShape(new CANNON.Box(new CANNON.Vec3(h.x * .97, h.y, h.z * .97)));
   v3.copy(t.at).applyMatrix4(t.parent.matrixWorld); b.position.copy(v3); t.parent.getWorldQuaternion(q4).multiply(t.turn); b.quaternion.copy(q4); b.addEventListener('collide', e => bump(R, t, e, t.snd, 1)); R.world.addBody(b); b.updateAABB(); b.sleep(); t.body = b; t.spot = v3.clone(); t.spin = q4.clone();
 }
 // (knocked, but it hardly moved: that still counts as being in its place)
@@ -58,15 +60,20 @@ const settled = (R, t) => { t.parent.updateWorldMatrix(true, false); v3.copy(t.a
 // Some of what's on his counter, and most of what's on his shelves, is partly past the sides of the picture, so the sides let it
 // be until it's all the way in (`R.wide` is how much you can see of it, half of the width for each metre from your eye)
 export function fence(R, b, dt) {
-  if (b.collisionFilterMask < 0 || b.collisionFilterMask & PANE || b.sleepState === CANNON.Body.SLEEPING) return; const l = local(R, 'desk', l3.copy(b.position)), w = R.wide * (Hall.eye - l.z); b.updateAABB(); const c = R.place.desk.z;
+  if (b.collisionFilterMask < 0 || b.collisionFilterMask === SPILT || b.collisionFilterMask & PANE || b.sleepState === CANNON.Body.SLEEPING) return; const l = local(R, 'desk', l3.copy(b.position)), w = R.wide * (Hall.eye - l.z); b.updateAABB(); const c = R.place.desk.z;
   if (Math.max(Math.abs(b.aabb.lowerBound.z - c), Math.abs(b.aabb.upperBound.z - c)) / K < w - .01) b.collisionFilterMask |= PANE; else if (Math.abs(l.x) > w * .85 && l.y > .9) b.velocity.z -= Math.sign(b.position.z - c) * 22 * dt;
 }
 // Things that come to rest where nothing could: balanced on Cornelius, propped against the edge of the picture, or up on top of
 // his shelves. They get a nudge, and end up on the counter
 export function unstick(R, b, o, dt) {
+  // (a big pile can go on trembling for ever: once it's hardly moved for two seconds, that's where it lies)
+  o.slow = o.slowB === b && b.sleepState !== CANNON.Body.SLEEPING && b.velocity.length() < .4 && b.angularVelocity.length() < .7 ? (o.slow || 0) + dt : 0; o.slowB = b; if (o.slow > 2) { o.slow = 0; b.sleep(); return; }
   if (b.sleepState === CANNON.Body.SLEEPING || b.velocity.length() > .7) { o.calm = 0; return; } o.calm = (o.calm || 0) + dt; if (o.calm < .28) return; o.calm = 0; const l = local(R, 'desk', l3.copy(b.position)); let to = null;
-  if (l.y > TOP + .9 && l.z < -.25) to = [rnd() * .2, .7, 1.5]; else for (const c of R.world.contacts) { if (c.bi !== b && c.bj !== b) continue; const u = c.bi === b ? c.bj : c.bi, d = u.userData || {}; if (d.man) { to = [(Math.abs(l.x) < .04 ? rnd() : Math.sign(l.x)) * .55, .8, 1.15]; break; } if ((u.collisionFilterGroup === PANE || u.collisionFilterGroup === BACKSTOP) && ['1,0,0', '0,1,0', '0,0,1'].every(a => Math.abs(lv.set(...a.split(',').map(Number)).applyQuaternion(b.quaternion).y) < .97)) { to = [-Math.sign(l.x) * (l.z > .66 ? .1 : .6), .5, l.z > .66 ? -.6 : 0]; break; } }
-  if (!to) return; const k = 1 + (o.nudged = Math.min(3, (o.nudged || 0) + 1)) * .12, f = Hall.world(R, 'desk', l3.set(to[0] * k, to[1], to[2] * k)).sub(Hall.world(R, 'desk', V(0, 0, 0))); b.velocity.set(f.x, f.y, f.z); b.angularVelocity.set(rnd() * 3, rnd() * 2, rnd() * 3); b.wakeUp();
+  const flat = Math.max(...AX.map(a => Math.abs(lv.copy(a).applyQuaternion(b.quaternion).y))), n = o.nudged || 0;
+  if (l.y > TOP + .9 && l.z < -.25) to = [rnd() * .2, .7, 1.5]; else for (const c of R.world.contacts) { if (c.bi !== b && c.bj !== b) continue; const u = c.bi === b ? c.bj : c.bi; if ((u.userData || {}).man) { to = [(Math.abs(l.x) < .04 ? rnd() : Math.sign(l.x)) * .55, .8, 1.15]; break; } }
+  // balanced on a corner, or wedged against the edge of the picture: a shake, until it's lying on one of its sides
+  if (!to && flat < .965 && l.y > TOP && n < 4) to = [-l.x * .9 + rnd() * .3, .3 + .04 * n, (.42 - l.z) * .9 + rnd() * .25];
+  if (!to) return; const k = 1 + Math.min(3, o.nudged = n + 1) * .12, f = Hall.world(R, 'desk', l3.set(to[0] * k, to[1], to[2] * k)).sub(Hall.world(R, 'desk', V(0, 0, 0))); b.velocity.set(f.x, f.y, f.z); b.angularVelocity.set(rnd() * 4, rnd() * 2, rnd() * 4); b.wakeUp();
 }
 export function poke(R, t) {   // just a tap: it hops
   if (t.ring) { say(R, 'ding', 1); R.cb.onDesk && R.cb.onDesk('bell'); }
@@ -140,7 +147,7 @@ export function solids(R) {
   for (const [v, fov, lim, near, len] of [['nook', 50, 15, 13.6, 40], ['desk', 34, 17, 5, 18]]) {
     const a = Math.min(lim * Math.PI / 180, Math.atan(Math.tan(fov * Math.PI / 360) * asp) * .97), c = R.place[v], out = v === 'nook' ? -1 : 1, wd = v === 'desk' && (R.wide = Math.tan(a)), Y = R.floorY + 14;
     for (const s of [-1, 1]) { const dx = Math.cos(a) * out, dz = Math.sin(a) * s, m = near * .6 + len / 2; add(new CANNON.Box(new CANNON.Vec3(len / 2, 16, .5)), V(dx * m - 0, Y, c.z + dz * m + s * .5), q4.setFromAxisAngle(s3.set(0, 1, 0), Math.atan2(-dz, dx)), PANE); }
-    const x = v === 'nook' ? -near : Hall.world(R, 'desk', V(0, 0, .76)).x; add(new CANNON.Box(new CANNON.Vec3(.5, 16, 7)), V(x - out * .5, Y, c.z), null, BACKSTOP);
+    const x = v === 'nook' ? -near : Hall.world(R, 'desk', V(0, 0, .76)).x; add(new CANNON.Box(new CANNON.Vec3(.5, 16, 7)), V(x - out * .5, Y, c.z), null, BACKSTOP); if (v === 'desk') add(new CANNON.Box(new CANNON.Vec3(.5, 16, 11)), V(Hall.world(R, 'desk', V(0, 0, 1.2)).x - .5, Y, c.z), null, KERB);   // (and books that slide off his counter stop just in front of it, out of sight)
   }
 }
 
