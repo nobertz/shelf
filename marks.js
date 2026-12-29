@@ -45,14 +45,30 @@ const Marks={
   // an eraser too, for drawing on the page; drawings are the normal reader's ink, so both show them)
   on:false,sel:null,tool:'hl',last:null,st:null,
   toggle(on=!this.on){
-    if(on&&!in3d())return;this.on=on;this.unlast();this.drop();this.st=null;$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(on){R.undo=[];this.bar();}this.frame();updateFin();
+    if(on&&!in3d())return;this.on=on;this.unlast();this.drop();this.st=null;if(!on){$('#markopts').hidden=true;$('#markstrip').classList.remove('tall');}$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(on){R.undo=[];this.bar();}this.frame();updateFin();
     if(on){setChrome(true);this.ready();}
   },
-  setTool(t){this.tool=t;this.unlast();this.drop();this.bar();if(t==='pen'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}},
+  // (Dec 28, the user on v76: the tools should look more different, and drawing should come as a pen or a highlighter-style
+  // marker, in three sizes. `SET.pen` = {t: 'pen' | 'marker', s: 0 to 2, pc: pen color, mc: marker color (a highlight color)})
+  pen(){return Object.assign({t:'pen',s:1,pc:INK_COLORS[0],mc:'yellow'},SET.pen||{});},
+  WIDTH:{pen:[.0026,.0048,.009],marker:[.015,.027,.042]},
+  setTool(t){this.tool=t;this.unlast();this.drop();this.bar();if(t==='draw'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}},
+  setPen(k,v){const p=this.pen();if(k==='c')p[p.t==='pen'?'pc':'mc']=v;else p[k]=v;SET.pen=p;saveSettings();this.bar();},
+  inkColor(p=this.pen()){return p.t==='pen'?p.pc:HL_HEX[p.mc]||HL_HEX.yellow;},
   bar(){
-    const t=this.tool,ic=SET.inkColor||INK_COLORS[0],T=[['hl',I.marker,'Highlighter'],['pen',I.pen,'Pen'],['eraser',I.eraser,'Eraser']].map(([k,i,l])=>`<button class="tool${t===k?' on':''}" data-mt="${k}" aria-label="${l}">${i}</button>`).join('');
-    const mid=t==='hl'?'<span class="mlab">Drag across the words</span>':t==='pen'?INK_COLORS.map(c=>`<button class="cdot${ic===c?' on':''}" data-mic="${c}" style="background:${c}" aria-label="${INK_NAMES[c]}"></button>`).join(''):'<span class="mlab">Rub out drawings</span>';
+    const t=this.tool,p=this.pen(),col=this.inkColor(p),hc=HL_HEX[SET.hlColor]||HL_HEX.yellow;
+    const ICON={hl:sv(`<path d="M6.5 15 10.6 4.5h.8L15.5 15"/><path d="M8 11h6"/><rect x="3.5" y="17.2" width="17" height="4" rx="1.2" fill="${hc}" stroke="none"/>`),
+      draw:sv(`<path d="m14.5 4 3.5 3.5-8.3 8.3-4.2.7.7-4.2z"/><path d="M3 21c2.2-1.6 4 .7 6.3-.5s3.7-.4 5.2.3 3 .2 6.2-1.5" stroke="${col}"/>`),eraser:I.eraser};
+    const T=[['hl','Highlight words'],['draw','Draw'],['eraser','Eraser']].map(([k,l])=>`<button class="tool${t===k?' on':''}" data-mt="${k}" aria-label="${l}">${ICON[k]}</button>`).join('');
+    const mid=t==='hl'?'<span class="mlab">Drag across the words</span>':t==='draw'?'<span class="mlab">Draw with a finger</span>':'<span class="mlab">Rub out drawings</span>';
     $('#markbar').innerHTML=T+'<span class="vs"></span>'+mid+(t==='hl'?'':`<button class="tool" data-r="markundo" aria-label="Undo">${I.undo}</button>`)+'<button class="done" data-r="markdone">Done</button>';
+    // drawing: pen or marker, how thick, what color, in a row of its own above
+    const o=$('#markopts'),draw=this.on&&t==='draw';o.hidden=!draw;$('#markstrip').classList.toggle('tall',draw);
+    if(draw){const cs=p.t==='pen'?INK_COLORS.map(c=>[c,c,INK_NAMES[c]]):HL_COLORS.map(c=>[c,HL_HEX[c],c[0].toUpperCase()+c.slice(1)]),cur=p.t==='pen'?p.pc:p.mc;
+      o.innerHTML=[['pen',I.pen,'Pen'],['marker',I.marker,'Marker']].map(([k,i,l])=>`<button class="seg${p.t===k?' on':''}" data-mpt="${k}" aria-label="${l}">${i}<span>${l}</span></button>`).join('')+'<span class="vs"></span>'+
+        [0,1,2].map(k=>{const d=p.t==='pen'?[5,9,14][k]:[9,14,20][k];return `<button class="sz${p.s===k?' on':''}" data-msz="${k}" aria-label="${['Thin','Medium','Thick'][k]}"><i style="width:${d}px;height:${d}px;background:${p.t==='pen'&&p.pc==='#1c1c1e'?'#e9e2d4':col};opacity:${p.t==='pen'?1:.6}"></i></button>`;}).join('')+'<span class="vs"></span>'+
+        cs.map(([k,c,l])=>`<button class="cdot${cur===k?' on':''}" data-mic="${k}" style="background:${c}" aria-label="${l}"></button>`).join('');}
+    this.frame();
   },
   // the bar has a strip of its own along the bottom, and the camera fits the page into the rest, so it never sits on the words
   frame(){
@@ -84,7 +100,7 @@ const Marks={
     const go=()=>{const s=this.sel;if(!s){this.raf=0;box.innerHTML='';return;}this.raf=requestAnimationFrame(go);let h='';
       for(const r of s.rects){const n=6,top=[],low=[];for(let k=0;k<=n;k++){top.push(this.toPaper(s.p,r.x+r.w*k/n,r.y));low.unshift(this.toPaper(s.p,r.x+r.w*k/n,r.y+r.h));}
         const q=Fireside.pageToScreen(s.p,[...top,...low]);if(q)h+=`<polygon points="${q.map(z=>z[0].toFixed(1)+','+z[1].toFixed(1)).join(' ')}"/>`;}
-      if(h!==s.h){s.h=h;box.innerHTML=h;}box.style.fill=s.saved?s.color:'rgba(255,244,214,.3)';box.style.stroke=s.saved?'none':'#b8862e';box.style.strokeWidth='1.6';box.style.strokeDasharray=s.saved?'':'5 3';};
+      if(h!==s.h){s.h=h;box.innerHTML=h;}box.style.fill=s.saved?s.color:'rgba(255,244,214,.3)';box.style.stroke=s.saved?'none':'#b8862e';box.style.strokeWidth='1.6';box.style.strokeOpacity=1;box.style.strokeDasharray=s.saved?'':'5 3';};
     this.raf=requestAnimationFrame(go);
   },
   // a color was chosen: leave the picked words lit until the page has been drawn again with the highlight on it
@@ -95,7 +111,7 @@ const Marks={
     if(kind==='cancel'){this.st=null;this.inked=null;$('#marks').innerHTML='';return;}
     const q=this.toPage(p,u,v),pt=[+q.x.toFixed(4),+q.y.toFixed(4)];
     if(this.tool==='eraser'){if(kind!=='end')this.rub(p,pt);return;}
-    if(kind==='start'){this.unlast();this.st={p,a:{type:'ink',page:p,tool:'pen',color:SET.inkColor||INK_COLORS[0],w:.0045,pts:[pt]}};this.inked=this.st;this.trace();return;}
+    if(kind==='start'){this.unlast();const P=this.pen();this.st={p,a:{type:'ink',page:p,tool:P.t,color:this.inkColor(P),w:this.WIDTH[P.t][P.s],pts:[pt]}};this.inked=this.st;this.trace();return;}
     const s=this.st;if(!s)return;
     if(kind==='move'){if(p!==s.p)return;const l=s.a.pts[s.a.pts.length-1];if(Math.hypot(pt[0]-l[0],pt[1]-l[1])>.0015)s.a.pts.push(pt);return;}
     if(kind==='end'){this.st=null;addAnnot(s.a).then(a=>{R.undo.push({add:a});Fireside.refreshPages([s.p]);setTimeout(()=>{if(this.inked===s&&!this.st){this.inked=null;$('#marks').innerHTML='';}},1500);});}
@@ -104,7 +120,7 @@ const Marks={
   trace(){
     if(this.traf)return;const box=$('#marks');
     const go=()=>{const s=this.inked;if(!s){this.traf=0;return;}this.traf=requestAnimationFrame(go);const a=s.a,e=Fireside.pageToScreen(s.p,[this.toPaper(s.p,.1,.5),this.toPaper(s.p,.9,.5)]),q=Fireside.pageToScreen(s.p,a.pts.map(([x,y])=>this.toPaper(s.p,x,y)));if(!q||!e)return;
-      const w=Math.max(1.5,a.w*Math.hypot(e[1][0]-e[0][0],e[1][1]-e[0][1])/.8*(cropOf(s.p)||WHOLE).w);box.style.fill='none';box.style.stroke=a.color;box.style.strokeWidth=w.toFixed(1);box.style.strokeDasharray='';box.style.strokeLinecap=box.style.strokeLinejoin='round';
+      const w=Math.max(1.5,a.w*Math.hypot(e[1][0]-e[0][0],e[1][1]-e[0][1])/.8*(cropOf(s.p)||WHOLE).w);box.style.fill='none';box.style.stroke=a.color;box.style.strokeWidth=w.toFixed(1);box.style.strokeDasharray='';box.style.strokeOpacity=a.tool==='marker'?.4:1;box.style.strokeLinecap=a.tool==='marker'?'butt':'round';box.style.strokeLinejoin='round';
       box.innerHTML=q.length>1?`<polyline points="${q.map(z=>z[0].toFixed(1)+','+z[1].toFixed(1)).join(' ')}"/>`:`<circle cx="${q[0][0]}" cy="${q[0][1]}" r="${w/2}" style="fill:${a.color}"/>`;};
     this.traf=requestAnimationFrame(go);
   },

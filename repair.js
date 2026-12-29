@@ -82,8 +82,6 @@ const Repair=(()=>{
     rest:[['That’s everyone mended. I’ll put the kettle on.'],['That’s the last of them. I might sit down.'],['That’s all of them. I’m going to go and hug a dictionary.']],
     // the hammer
     ham:[['That’s my hammer. What do you need it for? …No, don’t tell me.','Mind your fingers with that.'],['Is that my hammer? Why have you got my hammer?','Put that down gently. Gently!'],['NOT THE HAMMER! Anything but the HAMMER!','Why would you need THAT? WHY?']],
-    flee:[['I’ll just… be over here. Far over here.','I think I hear someone calling me. Somewhere else.'],['NOPE! Not with THAT! I’m on my BREAK!','I’ll be in the BACK! Behind a DOOR!'],['RUN, Cornelius! RUN!','I’m not here! NOBODY’S here! Leave a MESSAGE!']],
-    back:[['Ahem. Is it safe? Where were we?','I was just… checking on something. Over there.'],['Is it DOWN? Have you put it DOWN?','I’m back. I was never scared. Not even slightly.'],['Don’t. Move. I’m coming back very… slowly.','Put. It. DOWN. Then we can talk.']],
     dodge:[['Good heavens! That was my PARTING!','Whoa! I’m a librarian, not a nail!'],['NOT ME! I’m not a NAIL!','I felt the breeze on that one!'],['AAAH! WHAT DID I EVER DO?!','I’M STAYING DOWN HERE!']],
     slam:[['That’s a very old counter, you know.','Goodness. Was there a nail?'],['Please don’t. You’ll dent it.','Everything JUMPED! I jumped!'],['STOP HITTING THINGS!','My COUNTER!']],
     ohno:[['Hello! What can I… is that… is that my BOOKCASE?!','Oh. Oh no. Oh, no no no. The BOOKCASE!'],['I KNEW it! I knew that was the BOOKCASE!','That noise. That was the BOOKCASE, wasn’t it?!'],['NOT THE BOOKCASE! NOT MY BEAUTIFUL BOOKCASE!','IT’S ALL OVER THE FLOOR! ALL OF IT!']],
@@ -321,9 +319,6 @@ const Repair=(()=>{
     // something was thrown at him, or somebody rang his bell
     if(ev==='bell'){vex(.05);if(!now&&cross()>.15&&cranky()){snap('bell');return;}}
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
-    // off out of the room with the hammer after him, and back again once it's put down (Dec 28)
-    if(ev==='flee'){rattle('ham');vex(.12);sfx('eek',.85);if(now)return;react('flee',['dash','dash','dash'],2400);return;}
-    if(ev==='back'){if(now)return;react('back',['peek','peek','peek'],2000);return;}
     if(ev==='dodge'||ev==='slam'){rattle('ham');vex(.1);if(ev==='dodge')sfx('eek',.7);if(now)return;if(cranky()){ev==='dodge'?snap('dodge','hide',2600,750):snap('slam','startled',2100,300);return;}react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
     // knocking on his shelves with a finger: he only says something about it now and then, until it starts to wobble

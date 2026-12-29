@@ -134,7 +134,7 @@ export function takePiece(R, p) { R.world.removeBody(p.body); p.held = true; }
 export function letPiece(R, p, vel, ang) { const b = p.body; p.thru = false; if (Math.abs(p.mesh.position.x) < 6.2) { p.mesh.position.x = clamp(p.mesh.position.x, -R.caseW / 2 - 1.1, R.caseW / 2 + 1.1); p.mesh.position.z = clamp(p.mesh.position.z, .3, 8.2); }   // (inside the walls, or it's stuck behind them)
   b.position.copy(p.mesh.position); b.quaternion.copy(p.mesh.quaternion); b.velocity.copy(vel); b.angularVelocity.copy(ang); b.linearDamping = .05; b.angularDamping = .1; b.collisionFilterMask = H.ALL; R.world.addBody(b); b.wakeUp(); p.held = false; if (R.q.wreck) { R.q.wreck.t = 0; R.q.wreck.lull = 0; } }
 function smash(R, t) {   // the glass goes, the clock doesn't
-  t.smash = false; const gl = t.grp.children[0].userData.glass; if (!gl.visible) return; gl.visible = false; gl.getWorldPosition(v3); const at = v3.clone(), mat = gl.material.clone(); mat.opacity = .5; mat.side = THREE.DoubleSide;
+  t.smash = false; if (t.breaks === 'pot') return potSmash(R, t, true); const gl = t.grp.children[0].userData.glass; if (!gl.visible) return; gl.visible = false; gl.getWorldPosition(v3); const at = v3.clone(), mat = gl.material.clone(); mat.opacity = .5; mat.side = THREE.DoubleSide;
   for (let i = 0; i < 12; i++) { const s = new THREE.Mesh(new THREE.CircleGeometry(.03 + Math.random() * .045, 3 + i % 2), mat); s.position.copy(at); s.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 3, 2 + Math.random() * 3, rnd() * 3), w: new THREE.Vector3(rnd() * 12, rnd() * 12, rnd() * 12), rest: false, flat: true }); }
   say(R, 'smash', .8);
 }
@@ -144,6 +144,16 @@ function puff(R, n, w, y, z, up) {
   const a = new Float32Array(n * 3), v = []; for (let i = 0; i < n; i++) { a[i * 3] = rnd() * w; a[i * 3 + 1] = y + Math.random() * .2; a[i * 3 + 2] = z + rnd() * (up > .7 ? 3 : .2); v.push([rnd() * (up > .7 ? 2.2 : .5), Math.random() * up, rnd() * (up > .7 ? 1.6 : .3) + .3]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const big = up > .7;
   const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: R.tex.dot, color: 0xd8ccb4, size: big ? 1.5 : .22, transparent: true, opacity: big ? .3 : .4, depthWrite: false })); pts.frustumCulled = false; R.scene.add(pts); q.dust = { pts, v, t: 0, life: big ? 2.6 : 1.4, o: big ? .3 : .4 };
+}
+
+// The plant's pot shatters (user, Dec 28): pieces of glazed pot and its gilt rim fly, the soil spills, and the plant is left
+// lying in its root ball. `loud`: false when it's only being put back as it was (a reload)
+function potSmash(R, t, loud) {
+  const u = t.grp.children[0].userData; if (!u.pot || t.broken) return; t.broken = true; for (const m of u.pot) m.visible = false; u.clump.visible = true;
+  if (!loud) return; u.clump.getWorldPosition(v3); const at = v3.clone(), K = t.k || 1.2, glaze = u.glaze.clone(); glaze.side = THREE.DoubleSide;
+  for (let i = 0; i < 13; i++) { const a = Math.random() * 6.283, w = .5 + Math.random() * .9, g = new THREE.CylinderGeometry(.118, .11, .05 + Math.random() * .07, 5, 1, true, a, w); g.translate(0, 0, 0); const s = new THREE.Mesh(g, glaze); s.scale.setScalar(K); s.position.copy(at); s.position.y += rnd() * .1 * K; s.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); s.castShadow = true; R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 4, 2.5 + Math.random() * 3.5, rnd() * 4 + .8), w: new THREE.Vector3(rnd() * 14, rnd() * 14, rnd() * 14), rest: false, flat: true }); }
+  for (let i = 0; i < 16; i++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(.012 + Math.random() * .02, 0), u.soil); s.scale.setScalar(K); s.position.copy(at); R.scene.add(s); R.q.shards.push({ m: s, v: new THREE.Vector3(rnd() * 3, 1 + Math.random() * 2.5, rnd() * 3 + .5), w: new THREE.Vector3(rnd() * 8, rnd() * 8, rnd() * 8), rest: false, flat: true }); }
+  say(R, 'smash', .9);
 }
 
 /* ---------------- going over ---------------- */
@@ -200,14 +210,14 @@ function comeApart(R, s) {
 const pose7 = (R, o) => [o.position.x, o.position.y - R.floorY, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w].map(v => +v.toFixed(3));
 export function save(R) {
   const W = R.q.wreck, o = { n: R.rows, s: +W.scroll.toFixed(2), c: W.cut, p: W.pieces.map(p => pose7(R, p.mesh)), b: {}, t: {} };
-  for (const b of R.books.values()) if (b.fallen && b.body && b.grp.visible && Math.abs(b.grp.position.x) < R.caseW / 2 + 2) o.b[b.id] = pose7(R, b.grp); for (const t of R.tops) o.t[t.kind] = t.body && Math.abs(t.grp.position.x) < R.caseW / 2 + 2 ? pose7(R, t.grp) : 0; return o;
+  for (const b of R.books.values()) if (b.fallen && b.body && b.grp.visible && Math.abs(b.grp.position.x) < R.caseW / 2 + 2) o.b[b.id] = pose7(R, b.grp); for (const t of R.tops) o.t[t.kind] = t.body && Math.abs(t.grp.position.x) < R.caseW / 2 + 2 ? pose7(R, t.grp) : 0; o.k = R.tops.filter(t => t.broken).map(t => t.kind); return o;
 }
 export function load(R, s) {
   const q = R.q; if (q.wreck || !s) return; if (!s.c) s = { n: s.n || Math.min(R.rows, TALL), c: null }; if (s.s) R.scroll = s.s;
   topple(R, s.c ? s : { n: s.n }); const W = q.wreck; q.th = BREAK; q.v = 1.5; q.live = false; pose(R); R.caseGroup.matrix.copy(M); R.caseGroup.updateMatrixWorld(true); for (const b of R.books.values()) if (b.body && b.state === 'loose') { b.grp.position.applyMatrix4(M); b.body.position.copy(b.grp.position); }
   comeApart(R, s.c ? s : { c: [] }); q.v = 0; q.cam = 1; const F = R.floorY, lay = (o, body, p) => { o.position.set(p[0], p[1] + F, p[2]); o.quaternion.set(p[3], p[4], p[5], p[6]); body.position.copy(o.position); body.quaternion.copy(o.quaternion); body.velocity.set(0, 0, 0); body.angularVelocity.set(0, 0, 0); body.sleep(); };
   if (s.c && s.p.length === W.pieces.length) {
-    W.pieces.forEach((p, i) => lay(p.mesh, p.body, s.p[i])); for (const t of R.tops) if (s.t[t.kind] && t.body) { lay(t.grp, t.body, s.t[t.kind]); if (t.breaks) { const g = t.grp.children[0].userData.glass; if (g) g.visible = false; } }
+    W.pieces.forEach((p, i) => lay(p.mesh, p.body, s.p[i])); for (const t of R.tops) if (s.t[t.kind] && t.body) { lay(t.grp, t.body, s.t[t.kind]); if (t.breaks === 'pot') { if ((s.k || []).includes(t.kind)) potSmash(R, t, false); } else if (t.breaks) { const g = t.grp.children[0].userData.glass; if (g) g.visible = false; } }
     for (const b of R.books.values()) if (b.body && b.state === 'loose' && b.fallen) { const p = s.b[b.id]; if (p) lay(b.grp, b.body, p); else { b.body.position.set(rnd() * R.caseW * .4, F + 1.6 + Math.random(), 3 + rnd()); b.body.wakeUp(); } }
   } else for (let i = 0; i < 260; i++) { R.world.step(1 / 60); if (i > 130) for (const p of W.pieces) p.body.linearDamping = p.body.angularDamping = .6; }   // (the app was closed while it was falling: let it finish now)
   W.t = 9; W.crash = 0; W.moved = !s.c; for (const p of W.pieces) { p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion); } notify(R); H.wake(1500);

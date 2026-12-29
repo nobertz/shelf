@@ -59,7 +59,8 @@ export function surroundings(c, floorY, top, glow, lights) {
   for (const [x, r, k] of [[-1.1, .5, .035], [.5, .45, .025]]) { const b = add(new THREE.PlaneGeometry(1.1, 7), beamMat(0xffc27a, k * 1.5), x, .6, z + .5 + x * .1); b.rotation.z = -r; b.receiveShadow = false; }
   const rug = add(new THREE.CircleGeometry(2.05, 72), m.rug, 0, floorY + .006, 3.1); rug.rotation.x = -Math.PI / 2; rug.scale.set(1.12, 1, 1);
   // candles on the wall, either side of the bookcase
-  for (let y = -.95; y > floorY + 1.6; y -= c.P * 2) for (const s of [-1, 1]) { const q = sconce(lights, glow, 1.45); q.position.set(s * (W / 2 + c.SIDE + .25), y, z + .03); q.renderOrder = 3; G.add(q); }
+  for (let y = -1.1; y > floorY + 1.6; y -= c.P * 3.5) for (const s of [-1, 1]) {   // (Dec 28: fewer and further apart, the user asked)
+    const q = sconce(lights, glow, 1.45); q.position.set(s * (W / 2 + c.SIDE + .25), y, z + .03); q.renderOrder = 3; G.add(q); }
   return G;
 }
 
@@ -91,8 +92,8 @@ export function tellTime(list, t = 0) { for (const q of list) { const p = q.grp.
 // the leaves, as one mesh. Each is a stalk that opens into a long blade, folded a little along the middle, arching over at the tip
 function leaves() {
   let sd = 11; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647, pos = [], col = [], idx = [], N = 14, dark = new THREE.Color(0x1d4a22), light = new THREE.Color(0x4f8a3a), rib = new THREE.Color(0x8fb765), c = new THREE.Color();
-  for (let i = 0; i < 19; i++) {
-    const a = i * 2.399963 + r() * .5, k = i / 18, len = .34 + (1 - k) * .13 + r() * .05, wide = .036 + r() * .012, out = .12 + k * .75 + r() * .12, bend = .55 + k * .8 + r() * .35, tone = r(), ca = Math.cos(a), sa = Math.sin(a) * .82, o = pos.length / 3;   // (a little flatter from front to back: it stands near the wall)
+  for (let i = 0; i < 34; i++) {   // (Dec 28: bigger and fuller, the user asked)
+    const a = i * 2.399963 + r() * .5, k = i / 33, len = .4 + (1 - k) * .16 + r() * .07, wide = .04 + r() * .014, out = .12 + k * .75 + r() * .12, bend = .55 + k * .8 + r() * .35, tone = r(), ca = Math.cos(a), sa = Math.sin(a) * .82, o = pos.length / 3;   // (a little flatter from front to back: it stands near the wall)
     let x = .02 + r() * .035, y = 0; for (let j = 0; j <= N; j++) {
       const t = j / N, th = out * .55 + bend * t * t * 1.25, w = t < .22 ? .0045 + .004 * t : wide * Math.pow(Math.sin(Math.min(1, (t - .2) / .8) * Math.PI), .72) + .002 * (1 - t), dip = w * .34;
       for (const e of [-1, 0, 1]) { const px = x + (e ? Math.cos(th) * -dip : 0), py = y + (e ? Math.sin(th) * dip : 0); pos.push(px * ca - e * w * sa, py, px * sa + e * w * ca); c.copy(dark).lerp(light, .18 + tone * .5 + (e ? .12 : 0) + t * .15); if (!e) c.lerp(rib, .55); if (t > .93) c.lerp(new THREE.Color(0x8a7a3a), .35); col.push(c.r, c.g, c.b); }
@@ -112,11 +113,14 @@ export function toppers(y) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.248, .0095, 10, 64), brass); ring.scale.z = 1.8; ring.castShadow = true; tilt.add(ring); for (const s of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(.017, 12, 8), brass); k.position.y = s * .255; tilt.add(k); }
   });
   // a parlour palm's old rival, the aspidistra: broad dark leaves arching out of a glazed pot with a gilt rim
-  make('plant', -.03, 0, .5, .62, .42, { shape: 'pot', mass: 1.3, snd: 'thump', k: 1.36 }, (b, add) => {
+  make('plant', -.03, 0, .56, .74, .46, { shape: 'pot', mass: 1.6, snd: 'thump', k: 1.72, breaks: 'pot' }, (b, add) => {
     const glaze = new THREE.MeshStandardMaterial({ color: 0xd9ccb0, roughness: .28, envMap: brass.envMap, envMapIntensity: .55 }), soil = new THREE.MeshStandardMaterial({ color: 0x24160c, roughness: 1 });
-    add(lathe([[0, 0], [.088, 0], [.092, .006], [.088, .014], [.078, .02], [.082, .034], [.104, .075], [.118, .12], [.121, .155], [.116, .178], [.106, .19]], 48), glaze);
-    add(lathe([[.106, .188], [.119, .189], [.127, .196], [.127, .207], [.119, .213], [.108, .212], [.104, .2], [.103, .18]], 48), brass); for (const [r, y] of [[.1185, .115], [.0815, .029]]) { const q = add(new THREE.TorusGeometry(r, .0032, 8, 56), brass, 0, y, 0); q.rotation.x = Math.PI / 2; }
-    const s = add(new THREE.CircleGeometry(.105, 32), soil, 0, .186, 0); s.rotation.x = -Math.PI / 2;
+    // (the pot can break: `pot` is what goes, `clump` is the root ball and soil left behind with the leaves; quake.js `smash`)
+    const pot = [add(lathe([[0, 0], [.088, 0], [.092, .006], [.088, .014], [.078, .02], [.082, .034], [.104, .075], [.118, .12], [.121, .155], [.116, .178], [.106, .19]], 48), glaze),
+      add(lathe([[.106, .188], [.119, .189], [.127, .196], [.127, .207], [.119, .213], [.108, .212], [.104, .2], [.103, .18]], 48), brass)]; for (const [r, y] of [[.1185, .115], [.0815, .029]]) { const q = add(new THREE.TorusGeometry(r, .0032, 8, 56), brass, 0, y, 0); q.rotation.x = Math.PI / 2; pot.push(q); }
+    const s = add(new THREE.CircleGeometry(.105, 32), soil, 0, .186, 0); s.rotation.x = -Math.PI / 2; pot.push(s);
+    const clump = add(new THREE.IcosahedronGeometry(.1, 2), soil, 0, .135, 0); clump.scale.set(1, .78, 1); clump.visible = false; { const P = clump.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const k = 1 + .14 * Math.sin(P.getX(i) * 61 + P.getZ(i) * 37) * Math.cos(P.getY(i) * 53); P.setXYZ(i, P.getX(i) * k, P.getY(i) * k, P.getZ(i) * k); } clump.geometry.computeVertexNormals(); }
+    b.userData.pot = pot; b.userData.clump = clump; b.userData.glaze = glaze; b.userData.soil = soil;
     const lv = new THREE.Group(); lv.position.y = .18; b.add(lv); b.userData.leaves = lv; const m = new THREE.Mesh(leaves(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, side: THREE.DoubleSide, envMap: brass.envMap, envMapIntensity: .25 })); m.castShadow = m.receiveShadow = true; lv.add(m);
   });
   // an old carved mantel clock: turned columns, finials, an arched glass door with a pendulum swinging behind it. It tells the real time
