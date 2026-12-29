@@ -82,6 +82,8 @@ const Repair=(()=>{
     rest:[['That’s everyone mended. I’ll put the kettle on.'],['That’s the last of them. I might sit down.'],['That’s all of them. I’m going to go and hug a dictionary.']],
     // the hammer
     ham:[['That’s my hammer. What do you need it for? …No, don’t tell me.','Mind your fingers with that.'],['Is that my hammer? Why have you got my hammer?','Put that down gently. Gently!'],['NOT THE HAMMER! Anything but the HAMMER!','Why would you need THAT? WHY?']],
+    flee:[['I’ll just… be over here. Far over here.','I think I hear someone calling me. Somewhere else.'],['NOPE! Not with THAT! I’m on my BREAK!','I’ll be in the BACK! Behind a DOOR!'],['RUN, Cornelius! RUN!','I’m not here! NOBODY’S here! Leave a MESSAGE!']],
+    back:[['Ahem. Is it safe? Where were we?','I was just… checking on something. Over there.'],['Is it DOWN? Have you put it DOWN?','I’m back. I was never scared. Not even slightly.'],['Don’t. Move. I’m coming back very… slowly.','Put. It. DOWN. Then we can talk.']],
     dodge:[['Good heavens! That was my PARTING!','Whoa! I’m a librarian, not a nail!'],['NOT ME! I’m not a NAIL!','I felt the breeze on that one!'],['AAAH! WHAT DID I EVER DO?!','I’M STAYING DOWN HERE!']],
     slam:[['That’s a very old counter, you know.','Goodness. Was there a nail?'],['Please don’t. You’ll dent it.','Everything JUMPED! I jumped!'],['STOP HITTING THINGS!','My COUNTER!']],
     ohno:[['Hello! What can I… is that… is that my BOOKCASE?!','Oh. Oh no. Oh, no no no. The BOOKCASE!'],['I KNEW it! I knew that was the BOOKCASE!','That noise. That was the BOOKCASE, wasn’t it?!'],['NOT THE BOOKCASE! NOT MY BEAUTIFUL BOOKCASE!','IT’S ALL OVER THE FLOOR! ALL OF IT!']],
@@ -245,14 +247,16 @@ const Repair=(()=>{
     if(good||fall){
       const h=heal0()||(SET.hurt={m:[],teeth:[],tp:0,g:[0,0],gat:0,n:0,last:0}),s=Math.abs(i.x)<.012?(Math.random()<.5?-1:1):Math.sign(i.x),r=()=>Math.random();h.n++;h.last=Date.now();h.band=false;
       const lens=()=>{const k=h.g[s>0?1:0]<=h.g[s>0?0:1]?(s>0?1:0):(s>0?0:1);if(h.g[k]>=2||h.g[k]&&h.g[0]+h.g[1]<2&&r()<.6)return;h.g=h.g.slice();h.g[k]++;h.gat=h.last;h.gp=false;out.specs=true;},tooth=()=>{if(h.teeth.length>=5)return;h.teeth.push(h.last);out.tooth=(out.tooth||0)+1;},lump=(big=0)=>{const[x,y]=bump(h,s,i.head?i:null);mark(h,'lump',x,y,.72+r()*.25+Math.min(.45,i.f*.3)*(1-r()*.5)+big);},face=()=>r()<.5?mark(h,'scrape',s*(.098+r()*.02),-.03-r()*.035,.8+r()*.4):mark(h,'bruise',s*(.1+r()*.02),-.045-r()*.035,.9+r()*.3);
-      if(i.head){
-        if(i.y>.07)lump();else if(i.y>-.055){if(i.f>.6&&!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);else face();if(i.f>.6||h.n>1)lens();}else if(i.f>.6&&(h.n>1||i.f>.95))tooth();else face();
+      // (Dec 28: he takes a few more before it shows. The first ordinary knock is only a bonk, and it all piles up a hit or so later than it did)
+      const tough=h.n===1&&i.f<.62&&!fall&&!i.crush;
+      if(i.head&&!tough){
+        if(i.y>.07)lump();else if(i.y>-.055){if(i.f>.6&&!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);else face();if(i.f>.6||h.n>2)lens();}else if(i.f>.6&&(h.n>2||i.f>.95))tooth();else face();
         // (a few good ones and it all starts to show, wherever they land)
-        if(h.n>=2&&!(h.g[0]+h.g[1]))lens();if(h.n>=3&&!h.teeth.length)tooth();if(h.n>=2&&!h.m.some(q=>q.k==='lump'))lump();if(h.n>5&&r()<.3)tooth();
+        if(h.n>=3&&!(h.g[0]+h.g[1]))lens();if(h.n>=5&&!h.teeth.length)tooth();if(h.n>=3&&!h.m.some(q=>q.k==='lump'))lump();if(h.n>7&&r()<.3)tooth();
       }
       // (a whole shelf of books)
       if(i.crush){for(let q=1+(r()<.75)+(r()<.3);q--;)lump(.12);if(!h.m.some(q=>q.k==='eye'&&Math.sign(q.x)===s))mark(h,'eye',s*.057,.03);h.g=h.g.map(k=>Math.min(2,k+1));h.gat=h.last;h.gp=false;out.specs=true;tooth();face();}
-      if(fall&&!i.crush){lump();if(i.head||r()<.4)lens();if(h.n>1&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
+      if(fall&&!i.crush){lump();if(i.head||r()<.4)lens();if(h.n>2&&!h.teeth.length||r()<.35)tooth();if(r()<.6)face();}
       if(out.tooth)Stats.wreck('teeth',out.tooth);saveSettings();showHurt();
     }
     vex(.12+Math.min(.5,i.f*.16)+(fall?.1:0)+(i.crush?.25:0)+(out.tooth||out.specs?.07:0));if(busy)return out;const mad=cranky();
@@ -317,6 +321,9 @@ const Repair=(()=>{
     // something was thrown at him, or somebody rang his bell
     if(ev==='bell'){vex(.05);if(!now&&cross()>.15&&cranky()){snap('bell');return;}}
     if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
+    // off out of the room with the hammer after him, and back again once it's put down (Dec 28)
+    if(ev==='flee'){rattle('ham');vex(.12);sfx('eek',.85);if(now)return;react('flee',['dash','dash','dash'],2400);return;}
+    if(ev==='back'){if(now)return;react('back',['peek','peek','peek'],2000);return;}
     if(ev==='dodge'||ev==='slam'){rattle('ham');vex(.1);if(ev==='dodge')sfx('eek',.7);if(now)return;if(cranky()){ev==='dodge'?snap('dodge','hide',2600,750):snap('slam','startled',2100,300);return;}react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
     // knocking on his shelves with a finger: he only says something about it now and then, until it starts to wobble

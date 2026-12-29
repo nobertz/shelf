@@ -40,10 +40,19 @@ const Marks={
   // the word nearest a spot: the right line matters more than the right column
   near(w,a,p){const s=R.sizes[p],asp=s?s.h/s.w:1.45;let k=0,best=1e9;w.forEach((q,i)=>{const dx=Math.max(q.x-a.x,0,a.x-q.x-q.w),dy=Math.max(q.y-a.y,0,a.y-q.y-q.h)*asp*4,d=dx*dx+dy*dy;if(d<best){best=d;k=i;}});return k;},
   /* ---- the highlighter ---- */
-  on:false,sel:null,
+  // (Dec 28: the user couldn't tell whether a highlight had been kept. Now it's kept the moment you lift your finger, in the
+  // last color you used, and the bar that follows changes it, adds a note, copies it or takes it off again. There's a pen and
+  // an eraser too, for drawing on the page; drawings are the normal reader's ink, so both show them)
+  on:false,sel:null,tool:'hl',last:null,st:null,
   toggle(on=!this.on){
-    if(on&&!in3d())return;this.on=on;this.drop();$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;this.frame();updateFin();
+    if(on&&!in3d())return;this.on=on;this.unlast();this.drop();this.st=null;$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(on){R.undo=[];this.bar();}this.frame();updateFin();
     if(on){setChrome(true);this.ready();}
+  },
+  setTool(t){this.tool=t;this.unlast();this.drop();this.bar();if(t==='pen'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}},
+  bar(){
+    const t=this.tool,ic=SET.inkColor||INK_COLORS[0],T=[['hl',I.marker,'Highlighter'],['pen',I.pen,'Pen'],['eraser',I.eraser,'Eraser']].map(([k,i,l])=>`<button class="tool${t===k?' on':''}" data-mt="${k}" aria-label="${l}">${i}</button>`).join('');
+    const mid=t==='hl'?'<span class="mlab">Drag across the words</span>':t==='pen'?INK_COLORS.map(c=>`<button class="cdot${ic===c?' on':''}" data-mic="${c}" style="background:${c}" aria-label="${INK_NAMES[c]}"></button>`).join(''):'<span class="mlab">Rub out drawings</span>';
+    $('#markbar').innerHTML=T+'<span class="vs"></span>'+mid+(t==='hl'?'':`<button class="tool" data-r="markundo" aria-label="Undo">${I.undo}</button>`)+'<button class="done" data-r="markdone">Done</button>';
   },
   // the bar has a strip of its own along the bottom, and the camera fits the page into the rest, so it never sits on the words
   frame(){
@@ -51,33 +60,68 @@ const Marks={
     Fireside.setMark(this.on,this.on?parseFloat(getComputedStyle(s).paddingTop)||0:0,this.on&&b?Math.max(0,b.bottom-z.top):0);
   },
   ready(){if(this.on&&R.doc)for(const p of [R.cur,R.cur+1,R.cur-1])if(p>=0&&p<R.num)this.words(p).catch(()=>{});},
-  drop(){if(!this.sel)return;this.sel=null;R.pendingSel=null;$('#selbar').hidden=true;$('#markbar').hidden=!this.on;$('#marks').innerHTML='';updateFin();},
+  drop(){if(!this.sel)return;this.sel=null;R.pendingSel=null;if(!this.last){$('#selbar').hidden=true;$('#markbar').hidden=!this.on;}$('#marks').innerHTML='';updateFin();},
+  // the highlight you've just made: the bar under it works on that one for a few seconds
+  showLast(a){this.last=a;const b=$('#selbar');b.classList.add('last');b.querySelectorAll('[data-hc]').forEach(d=>d.classList.toggle('on',d.dataset.hc===a.color));b.hidden=false;$('#markbar').hidden=true;clearTimeout(this.lt);this.lt=setTimeout(()=>this.unlast(),5000);updateFin();},
+  unlast(){clearTimeout(this.lt);if(!this.last)return;this.last=null;const b=$('#selbar');b.classList.remove('last');b.hidden=true;$('#markbar').hidden=!this.on;updateFin();},
+  async recolor(c){const a=this.last;if(!a)return;a.color=c;await DB.put('annots',a);redrawMarks(a);SET.hlColor=c;saveSettings();this.showLast(a);},
+  async unmark(){const a=this.last;if(!a)return;this.unlast();await delAnnot(a);redrawMarks(a);toast('Highlight removed',{ms:1400});},
   touch(kind,p,u,v){
+    if(this.tool!=='hl')return this.ink(kind,p,u,v);
     if(kind==='cancel'){this.drop();return;}
     if(kind==='start'){
-      this.drop();const s=this.sel={p,a:this.toPage(p,u,v),rects:[],color:HL_HEX[SET.hlColor]||HL_HEX.yellow};s.b=s.a;$('#markbar').hidden=true;
+      this.unlast();this.drop();const s=this.sel={p,a:this.toPage(p,u,v),rects:[],color:HL_HEX[SET.hlColor]||HL_HEX.yellow};s.b=s.a;$('#markbar').hidden=true;
       this.words(p).then(w=>{if(this.sel!==s)return;if(!w.length){this.drop();toast('This page is a picture, so there are no words to highlight',{ms:3200});return;}s.words=w;s.i=this.near(w,s.a,p);this.pick();if(s.done)this.done();}).catch(()=>this.drop());
       return;
     }
     const s=this.sel;if(!s)return;if(kind==='move'){s.b=this.toPage(p,u,v);this.pick();}if(kind==='end'){s.done=true;if(s.words)this.done();}
   },
   pick(){const s=this.sel;if(!s||!s.words)return;const j=this.near(s.words,s.b,s.p),lo=Math.min(s.i,j),hi=Math.max(s.i,j);if(s.lo===lo&&s.hi===hi)return;Object.assign(s,{lo,hi,rects:mergeRects(s.words.slice(lo,hi+1).map(({p,x,y,w,h})=>({p,x,y,w,h})),.07)});this.show();},
-  done(){const s=this.sel;R.pendingSel={text:s.words.slice(s.lo,s.hi+1).map(w=>w.t+(w.gap?' ':'')).join('').trim(),rects:s.rects};$('#selbar').hidden=false;updateFin();},
+  done(){const s=this.sel;if(!s.rects.length){this.drop();return;}R.pendingSel={text:s.words.slice(s.lo,s.hi+1).map(w=>w.t+(w.gap?' ':'')).join('').trim(),rects:s.rects};createHighlight(SET.hlColor||'yellow',false,true);},
   // what's picked so far, laid over the page on the screen. It follows the page if you pinch or slide it with two fingers
   show(){
     if(this.raf)return;const box=$('#marks');
     const go=()=>{const s=this.sel;if(!s){this.raf=0;box.innerHTML='';return;}this.raf=requestAnimationFrame(go);let h='';
       for(const r of s.rects){const n=6,top=[],low=[];for(let k=0;k<=n;k++){top.push(this.toPaper(s.p,r.x+r.w*k/n,r.y));low.unshift(this.toPaper(s.p,r.x+r.w*k/n,r.y+r.h));}
         const q=Fireside.pageToScreen(s.p,[...top,...low]);if(q)h+=`<polygon points="${q.map(z=>z[0].toFixed(1)+','+z[1].toFixed(1)).join(' ')}"/>`;}
-      if(h!==s.h){s.h=h;box.innerHTML=h;}box.style.fill=s.color;};
+      if(h!==s.h){s.h=h;box.innerHTML=h;}box.style.fill=s.saved?s.color:'rgba(255,244,214,.3)';box.style.stroke=s.saved?'none':'#b8862e';box.style.strokeWidth='1.6';box.style.strokeDasharray=s.saved?'':'5 3';};
     this.raf=requestAnimationFrame(go);
   },
   // a color was chosen: leave the picked words lit until the page has been drawn again with the highlight on it
-  keep(color){const s=this.sel;if(!s)return;s.color=HL_HEX[color];s.saved=true;clearTimeout(this.t);this.t=setTimeout(()=>{if(this.sel===s)this.drop();},3000);$('#markbar').hidden=!this.on;},
-  drawn(p){const s=this.sel;if(s&&s.saved&&s.p===p)setTimeout(()=>{if(this.sel===s)this.drop();},60);},
+  keep(color){const s=this.sel;if(!s)return;s.color=HL_HEX[color];s.saved=true;clearTimeout(this.t);this.t=setTimeout(()=>{if(this.sel===s)this.drop();},3000);if(!this.last)$('#markbar').hidden=!this.on;},
+  drawn(p){const s=this.sel;if(s&&s.saved&&s.p===p)setTimeout(()=>{if(this.sel===s)this.drop();},60);if(this.inked&&this.inked.p===p&&!this.st){const k=this.inked;setTimeout(()=>{if(this.inked===k&&!this.st){this.inked=null;$('#marks').innerHTML='';}},60);}},
+  /* ---- the pen and the eraser ---- */
+  ink(kind,p,u,v){
+    if(kind==='cancel'){this.st=null;this.inked=null;$('#marks').innerHTML='';return;}
+    const q=this.toPage(p,u,v),pt=[+q.x.toFixed(4),+q.y.toFixed(4)];
+    if(this.tool==='eraser'){if(kind!=='end')this.rub(p,pt);return;}
+    if(kind==='start'){this.unlast();this.st={p,a:{type:'ink',page:p,tool:'pen',color:SET.inkColor||INK_COLORS[0],w:.0045,pts:[pt]}};this.inked=this.st;this.trace();return;}
+    const s=this.st;if(!s)return;
+    if(kind==='move'){if(p!==s.p)return;const l=s.a.pts[s.a.pts.length-1];if(Math.hypot(pt[0]-l[0],pt[1]-l[1])>.0015)s.a.pts.push(pt);return;}
+    if(kind==='end'){this.st=null;addAnnot(s.a).then(a=>{R.undo.push({add:a});Fireside.refreshPages([s.p]);setTimeout(()=>{if(this.inked===s&&!this.st){this.inked=null;$('#marks').innerHTML='';}},1500);});}
+  },
+  // the line you're drawing, over the page on the screen, until the page has been drawn again with it on
+  trace(){
+    if(this.traf)return;const box=$('#marks');
+    const go=()=>{const s=this.inked;if(!s){this.traf=0;return;}this.traf=requestAnimationFrame(go);const a=s.a,e=Fireside.pageToScreen(s.p,[this.toPaper(s.p,.1,.5),this.toPaper(s.p,.9,.5)]),q=Fireside.pageToScreen(s.p,a.pts.map(([x,y])=>this.toPaper(s.p,x,y)));if(!q||!e)return;
+      const w=Math.max(1.5,a.w*Math.hypot(e[1][0]-e[0][0],e[1][1]-e[0][1])/.8*(cropOf(s.p)||WHOLE).w);box.style.fill='none';box.style.stroke=a.color;box.style.strokeWidth=w.toFixed(1);box.style.strokeDasharray='';box.style.strokeLinecap=box.style.strokeLinejoin='round';
+      box.innerHTML=q.length>1?`<polyline points="${q.map(z=>z[0].toFixed(1)+','+z[1].toFixed(1)).join(' ')}"/>`:`<circle cx="${q[0][0]}" cy="${q[0][1]}" r="${w/2}" style="fill:${a.color}"/>`;};
+    this.traf=requestAnimationFrame(go);
+  },
+  rub(p,pt){
+    const z=R.sizes[p],asp=z?z.h/z.w:1.45;let hit=false;
+    for(const a of [...R.annots]){if(a.type!=='ink'||a.page!==p)continue;const thr=.022+a.w/2;if(a.pts.some(q=>Math.hypot(q[0]-pt[0],(q[1]-pt[1])*asp)<thr)){delAnnot(a);R.undo.push({del:a});hit=true;}}
+    if(hit)Fireside.refreshPages([p]);
+  },
+  async undo(){
+    const u=R.undo.pop();if(!u)return toast('Nothing to undo',{ms:1000});
+    if(u.add){await delAnnot(u.add);Fireside.refreshPages([u.add.page]);}
+    if(u.del){R.annots.push(u.del);await DB.put('annots',u.del);Fireside.refreshPages([u.del.page]);}
+  },
   // a tap on the page. True if it was for a highlight
   tap(p,u,v,x,y){
     if(this.sel&&!this.sel.saved){this.drop();return true;}
+    if(this.last){this.unlast();return true;}
     const q=this.toPage(p,u,v),a=[...R.annots].reverse().find(a=>a.type==='hl'&&a.rects.some(r=>r.p===p&&q.x>=r.x-.008&&q.x<=r.x+r.w+.008&&q.y>=r.y-.006&&q.y<=r.y+r.h+.006));
     if(!a)return false;highlightMenu(a,x,y);return true;
   },

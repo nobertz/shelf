@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=75">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=76">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -284,7 +284,10 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #scroller.paged .endcard{flex:none;margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start;scroll-snap-stop:always}
 #marks{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply;opacity:.6}
 #reader [data-r=mark]{display:none}#reader.scene [data-r=mark]{display:grid}#reader [data-r=mark].on{color:var(--accent)}
-.markbar{padding:0 0 0 8px;gap:14px;font-size:16px;white-space:nowrap}
+.markbar{padding:0 4px;gap:0;font-size:15px;white-space:nowrap}
+.markbar .mlab{padding:0 8px;color:var(--sub)}
+#selbar:not(.last) .lastonly{display:none}
+#selbar.last .cdot{width:28px;height:28px}
 .markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 58px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
 #reader.marking .markstrip{display:block}
 #reader.marking .markbar,#reader.marking #selbar{bottom:calc(var(--sb) + 4px);height:50px;box-sizing:border-box;background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -631,15 +634,15 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=75"></script>
-<script src="books.js?v=75"></script>
-<script src="stats.js?v=75"></script>
-<script src="repair.js?v=75"></script>
-<script src="arrange.js?v=75"></script>
-<script src="margins.js?v=75"></script>
-<script src="marks.js?v=75"></script>
-<script src="backup.js?v=75"></script>
-<script src="lib3d.js?v=75" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
+<script src="scene.js?v=76"></script>
+<script src="books.js?v=76"></script>
+<script src="stats.js?v=76"></script>
+<script src="repair.js?v=76"></script>
+<script src="arrange.js?v=76"></script>
+<script src="margins.js?v=76"></script>
+<script src="marks.js?v=76"></script>
+<script src="backup.js?v=76"></script>
+<script src="lib3d.js?v=76" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1430,7 +1433,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=75)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=76)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1501,10 +1504,10 @@ function buildReaderDOM(){
   <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
-  <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button></div>
+  <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button><button class="tb lastonly" data-r="selundo" aria-label="Remove highlight">${I.trash}</button></div>
   <svg id="marks" aria-hidden="true"></svg>
   <div class="markstrip" id="markstrip"></div>
-  <div class="floatbar markbar" id="markbar" hidden><span>Drag across the words</span><button class="pbtn" style="padding:7px 16px;font-size:15px" data-r="markdone">Done</button></div>
+  <div class="floatbar markbar inkbar" id="markbar" hidden></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div>
   <div class="rsearch" id="rsearch" hidden><div class="pill">${I.find}<input type="search" id="rq" placeholder="Search in book" enterkeyhint="search" autocomplete="off"><span id="rcount"></span><button data-r="sprev" aria-label="Previous">${I.up}</button><button data-r="snext" aria-label="Next">${I.down}</button><button data-r="slist" aria-label="Results">${I.toc}</button></div><button class="txtbtn" data-r="scancel">Cancel</button></div>
   <div class="rresults" id="rresults" hidden></div>
@@ -1794,13 +1797,15 @@ document.addEventListener('selectionchange',()=>{
   const rects=collectRects(range);if(!rects.length)return;
   clearTimeout(R.selT);R.pendingSel={text,rects};$('#selbar').hidden=false;
 });
-async function createHighlight(color,withNote){
+async function createHighlight(color,withNote,auto){
   const s=R.pendingSel;if(!s)return;R.pendingSel=null;
   try{getSelection().removeAllRanges();}catch(e){}
   $('#selbar').hidden=true;if(in3d())Marks.keep(color);
   const a=await addAnnot({type:'hl',page:s.rects[0].p,rects:s.rects,text:s.text,color,note:''});
   redrawMarks(a);
   SET.hlColor=color;saveSettings();
+  // in the rooms it's kept as soon as your finger lifts, and the bar then works on it (auto)
+  if(auto&&in3d()){Marks.showLast(a);toast('Highlighted ✓',{ms:1300});}
   if(withNote)editNote(a);
 }
 function hitHighlight(x,y){
@@ -2168,7 +2173,9 @@ async function inkUndo(){
 /* reader UI clicks */
 function onReaderUIClick(e){
   const t=e.target;
-  const hc=t.closest('[data-hc]');if(hc){createHighlight(hc.dataset.hc,false);return;}
+  const hc=t.closest('[data-hc]');if(hc){if(Marks.last)Marks.recolor(hc.dataset.hc);else createHighlight(hc.dataset.hc,false);return;}
+  const mt=t.closest('[data-mt]');if(mt){Marks.setTool(mt.dataset.mt);return;}
+  const mic=t.closest('[data-mic]');if(mic){SET.inkColor=mic.dataset.mic;saveSettings();Marks.bar();return;}
   const tool=t.closest('[data-tool]');if(tool){SET.inkTool=tool.dataset.tool;saveSettings();drawInkBar();return;}
   const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
   const rh=t.closest('[data-h]');if(rh){jumpHit(+rh.dataset.h);return;}
@@ -2184,8 +2191,10 @@ function onReaderUIClick(e){
     case'aa':openDisplay(t.closest('[data-r]'));break;
     case'find':openSearch();break;
     case'bm':toggleBookmark();break;
-    case'selnote':createHighlight(SET.hlColor||'yellow',true);break;
-    case'selcopy':if(R.pendingSel){copyText(R.pendingSel.text);try{getSelection().removeAllRanges();}catch(err){}$('#selbar').hidden=true;Marks.drop();}break;
+    case'selnote':if(Marks.last){const a=Marks.last;Marks.unlast();editNote(a);}else createHighlight(SET.hlColor||'yellow',true);break;
+    case'selundo':Marks.unmark();break;
+    case'markundo':Marks.undo();break;
+    case'selcopy':if(Marks.last){copyText(Marks.last.text);Marks.unlast();break;}if(R.pendingSel){copyText(R.pendingSel.text);try{getSelection().removeAllRanges();}catch(err){}$('#selbar').hidden=true;Marks.drop();}break;
     case'scancel':closeSearch();break;
     case'snext':jumpHit((R.search?.idx??-1)+1);break;
     case'sprev':jumpHit((R.search?.idx??0)-1);break;

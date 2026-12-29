@@ -535,6 +535,65 @@ function hammerHit(x, y, p, dx = 0, dy = 0) {
   { const h = ray.intersectObjects(R.desk.racks.filter(k => k.ph === 'up').map(k => k.g), true).find(h => shows(h.object)), c = Hall.world(R, 'desk', tmpV.set(0, 1.1, .4)); if (h && ray.ray.at(h.distance, new THREE.Vector3()).y > c.y) { boom('whack', .3 + p * .2); const i = R.desk.racks.findIndex(k => { let o = h.object; while (o && o !== k.g) o = o.parent; return !!o; }); R.blows.push({ rack: i, f: .22 + p * .2, y: Things.local(R, 'desk', h.point.clone()).y }); return; } }
   boom('whack', .4 + p * .3); for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1.6 + p * 1.7, y: 0, r: (Math.random() - .5) * 3 }; if (now - (R.slammed || -9) > 1.6) { R.slammed = now; R.cb.onDesk && R.cb.onDesk('slam'); }
 }
+/* ---------------- Cornelius sees the hammer coming ---------------- */
+// User, Dec 28: when he dodges the hammer he must get right out of its reach. He watches it while it's in your hand at
+// Service and goes before it gets to him: a step aside just in time when it comes from one side, down under the counter when
+// it comes down from above or creeps up on him (or follows him after a step), and once you keep at it, off out of the room
+// until you put it down. (Thrown, it still gets him: knock.js)
+const DG = { lead: .22, near: .55, far: 1.7 };
+const scr = (v, c) => { v.project(R.camera); return { x: (v.x + 1) / 2 * c.width + c.left, y: (1 - v.y) / 2 * c.height + c.top }; };
+function segDist(p, a, b) { const ux = b.x - a.x, uy = b.y - a.y, l = ux * ux + uy * uy || 1, t = clamp(((p.x - a.x) * ux + (p.y - a.y) * uy) / l, 0, 1); return Math.hypot(p.x - a.x - ux * t, p.y - a.y - uy * t); }
+function watchHammer(dt) {
+  const D = R.desk; if (!D) return; const S = R.dg || (R.dg = { mode: null, t: 0, calm: 0, ago: [], hx: 0, hy: 0, vx: 0, vy: 0, px: 0, py: 0, fx: 0, fy: 0, seen: false, go: 1 });
+  const h = R.carry, held = !!h && h.ref.kind === 'hammer' && R.view === 'desk' && !R.pan && R.time - (R.turned ?? -9) > .4;
+  if (Knock.knocked(D) || D.out || D.job || R.dash || D.work) { if (S.mode) { S.mode = null; Desk.dodge(D); } S.seen = false; S.wait = null; return; }
+  S.t += dt; let threat = false, sp = 0, a = null, b = null, hp = null;
+  if (held) {
+    const c = R.canvas.getBoundingClientRect(); hp = scr(tmpV.set(0, Hammer.TOPH * Hall.K, 0).applyQuaternion(h.o.quaternion).add(h.o.position), c);
+    if (S.seen && dt > 0) { const k = 1 - Math.exp(-dt / .03); S.vx += ((hp.x - S.hx) / dt - S.vx) * k; S.vy += ((hp.y - S.hy) / dt - S.vy) * k; S.fx += ((h.sx - S.px) / dt - S.fx) * k; S.fy += ((h.sy - S.py) / dt - S.fy) * k; } else S.vx = S.vy = S.fx = S.fy = 0; S.hx = hp.x; S.hy = hp.y; S.px = h.sx; S.py = h.sy; S.seen = true; sp = Math.hypot(S.vx, S.vy);
+    // his head on the screen, from the top of it down to his chin: where he's stepped to, or else where it'll be when he's standing
+    // up again (down under the counter, all that matters is whether it's safe to come up)
+    const g = S.mode === 'step' || !D.dg ? null : D.dg, at = y => g ? D.man.parent.localToWorld(tmpV.set(D.man.position.x - g.x, y, D.man.position.z)) : D.man.localToWorld(tmpV.set(0, y, 0));
+    a = scr(at(1.78), c); b = scr(at(1.35), c); const r = Math.abs(scr(D.man.localToWorld(tmpV.set(.3, 1.5, 0)), c).x - scr(D.man.localToWorld(tmpV.set(0, 1.5, 0)), c).x);
+    const ahead = Math.min(1, 300 / (sp * DG.lead || 1)), p = { x: hp.x + S.vx * DG.lead * ahead, y: hp.y + S.vy * DG.lead * ahead }, now = segDist(hp, a, b), soon = segDist(p, a, b);
+    // (swung at him, or pushed right up in his face. Held still to take aim at him, it's only a worry)
+    threat = now < r * DG.near || sp > 300 && soon < r * DG.far && soon < now;
+  } else {
+    // thrown at him in the very instant he starts to get away: too late, it gets him (v68: a thrown hammer always does)
+    S.wait = null; if (S.seen && S.mode && S.mode !== 'caught' && S.t < .08 && D.dg) { S.mode = 'caught'; S.t = 0; Desk.dodge(D, D.dg.x, D.dg.y, D.dg.l, 40, 1); }
+    S.seen = false;
+  }
+  const start = m => {
+    S.ago = S.ago.filter(t => R.time - t < 9); S.ago.push(R.time); S.mode = m; S.t = 0; S.calm = 0; wake(1500);
+    if (m === 'step') { if (hp && Math.abs(S.vx) <= 300) S.go = hp.x > (a.x + b.x) / 2 ? -1 : 1; Desk.dodge(D, S.go * .82, -.1, -S.go * .2, 30, .62); }
+    else if (m === 'under') Desk.dodge(D, (D.dg ? D.dg.tx * .4 : 0) + (Math.random() - .5) * .2, -1.2, 0, 26, .85);
+    else { if (hp && Math.abs(S.vx) <= 300) S.go = hp.x > (a.x + b.x) / 2 ? -1 : 1; Desk.dodge(D, S.go * 2.7, -1.2, -S.go * .1, 4.2, 1, 26); }   // (down first, then up and off once it's gone by)
+    S.low = m === 'flee'; const say = m === 'flee' ? 'flee' : 'dodge'; if (say === 'flee' || R.time - (R.dodged ?? -9) > 1.6) { R.dodged = R.time; R.cb.onDesk && R.cb.onDesk(say); }
+  };
+
+  if (threat && S.mode !== 'caught') {
+    S.calm = 0;
+    if ((!S.mode || S.mode === 'rise') && !S.wait) {
+      // a sweep across him: down he goes. Coming down or creeping up on one side of him: a step the other way. Head on: down
+      const recent = S.ago.filter(t => R.time - t < 9).length, sweep = Math.abs(S.vx) > Math.abs(S.vy) * .8 && sp > 300, off = hp.x - (a.x + b.x) / 2, r0 = Math.abs(a.y - b.y) * .25;
+      S.go = Math.abs(S.vx) > 300 ? -Math.sign(S.vx) : off > 0 ? -1 : 1;   // (away from where it's heading, or from where it is)
+      // (a flick up at him from below may be a throw, and for that he takes a moment to react, about a tenth of a second: let go of it
+      // in that time and it gets him. A sweep or a chop he's out of the way of at once)
+      S.wait = { t: S.fy < -Math.abs(S.fx) * .7 && h.sy > b.y ? .12 : 0, m: R.calm ? 'under' : recent >= 2 && Math.random() < .75 ? 'flee' : sweep ? 'under' : Math.abs(off) > r0 && Math.random() < .85 ? 'step' : 'under' };
+    } else if (S.mode === 'step' && S.t > .1) start('under');      // it came after him
+    else if (S.mode === 'back') start('flee');                    // still there: off he goes again
+    else if (S.mode === 'flee' && !S.low && S.t > .06) { S.low = true; Desk.dodge(D, D.dg.tx, -1.2, D.dg.tl, 4.2, 1, 26); }   // (caught on his way out: he scuttles off under the counter)
+  } else S.calm += dt;
+  if (S.mode === 'flee' && S.low && S.calm > .3) { S.low = false; Desk.dodge(D, D.dg.tx, -.22, D.dg.tl, 4.2, 1, 9); }
+  if (S.wait && (S.wait.t -= dt) <= 0) { const m = S.wait.m; S.wait = null; if (held) start(m); }
+  // and back again, once it's left him alone for a bit
+  if (S.mode === 'caught' && S.t > 1.2) { S.mode = 'rise'; S.t = 0; Desk.dodge(D, 0, 0, 0, 9, .9); }
+  if (S.mode === 'step' && S.calm > .55) { S.mode = 'rise'; S.t = 0; Desk.dodge(D, 0, 0, 0, 14, .8); }
+  else if (S.mode === 'under' && S.t > .9 && S.calm > (held ? 1.2 : .5)) { S.mode = 'rise'; S.t = 0; Desk.dodge(D, 0, 0, 0, 9, .9); }
+  else if (S.mode === 'flee' && (!held && S.calm > 1.4 || held && S.calm > 3.5 && sp < 150)) { S.mode = 'back'; S.t = 0; Desk.dodge(D, 0, 0, 0, 3.6, 1); R.cb.onDesk && R.cb.onDesk('back'); }
+  else if ((S.mode === 'rise' || S.mode === 'back') && D.dg && Math.abs(D.dg.x) < .04 && D.dg.y > -.03) { S.mode = null; Desk.dodge(D); }
+  if (S.mode) wake(300);
+}
 // Which of the shelves behind Cornelius your finger is on, if he isn't in the way: {i, y}
 function rackAt(x, y) {
   screenToNdc(x, y); ray.setFromCamera(ndc, R.camera); const D = R.desk; if (!D || touches(D.man)) return null; let best = null;
@@ -1048,7 +1107,7 @@ function frame(now) {
   }
   bringIn(); tickEdge(dt); tickDesk(dt); if (R.carry && R.carry.ref.heavy) Hammer.lift(R.carry.o, Math.round(R.w.nook * 20) / 20);
   // (just after a turn it's only being brought in from the edge, so nothing gets hit; and at Home everything is out of reach, so there you have to throw it)
-  if (R.pan) R.turned = R.time; if (R.carry && R.carry.ref.heavy && R.time - (R.turned ?? -9) < .7) R.carry.ram = null; else if (R.carry && R.carry.ref.heavy && R.view !== 'nook') { const h = R.carry, up = tmpV.set(0, Hammer.TOPH * Hall.K, 0).applyQuaternion(h.o.quaternion).add(h.o.position).project(R.camera); const c = R.canvas.getBoundingClientRect(); Hammer.ram(h, dt, { x: (up.x + 1) / 2 * c.width + c.left, y: (1 - up.y) / 2 * c.height + c.top }, hammerHit, hammerBrush); } Dash.tick(R, dt, DASH);
+  if (R.pan) R.turned = R.time; if (R.desk) watchHammer(dt); if (R.carry && R.carry.ref.heavy && R.time - (R.turned ?? -9) < .7) R.carry.ram = null; else if (R.carry && R.carry.ref.heavy && R.view !== 'nook') { const h = R.carry, up = tmpV.set(0, Hammer.TOPH * Hall.K, 0).applyQuaternion(h.o.quaternion).add(h.o.position).project(R.camera); const c = R.canvas.getBoundingClientRect(); Hammer.ram(h, dt, { x: (up.x + 1) / 2 * c.width + c.left, y: (1 - up.y) / 2 * c.height + c.top }, hammerHit, hammerBrush); } Dash.tick(R, dt, DASH);
   // physics
   const anyAwake = awake || (quake && (Quake.wrecked(R) || R.tops.some(t => t.body)));
   if (R.w.room || R.q.wreck || R.tops.some(t => t.body || t.back)) Quake.tick(R, dt); Things.tick(R, dt);

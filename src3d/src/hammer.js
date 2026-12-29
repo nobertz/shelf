@@ -24,20 +24,24 @@ export function hammerModel() {
 // held up against the light at Home it would only be a black shape, so it glows a little (k: 0 to 1)
 export function lift(g, k) { g.traverse(o => { const L = o.userData.mats; if (L && o.userData.lit !== k) { o.userData.lit = k; for (const [m, e] of L) m.emissive.copy(m.color).multiplyScalar(k * .42).add(e); } }); }
 
-/* ---------------- loose in your grip ---------------- */
-// You're only holding the end of the handle. The head has weight of its own, so it lags behind when you set off, swings
-// past when you stop, and bounces back off whatever it hits. z: from side to side, x: toward you and away
-const SPRING = 120, LOOSE = 13, REST = -.14, FAR = 1.5, GIVE = .62;   // (a firm grip with some give: it swings past about once, then steadies)
+/* ---------------- in your grip ---------------- */
+// Held by the end of the handle and turned at the wrist, like the user's own swing (video, Dec 28): the head leads the way
+// you're swinging, round in an arc about your grip (`LEAD`, up to about 70 degrees side to side), so each stroke is a proper
+// swing. Lifting it cocks it back toward you and bringing it down tips it forward into the room (`TIP`). It lags for an
+// instant as you set off (the wind-up, `GIVE`), snaps through, bounces back off whatever it hits, and stands up again
+// when you stop. z: side to side, x: toward you and away
+const WRIST = 26, DAMP = .5, LEAD = 1.35, TIP = 1.15, FULL_V = 1100, REST = -.14, FAR = 1.5, GIVE = .3;
 const Z = V(0, 0, 1), X = V(1, 0, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), v1 = V(0, 0, 0);
 export function swing(R, h, dt, K) {
   const cam = R.camera, W = R.canvas.clientHeight || 800, d = Math.max(1, v1.copy(h.goal).sub(cam.position).length()), arm = (GRIP + TOPH) * K / (2 * d * Math.tan(cam.fov * Math.PI / 360)) * W;   // (the length of it, in screen pixels)
-  const s = h.sw = h.sw || { z: REST, x: .1, wz: 0, wx: 0, px: h.sx, py: h.sy, vx: 0, vy: 0, gx: h.sx, gy: h.sy };
+  const s = h.sw = h.sw || { z: REST, x: .1, wz: 0, wx: 0, px: h.sx, py: h.sy, vx: 0, vy: 0 };
   if (dt > 0) {
-    const k = 1 - Math.exp(-dt / .018), nx = (h.sx - s.px) / dt, ny = (h.sy - s.py) / dt, ax = (nx - s.vx) * k, ay = (ny - s.vy) * k; s.px = h.sx; s.py = h.sy; s.vx += ax; s.vy += ay;
-    if (!R.pan) { s.wz += (ax * Math.cos(s.z) + ay * Math.sin(s.z)) / arm * GIVE; s.wx += clamp(ay / arm * .35, -9, 9); }
-    if (h.bounce) { s.wz = -s.wz * .3 - h.bounce.x * 1.6; s.wx -= 5 + h.bounce.p * 2.2; h.bounce = null; }
-    const n = Math.max(1, Math.ceil(dt / .004)), t = dt / n; for (let i = 0; i < n; i++) { s.wz += (-SPRING * Math.sin((s.z - REST) * .8) - LOOSE * s.wz) * t; s.z += s.wz * t; s.wx += (-95 * (s.x - .1) - 14 * s.wx) * t; s.x += s.wx * t; if (Math.abs(s.z) > FAR) { s.z = Math.sign(s.z) * FAR; s.wz *= -.3; } s.x = clamp(s.x, -1.2, .8); }
-    if (Math.abs(s.wz) + Math.abs(s.wx) > .02) R.moved = true;
+    const k = 1 - Math.exp(-dt / .03), nx = (h.sx - s.px) / dt, ny = (h.sy - s.py) / dt, ax = (nx - s.vx) * k, ay = (ny - s.vy) * k; s.px = h.sx; s.py = h.sy; s.vx += ax; s.vy += ay;
+    const still = !!R.pan, tz = still ? REST : REST - Math.tanh(s.vx / FULL_V) * LEAD, tx = still ? .1 : .1 - Math.tanh(s.vy / FULL_V) * TIP;
+    if (!still) { s.wz += ax / arm * GIVE * Math.cos(s.z); s.wx += clamp(ay / arm * GIVE * .6, -9, 9); }   // (the instant's lag as you set off)
+    if (h.bounce) { s.wz = -s.wz * .35 - h.bounce.x * 2.2; s.wx += 4 + h.bounce.p * 2.4; h.bounce = null; }   // (off what it hit)
+    const n = Math.max(1, Math.ceil(dt / .004)), t = dt / n; for (let i = 0; i < n; i++) { s.wz += (WRIST * WRIST * (tz - s.z) - 2 * WRIST * DAMP * s.wz) * t; s.z += s.wz * t; s.wx += (WRIST * WRIST * .8 * (tx - s.x) - 2 * WRIST * DAMP * s.wx) * t; s.x += s.wx * t; if (Math.abs(s.z) > FAR) { s.z = Math.sign(s.z) * FAR; s.wz *= -.3; } s.x = clamp(s.x, -1.2, .9); }
+    if (Math.abs(s.wz) + Math.abs(s.wx) > .02 || Math.abs(s.z - REST) > .01) R.moved = true;
   }
   h.q = (h.q || new THREE.Quaternion()).copy(cam.quaternion).multiply(qa.setFromAxisAngle(Z, s.z)).multiply(qb.setFromAxisAngle(X, s.x)).multiply(h.q0); h.goal.add(v1.set(0, GRIP * K, 0).applyQuaternion(h.q));   // (turning about where your finger is)
 }

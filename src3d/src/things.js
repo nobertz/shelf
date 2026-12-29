@@ -186,6 +186,8 @@ export function aim(R, from, x, y, v, mask = SOLID | RACK) {
   const r = R.canvas.getBoundingClientRect(), sp = Math.hypot(v.vx, v.vy), X = clamp(x + v.vx * .13, r.left + 14, r.right - 14), Y = clamp(y + v.vy * .13, r.top + 20, r.bottom);
   ndc.set((X - r.left) / r.width * 2 - 1, -(Y - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, R.camera); const o = ray.ray.origin, d = ray.ray.direction; A.copy(o); B.set(o.x + d.x * 60, o.y + d.y * 60, o.z + d.z * 60);
   hitR.reset(); const hit = R.world.raycastClosest(A, B, { collisionFilterMask: mask, skipBackfaces: true }, hitR) && hitR.hasHit, to = hit ? v3.copy(hitR.hitPointWorld) : v3.copy(o).addScaledVector(d, 30);
-  R.aimed = hit && hitR.body.userData.rack != null; const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), hit && (hitR.body.userData.man || hitR.body.userData.rack != null) ? .03 : .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
+  // (most bodies have no userData: the broken bookcase's boards and books don't. Reading it off one stopped the throw dead and
+  // left the book hanging where you let go, v75 and before)
+  const u = hit && hitR.body.userData || {}; R.aimed = u.rack != null; const D = from.distanceTo(to), T = clamp(D / (14 + sp * .012), u.man || u.rack != null ? .03 : .17, 1.05); return new CANNON.Vec3((to.x - from.x) / T, (to.y - from.y) / T + .5 * G * T, (to.z - from.z) / T);
 }
 export const spin = (R, s = 1) => { const c = R.camera, a = v3.set(-1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(2 + s * 5); return new CANNON.Vec3(a.x + rnd() * 2, rnd() * 2.5, a.z + rnd() * 2); };

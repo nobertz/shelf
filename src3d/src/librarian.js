@@ -396,6 +396,9 @@ export function deskTick(D, dt, time) {
   const pant = .35 + K.sweat.v * .65, br = Math.sin(time * (1.7 + K.sweat.v * 4)), T = K.shake.v, sh = T * Math.sin(time * 47) * .005, sh2 = T * Math.sin(time * 39 + 1) * .017, sw = K.sway.v * Math.sin(time * 1.9);
   if (D.work) K.y.t = -.76 + Math.abs(Math.sin(time * 6.3)) * .05 + (Math.sin(time * 1.9) > .75 ? .2 : 0);
   D.man.position.set(sh + sw * .04 + (D.work ? Math.sin(time * 2.3) * .06 : 0), K.y.v, 0); D.man.rotation.z = 0;
+  // getting out of the hammer's way (`dodge`): a step aside, down under the counter, or off out of the room at a scurry
+  { const g = D.dg; if (g && !D.out) { const n = Math.max(1, Math.ceil(dt / .006)), t = dt / n, k = g.k, c = 2 * k * g.z; for (let i = 0; i < n; i++) { g.vx += ((g.tx - g.x) * k * k - c * g.vx) * t; g.x += g.vx * t; g.vy += ((g.ty - g.y) * g.ky * g.ky - 2 * g.ky * g.z * g.vy) * t; g.y += g.vy * t; g.l += (g.tl - g.l) * Math.min(1, t * 14); }
+    const run = clamp(Math.abs(g.vx) / 2.5, 0, 1) * (Math.abs(g.tx) > 1 || Math.abs(g.x) > 1 ? 1 : 0); g.st = (g.st || 0) + dt * 21 * run; D.man.position.x += g.x; D.man.position.y += g.y + Math.abs(Math.sin(g.st)) * .06 * run; D.man.rotation.z = g.l + Math.sin(g.st) * .06 * run; } }
   if (D.out) { const o = D.out, st = D.stride = o.stride; D.man.position.copy(o.p); D.man.position.y += Math.abs(Math.sin(st)) * .045 * o.k * o.s; D.man.rotation.set(.12 * o.k, o.yaw, Math.sin(st) * .05 * o.k, 'YXZ'); for (const l of D.leg) { const a = Math.sin(st + (l.s > 0 ? 0 : Math.PI)), c = Math.cos(st + (l.s > 0 ? 0 : Math.PI)); l.a.rotation.x = -a * .85 * o.k; l.b.rotation.x = (.25 + Math.max(0, c) * 1.35) * o.k; l.a.rotation.x -= o.low * 1.05; l.b.rotation.x += o.low * 1.95; } D.man.position.y -= o.low * .29 * o.s; if (D.tool) D.tool.visible = D.hands === 'build'; }
   const pf = clamp(K.puff.v, -.1, 1.2); D.torso.rotation.x = K.fw.v * .5; D.torso.scale.set(1 + br * .007 * pant + pf * .02, 1, .7 * (1 + br * .014 * pant + pf * .04));
   D.head.position.set(sw * .02, HEAD.y + NECK + br * .003 * pant - Math.abs(K.fw.v) * .1, HEAD.z + K.fw.v); D.head.rotation.set(K.hx.v + sh2 * .4 + (D.talk ? Math.sin(time * 7) * .018 : 0), K.hy.v + sh2, K.hz.v + sw * .1 + (D.talk ? Math.sin(time * 4.3) * .025 : 0));
@@ -475,6 +478,10 @@ export function handTool(D) { if (!D.tool) { D.tool = hammerModel(); D.tool.posi
 export function goBack(D) { if (!D.out) return; D.out = null; D.G.add(D.man); D.man.scale.setScalar(1); D.man.rotation.set(0, 0, 0); D.legs.visible = D.nape.visible = false; if (D.tool) D.tool.visible = false; D.K.y.v = -.9; D.K.y.t = 0; }
 export function setWork(D, on, hunt) { D.work = on; D.hunt = !!hunt; if (on) D.hands = 'down'; else D.K.y.t = 0; }
 export const duck = D => { D.K.y.t = -.8; D.hands = 'down'; };
+// x: how far to the side (metres), y: how far down (-1.15 is right under the counter), lean: tilts him (radians). k: how quick
+// (about 1/k seconds to get there; ky for up and down, if that's quicker), z: 1 for no overshoot, less for a little bounce at the end
+export function dodge(D, x = 0, y = 0, lean = 0, k = 22, z = .8, ky = k) { const g = D.dg = D.dg || { x: 0, y: 0, l: 0, vx: 0, vy: 0, tx: 0, ty: 0, tl: 0 }; g.tx = x; g.ty = y; g.tl = lean; g.k = k; g.z = z; g.ky = ky; }
+export const dodging = D => !!D.dg && (Math.abs(D.dg.x) > .02 || D.dg.y < -.02 || Math.abs(D.dg.tx) > .02 || D.dg.ty < -.02);
 export function lookAt(D, x, y) { D.look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), t: 1.4 }; }
 // the camera keeps his head and the counter inside the part of the screen the controls leave free (top and bot are in 0-1 of its height)
 export function deskPose(D, aspect, top, bot, fov) {
