@@ -2,7 +2,8 @@
 // The clips are in assets/voice/<tone>-NN.m4a. They play through Hearth's audio (scene.js), so the Scene Sounds switch silences them too.
 // repair.js decides the tone (Repair's toneOf) and calls Voice.play(tone, ms); if a clip isn't ready, play() returns false and he beeps as before.
 window.Voice=(()=>{
-  const N={calm:10,nervous:11,panicked:13,screaming:3,wailing:4,dazed:6,ouch:15,annoyed:11,cross:7,furious:3,presenting:3};
+  // jittery is the user's "more nervous"; greeting, hmm, damage (found damage), surprised and neutral came in v82
+  const N={calm:4,nervous:8,jittery:5,panicked:8,screaming:3,wailing:4,dazed:4,ouch:15,annoyed:9,cross:7,furious:3,presenting:1,greeting:2,hmm:3,damage:2,surprised:2,neutral:4};
   const VOL=.62,SPREAD=.09;            // loudness against the other sounds, and how far each play's pitch may wander (±4.5%)
   const bufs={},asked={},last={};let ctx=null,cur=null,next=0;
   const url=(t,i)=>`assets/voice/${t}-${String(i).padStart(2,'0')}.m4a`;
@@ -31,7 +32,7 @@ window.Voice=(()=>{
     if(!window.Hearth||!Hearth.snd.ok()||!N[t])return false;
     load(t);const l=bufs[t];if(!l||!l.length||ctx!==Hearth.snd.ctx)return false;
     stop(.05);const s=one(t);
-    if(ms/1000>s.dur+.45&&!/^(screaming|wailing|dazed)$/.test(t))next=setTimeout(()=>{next=0;if(cur===s||!cur)one(t);},s.dur*1000+120);
+    if(ms/1000>s.dur+.45&&!/^(screaming|wailing|dazed|greeting|surprised|hmm|damage)$/.test(t))next=setTimeout(()=>{next=0;if(cur===s||!cur)one(t);},s.dur*1000+120);
     return true;
   }
   // start loading a few seconds after the sound first wakes up (the first tap), so his first line has its clips ready

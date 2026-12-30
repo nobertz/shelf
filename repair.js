@@ -307,8 +307,11 @@ const Repair=(()=>{
   const sfx=(n,...a)=>{if(!SET.sceneSound||!window.Hearth)return;try{const f=Hearth.snd[n];f&&f.apply(Hearth.snd,a);}catch(e){}};
   // he says a line out loud: one recorded clip in its tone, or the old beep if the clips aren't ready (v78)
   // The user's panicked recordings are big and dramatic, so they only go with his big faces; the rest of the time a rattled line sounds nervous (user, v79)
-  const BIG=new Set(['shock','nails','hide','wobble','poked','scream','wail','swoon','faint']);
-  const toneNow=t=>{const k=toneOf(t);return k==='panicked'&&!BIG.has(face)?'nervous':k;};
+  const BIG=new Set(['shock','nails','hide','wobble','scream','wail','swoon','faint']);
+  // The user matched these faces to a tone themselves (v82, from the face-and-voice page). They decide the clip whenever the line
+  // is an ordinary calm, nervous or panicked one; temper, ouch, dazed, screaming, wailing and presenting lines keep their own tone.
+  const FACETONE={hi:'greeting',thumbs:'greeting',nod:'neutral',breathe:'neutral',study:'hmm',hmm:'damage',wince:'damage',greet:'damage',startled:'surprised',grimace:'jittery',peek:'jittery',strain:'jittery',thumb:'jittery',shock:'screaming',poked:'nervous'};
+  const toneNow=t=>{const k=toneOf(t);if(FACETONE[face]&&/^(calm|nervous|panicked)$/.test(k))return FACETONE[face];return k==='panicked'&&!BIG.has(face)?'nervous':k;};
   const talk=(t,ms,k)=>{if(!t||NAR(t)||!SET.sceneSound||!window.Hearth)return;let ok=false;try{ok=!!window.Voice&&Voice.play(k||toneNow(t),ms==null?t.length*34:ms);}catch(e){}if(!ok)sfx('mumble',1);};
   const shush=()=>{try{window.Voice&&Voice.stop();}catch(e){}};
   const broken=()=>BOOKS.filter(isDamaged).sort((a,b)=>severity(b)-severity(a));
@@ -505,7 +508,7 @@ const Repair=(()=>{
     const me=++run,home=area==='nook',glass=home&&!!SET.panes,soft=Lib3D.untidy().soft;if(!home)vex(.2);else if(glass)vex(.1);const mad=cranky()&&(!home||glass||cross()>.2);tidyOnly=home&&!glass;now={id:null};fixing=area;fast=false;if(toastEl)toastEl.remove();clearTimeout(pokeT);pokeT=0;const lv=level();panel();
     try{
       await ready(me);D('deskMood',mad?GLARE[Math.max(home?0:1,heat())]:home&&(!lv||!glass)?'startled':'shock',home?.35:.62);D('deskMove','gone');sfx(home&&!lv?'eek':'gasp',.7);if(!home)rattle('topple',.25);await wait(180,me);
-      const kk=home?glass?'draught':'untidy':'ohno',t0=kk==='untidy'&&soft&&Math.random()<.4?pick('pillows'):mad?xpick(kk):pick(kk);rushTone=toneNow(t0);await speak(t0,me,{pitch:mad?.95:1.25,cls:home?'':'mad',auto:1500,tone:rushTone});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:1300,tone:rushTone});}  /* (his follow-up lines keep the mood of his first reaction: v79) */
+      const kk=home?glass?'draught':'untidy':'ohno',t0=kk==='untidy'&&soft&&Math.random()<.4?pick('pillows'):mad?xpick(kk):pick(kk);const r0=toneNow(t0);rushTone=r0==='screaming'?'panicked':r0;await speak(t0,me,{pitch:mad?.95:1.25,cls:home?'':'mad',auto:1500,tone:r0});if(L3.ok&&Lib3D.hammerBack()){D('deskMood','startled');await speak(pick('minetoo'),me,{pitch:1.1,auto:1300,tone:rushTone});}  /* (his follow-up lines keep the mood of his first reaction: v79) */
       hush();D('deskDuck');await wait(140,me);
     }catch(e){if(now&&me===run)leave();fixing='';if(e!==gone)console.error(e);return;}
     // (from here on it's nothing to do with the page: going to another part of the room just finishes the job)
