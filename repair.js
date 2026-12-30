@@ -285,7 +285,7 @@ const Repair=(()=>{
   const r1=()=>Math.random()<.6;
   // he can't say his S's with a gap in his teeth (but he can read a book's title out properly)
   const lisp=t=>!gaps()||t[0]==='('?t:t.split(/(“[^”]*”)/).map(p=>p[0]==='“'?p:p.replace(/ss/g,'th').replace(/SS/g,'TH').replace(/s(?!h)/g,'th').replace(/S(?!H|h)(?=[A-Z’!?.,…]|$)/g,'TH').replace(/S(?!H|h)/g,'Th').replace(/c(?=[eiy])/g,'th').replace(/tth/g,'tth')).join('');
-  const setSay=t=>{saidSoft=false;say=lisp(t);talk(t);const p=$('#rpSay');if(p)p.textContent=say;};
+  const setSay=(t,k)=>{saidSoft=false;say=lisp(t);talk(t,null,k);const p=$('#rpSay');if(p)p.textContent=say;};
   const used={};
   // a random line, but not one you've just heard
   function pick(k,a=LINES[k],lv=level()){if(Array.isArray(a[0])&&a===LINES[k]){a=a[lv];k+=lv;}const u=used[k]=used[k]||[];let c=a.map((_,i)=>i).filter(i=>!u.includes(i));if(!c.length){u.length=0;c=a.map((_,i)=>i);}const i=c[Math.random()*c.length|0];u.push(i);while(u.length>a.length-1)u.shift();return a[i];}
@@ -352,7 +352,7 @@ const Repair=(()=>{
     if(ev==='hit'){sfx('thud',.7);return;}
     // something was thrown at him, or somebody rang his bell
     if(ev==='bell'){vex(.05);if(!now&&cross()>.15&&cranky()){snap('bell');return;}}
-    if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet']);return;}
+    if(ev==='bonk'||ev==='bell'){if(ev==='bonk'){sfx('eek',level()?.7:.35);bonkT=performance.now();rattle('bonk');}if(now)return;react(ev,ev==='bonk'?['wince','poked','poked']:['hi','greet','greet'],1500,ev==='bell'?'calm':undefined);return;}  /* (the bell always gets a calm clip: user, v83) */
     if(ev==='dodge'||ev==='slam'){rattle('ham');vex(.1);if(ev==='dodge')sfx('eek',.7);if(now)return;if(cranky()){ev==='dodge'?snap('dodge','hide',2600,750):snap('slam','startled',2100,300);return;}react(ev,ev==='dodge'?['hide','hide','hide']:['startled','poked','poked']);return;}
     if(now){tapped&&tapped();return;}
     // knocking on his shelves with a finger: he only says something about it now and then, until it starts to wobble
@@ -367,7 +367,7 @@ const Repair=(()=>{
     if(ev==='poke')react('poke',['nod','startled','poked']);
   }
   // `faces`: what he does about it when he's calm, twitchy, and past caring
-  function react(key,faces,ms=1500){const lv=level();D('deskMood',faces[lv]);setSay(pick(key));later(ms);}
+  function react(key,faces,ms=1500,k){const lv=level();D('deskMood',faces[lv]);setSay(pick(key),k);later(ms);}
   // a book was put down on his counter. If it's hurt he gets to work on it; false means ask again in a moment
   function give(b){
     if(!b||SET.tab!=='repair')return true;if(now||Lib3D.deskDown())return false;if(!isDamaged(b)){if(performance.now()-bonkT>6000)react('fine',['study','peer','peer']);return true;}   // (not when you've just hit him with it)
