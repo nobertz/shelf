@@ -1,18 +1,18 @@
 // Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v80';
+const VERSION = 'shelf-v81';
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png?v=80',
-  './icon-512.png?v=80',
-  './apple-touch-icon.png?v=80',
-  './lib3d.js?v=80',
-  './scene.js?v=80',
-  './voice.js?v=80',
+  './icon-192.png?v=81',
+  './icon-512.png?v=81',
+  './apple-touch-icon.png?v=81',
+  './lib3d.js?v=81',
+  './scene.js?v=81',
+  './voice.js?v=81',
   './assets/voice/annoyed-01.m4a',
   './assets/voice/annoyed-02.m4a',
   './assets/voice/annoyed-03.m4a',
@@ -99,20 +99,20 @@ const CORE = [
   './assets/voice/wailing-02.m4a',
   './assets/voice/wailing-03.m4a',
   './assets/voice/wailing-04.m4a',
-  './books.js?v=80',
-  './stats.js?v=80',
-  './repair.js?v=80',
-  './arrange.js?v=80',
-  './margins.js?v=80',
-  './marks.js?v=80',
-  './backup.js?v=80',
+  './books.js?v=81',
+  './stats.js?v=81',
+  './repair.js?v=81',
+  './arrange.js?v=81',
+  './margins.js?v=81',
+  './marks.js?v=81',
+  './backup.js?v=81',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=80',
-  './assets/scene-rain.jpg?v=80',
-  './assets/scene-park.jpg?v=80'
+  './assets/scene-fire.jpg?v=81',
+  './assets/scene-rain.jpg?v=81',
+  './assets/scene-park.jpg?v=81'
 ];
 
 self.addEventListener('install', e => {
