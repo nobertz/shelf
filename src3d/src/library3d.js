@@ -1128,7 +1128,7 @@ function frame(now) {
       Quake.place(R, b, dt);
       g.scale.setScalar(lerp(g.scale.x, 1, 1 - Math.pow(.001, dt)));
       if (b.body && b.state === 'shelf') { b.body.position.copy(b.target); b.body.quaternion.copy(qTmp); }
-      b.plate.visible = g.visible && !b.back; b.plate.position.set(b.target.x, b.target.y - b.h / 2 - Case.LIP / 2 - .003, D / 2 + .027); if (!R.q.still) { b.plate.position.applyMatrix4(Quake.M); b.plate.quaternion.copy(Quake.MQ); } else b.plate.quaternion.identity();
+      b.plate.visible = g.visible && !b.back; b.plate.position.set(b.target.x, b.target.y - b.h / 2 - Case.LIP / 2 - .003, b.target.y - b.h / 2 < R.caseBottom + .05 ? D / 2 + .1 : D / 2 + .027);   // (on the bottom shelf, out on the plinth, which stands in front of that shelf's edge) if (!R.q.still) { b.plate.position.applyMatrix4(Quake.M); b.plate.quaternion.copy(Quake.MQ); } else b.plate.quaternion.identity();
     } else {
       b.rest = null; b.tp = b.tpv = 0;
       b.plate.visible = false;
