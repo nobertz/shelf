@@ -51,14 +51,43 @@ const Stats=(()=>{
   function todayLeft(){const G=goals(),t=sec(key()),left=Math.ceil((G.min*60-t)/60);return{G,t,f:t/60/G.min,left,done:left<=0};}
   // the pill by the window: the streak, and how today is going
   function pillHTML(st){const d=todayLeft();return`<button class="hpill" data-sh="streak" aria-label="${plural(st.run,'day')} streak. ${d.done?'Daily goal done':`${d.left} min left today`}. See your calendar">${FLAME(st.today,19)}<b>${plural(st.run,'day')}</b>${ring(d.f,26,3.5)}</button>`;}
+  /* the streak card (v84, from prototype C): the week across the top with today's ring, and tapped open: Record, This week and
+     Freezes, the month with a flowing gold line under the current streak (freeze days in blue), then reading time in bars */
+  const SNOWD='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/></svg>';
+  // the days of the streak you're on now (through yesterday until today's 5 minutes are in)
+  function runDays(st){const out=new Set();if(!st.run)return out;let k=st.today?key():add(key(),-1);for(let i=0;i<4000&&(sec(k)>=STREAK_SEC||st.frozen.has(k));i++,k=add(k,-1))out.add(k);return out;}
   function streakHTML2(st){
-    const d=todayLeft(),ks=week(),today=key();
-    const wk=ks.map(k=>{const s=sec(k),ok=s>=STREAK_SEC,fz=st.frozen.has(k);return`<span class="wd${k===today?' now':''}${k>today?' fut':''}${ok?' ok':fz?' fz':''}"><i>${day(k).toLocaleDateString(undefined,{weekday:'narrow'})}</i><em>${ok?I.check:fz?SNOW:''}</em></span>`;}).join('');
-    const all=[...days().values()],c=chaos(),wrecked=c.fire+c.soak+c.eaten+c.bites+c.torn+(c.topple||0)+(c.panes||0)+(c.kod||0);
-    const tiles=ui.open?`<div class="hst">${[['time','This week',minT(sum(ks).s)],['records','All time',minT(all.reduce((a,x)=>a+x.s,0))],['streak','Best streak',plural(st.best,'day')],['chaos','Acts of destruction',wrecked]].map(([k,l,v])=>`<button data-sh="${k}"><i>${l}</i><b>${v}</b></button>`).join('')}</div>`:'';
-    return`<section class="hsk${ui.open?' open':''}" id="hsk"><button class="hskb" data-hs aria-expanded="${ui.open}" aria-label="${plural(st.run,'day')} streak. ${ui.open?'Hide':'Show'} your stats">
-      <span class="hskl"><span class="hskt">${FLAME(st.today,20)}<b>${plural(st.run,'day')}</b></span><span class="wk">${wk}</span></span>
-      <span class="hskr">${ring(d.f,42,5)}<i>${d.done?'Goal<br>done':`${d.left} min left<br>today`}</i></span></button>${tiles}</section>`;
+    const d=todayLeft(),ks=week(),today=key(),C=2*Math.PI*12.5;
+    const wk=ks.map(k=>{const s=sec(k),ok=s>=STREAK_SEC,fz=st.frozen.has(k),nm=day(k).toLocaleDateString(undefined,{weekday:'narrow'});
+      const dot=k===today?`<svg class="tr" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.5"/><circle class="v" cx="15" cy="15" r="12.5" stroke-dasharray="${(Math.min(1,d.f)*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 15 15)"${d.f>0?'':' style="opacity:0"'}/><circle class="c${d.done?' on':''}" cx="15" cy="15" r="8"/></svg>`
+        :`<em class="${ok?'ok':fz?'fz':k>today?'fut':''}">${fz&&!ok?SNOWD:''}</em>`;
+      return`<span class="wd${k===today?' now':''}"><i>${nm}</i><span class="wdd">${dot}</span></span>`;}).join('');
+    const G=goals(),n=sum(ks).n;
+    const body=ui.open?`<div class="hsx"><div class="hchips"><button data-sh="records"><i>RECORD</i><span><b>${st.best}</b> day${st.best===1?'':'s'}</span></button><button data-sh="time"><i>THIS WEEK</i><span><b>${n}</b> of ${plural(G.days,'day')}</span></button><button class="fzc" data-st="freeze">${SNOW}<span><i>FREEZES</i><span><b>${st.freezes}</b> left</span></span></button></div>${hcalHTML(st)}<div class="hdiv"></div>${hrangeHTML(st)}</div>`:'';
+    return`<section class="hsk${ui.open?' open':''}" id="hsk"><button class="hskb" data-hs aria-expanded="${ui.open}" aria-label="${plural(st.run,'day')} streak. ${d.done?'Reading done for today':`${d.left} min left today`}. ${ui.open?'Hide':'Show'} your calendar and reading time">
+      <span class="hskt">${FLAME(st.today,20)}<b>${plural(st.run,'day')}</b><span class="hleft${d.done?' done':''}">${d.done?'Reading done for today ✓':`${d.left} min left today!`}</span></span><span class="wk">${wk}</span></button>${body}</section>`;
+  }
+  function hcalHTML(st){
+    const t=key(),m=ui.month||t.slice(0,7),[y,mo]=m.split('-').map(Number),first=`${m}-01`,n=new Date(y,mo,0).getDate(),lead=Math.round((day(first)-day(weekStart(first)))/864e5),G=goals().min*60;
+    const lv=s=>s<60?0:s<STREAK_SEC?1:s<G?2:s<G*2?3:4,names=week().map(k=>day(k).toLocaleDateString(undefined,{weekday:'narrow'})),run=runDays(st);
+    const pk=ui.pick&&ui.pick.startsWith(m)?ui.pick:null;let det;
+    if(pk){const dd=days().get(pk);const bs=dd?Object.entries(dd.b).sort((a,b)=>b[1]-a[1]).map(([id])=>book(id)?.title).filter(Boolean):[];
+      det=`<b>${day(pk).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</b> · ${dd&&dd.s>=60?`${minT(dd.s)}, ${dd.p} page${dd.p===1?'':'s'}${bs.length?` · ${esc(bs.slice(0,2).join(', '))}${bs.length>2?` +${bs.length-2}`:''}`:''}`:st.frozen.has(pk)?'No reading, a streak freeze kept your streak going':'No reading'}`;}
+    else{const upto=m===t.slice(0,7)?+t.slice(8):n,rd=Array.from({length:upto},(_,i)=>sec(`${m}-${pad(i+1)}`)).filter(s=>s>=STREAK_SEC).length;det=`Read on ${rd} of ${plural(upto,'day')} this month${st.run&&m===t.slice(0,7)?` · ${st.run}-day streak`:''}`;}
+    const cells=Array.from({length:n},(_,i)=>{const k=`${m}-${pad(i+1)}`,s=sec(k),col=(lead+i)%7,fz=st.frozen.has(k)&&s<STREAK_SEC,inS=run.has(k);
+      const rib=inS?`<span class="rib" style="left:${run.has(add(k,-1))?(col===0?'-8px':'-3px'):'50%'};right:${run.has(add(k,1))?(col===6?'-8px':'-3px'):'50%'}"></span>`:'';
+      return`<span class="hcd">${rib}<button data-hday="${k}" ${k>t?'disabled':''} class="l${lv(s)}${fz?' fz':''}${k===t?' now':''}${k===pk?' pk':''}" aria-label="${day(k).toLocaleDateString(undefined,{month:'long',day:'numeric'})}: ${fz?'streak freeze used':minT(s)}${inS?', part of your current streak':''}">${i+1}</button></span>`;}).join('');
+    return`<div id="hcal"><div class="hch"><button data-hmo="-1" aria-label="Previous month">‹</button><h3>${day(first).toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h3><button data-hmo="1" aria-label="Next month" ${m>=t.slice(0,7)?'disabled':''}>›</button></div>
+      <div class="hcg">${names.map(x=>`<i>${x}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><div class="hcdt" aria-live="polite">${det}</div></div>`;
+  }
+  function hrangeHTML(st){
+    const r=rangeData(),G=goals(),line=ui.range!=='year'?G.min*60:0,mx=Math.max(line*1.15,60,...r.bars.map(b=>b.s)),dd=r.tot.s-r.prev.s;
+    const fzN=ui.range!=='year'?r.bars.filter(b=>st.frozen.has(b.ks[0])&&b.s<STREAK_SEC).length:0;
+    const cmp=r.prev.s<60?(fzN?`${plural(fzN,'freeze')} used this ${ui.range}`:''):Math.abs(dd)<60?`Same as this point ${r.name}`:`${minT(Math.abs(dd))} ${dd>0?'more':'less'} than this point ${r.name}`;
+    return`<div id="hrg"><h4>READING TIME</h4><div class="hsg" role="group">${[['week','Week'],['month','Month'],['year','Year']].map(([k,l])=>`<button data-hrg="${k}" class="${ui.range===k?'on':''}" aria-pressed="${ui.range===k}">${l}</button>`).join('')}</div>
+      <div class="htot"><b>${minT(r.tot.s)} · ${plural(r.tot.p,'page')}</b><span id="hTip" aria-live="polite">${cmp}</span></div>
+      <div class="hbars${r.bars.length>12?' m':''}">${line?`<span class="gl" style="bottom:${line/mx*100}%"><em>goal</em></span>`:''}${r.bars.map((b,i)=>{const fz=ui.range!=='year'&&st.frozen.has(b.ks[0])&&b.s<STREAK_SEC;return`<button data-hbar="${i}" class="${b.now?'now':''}${fz?' fz':''}" aria-label="${esc(b.t)}: ${fz?'streak freeze used':`${minT(b.s)}, ${b.p} pages`}"><span style="height:${fz?8:b.s?Math.max(3,b.s/mx*100):0}%"></span></button>`;}).join('')}</div>
+      <div class="hbl${r.bars.length>12?' m':''}">${r.bars.map(b=>`<i class="${b.now?'now':''}">${b.l}</i>`).join('')}</div></div>`;
   }
   // the books you've finished this year stand on a little shelf, with a blank cover for each one still to go
   function showHTML(){
@@ -155,11 +184,15 @@ const Stats=(()=>{
   const swap=(id,html)=>{const o=document.getElementById(id);if(o)o.replaceWith(el(html));};
   // taps on the Home page; true when it was one of ours
   function click(t){
-    const hs=t.closest('[data-hs]');if(hs){ui.open=!ui.open;swap('hsk',streakHTML2(streak()));return true;}
+    const hs=t.closest('[data-hs]');if(hs){ui.open=!ui.open;if(ui.open){ui.month=null;ui.pick=null;ui.range='week';}swap('hsk',streakHTML2(streak()));return true;}
     const o=t.closest('[data-sh]');if(o){openDetail(o.dataset.sh);return true;}
     const g=t.closest('[data-st]');if(g){g.dataset.st==='goals'?goalSheet():freezeInfo();return true;}
     const r=t.closest('[data-rg]');if(r){ui.range=r.dataset.rg;swap('stRange',rangeHTML());return true;}
     const b=t.closest('[data-bar]');if(b){const x=rangeData().bars[+b.dataset.bar];document.querySelectorAll('#stRange [data-bar]').forEach(q=>q.classList.toggle('sel',q===b));document.getElementById('stTip').innerHTML=`<b>${esc(x.t)}</b> ${x.s>=60?`${minT(x.s)}, ${x.p} page${x.p===1?'':'s'}`:'No reading'}`;return true;}
+    const hm=t.closest('[data-hmo]');if(hm){const [y,mo]=(ui.month||key().slice(0,7)).split('-').map(Number),d=new Date(y,mo-1+ +hm.dataset.hmo,1,12);ui.month=key(d).slice(0,7);ui.pick=null;swap('hcal',hcalHTML(streak()));return true;}
+    const hd=t.closest('[data-hday]');if(hd){ui.pick=ui.pick===hd.dataset.hday?null:hd.dataset.hday;swap('hcal',hcalHTML(streak()));return true;}
+    const hr=t.closest('[data-hrg]');if(hr){ui.range=hr.dataset.hrg;swap('hrg',hrangeHTML(streak()));return true;}
+    const hb=t.closest('[data-hbar]');if(hb){const x=rangeData().bars[+hb.dataset.hbar],fz=ui.range!=='year'&&streak().frozen.has(x.ks[0])&&x.s<STREAK_SEC;document.querySelectorAll('#hrg [data-hbar]').forEach(q=>q.classList.toggle('sel',q===hb));document.getElementById('hTip').innerHTML=`<b>${esc(x.t)}</b> ${fz?'freeze used':x.s>=60?`${minT(x.s)}, ${x.p} page${x.p===1?'':'s'}`:'No reading'}`;return true;}
     const m=t.closest('[data-mo]');if(m){const [y,mo]=(ui.month||key().slice(0,7)).split('-').map(Number),d=new Date(y,mo-1+ +m.dataset.mo,1,12);ui.month=key(d).slice(0,7);ui.pick=null;swap('stCal',calHTML(streak()));return true;}
     const k=t.closest('[data-day]');if(k){ui.pick=ui.pick===k.dataset.day?null:k.dataset.day;swap('stCal',calHTML(streak()));return true;}
     return false;
