@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=89">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=90">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -301,11 +301,36 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .markopts .sz i{display:block;border-radius:50%}
 .markopts .sz.on{background:rgba(255,255,255,.14)}
 .markopts .cdot{width:23px;height:23px;margin:0 2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.markstrip.tall{height:calc(var(--sb) + var(--lost,0px) + 102px)}
+.stk{flex:none;width:46px;height:70px;padding:0;margin:0 1px;overflow:hidden;display:flex;justify-content:center;align-items:flex-start;background:none;border:0;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.stk svg{width:34px;height:97px;transform:translateY(18px);transition:transform .22s cubic-bezier(.3,1.4,.5,1);filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.stk.on svg{transform:translateY(3px)}
+.cwell{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;padding:0;margin:0 4px;background:none}
+.cwell:before{content:'';grid-area:1/1;width:30px;height:30px;border-radius:50%;background:conic-gradient(#ff3b30,#ffcc00,#34c759,#5ac8fa,#0a84ff,#bf5af2,#ff2d55,#ff3b30)}
+.cwell i{grid-area:1/1;width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 3px #26221f}
+.cwell:disabled{opacity:.3}
+.trayside{flex:none;width:36px;height:40px;display:grid;place-items:center;color:var(--sub);padding:0}
+.trayside svg{width:22px;height:22px}
+.tray{align-items:flex-end!important;padding:0 6px!important;gap:0!important}
+.tray .done{align-self:center;color:var(--accent);font-weight:700;padding:6px 6px 6px 8px}
+.tray .trayside,.tray .cwell{align-self:center}
+#inkbar.tray{height:74px;box-sizing:border-box;overflow:hidden;border-radius:22px}
+.toolpop{position:fixed;left:50%;transform:translateX(-50%);z-index:13;display:flex;align-items:center;gap:2px;white-space:nowrap;background:rgba(40,36,33,.98);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:6px 10px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.toolpop[hidden]{display:none}
+.toolpop .vs{flex:none;width:1px;height:26px;background:var(--sep);margin:0 5px}
+.toolpop button{padding:0;margin:0;min-width:0;min-height:0}
+.toolpop .sz{width:30px;height:36px;display:grid;place-items:center;border-radius:14px}
+.toolpop .sz i{display:block;border-radius:50%}
+.toolpop .sz.on{background:rgba(255,255,255,.16)}
+.toolpop .cdot{width:26px;height:26px;margin:0 3px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.markstrip.tall{height:calc(var(--sb) + var(--lost,0px) + 132px)}
+#markopts.toolpop{bottom:calc(var(--sb) + 80px)}
+#inkpop{bottom:calc(var(--sb) + 94px)}
 #selbar.last .cdot{width:28px;height:28px}
-.markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 58px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
+.markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 76px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
 #reader.marking .markstrip{display:block}
-#reader.marking .markbar,#reader.marking #selbar{bottom:calc(var(--sb) + 4px);height:50px;box-sizing:border-box;background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+#reader.marking .markbar,#reader.marking #selbar{bottom:calc(var(--sb) + 4px);height:50px;}
+#reader.marking .markbar.tray{bottom:var(--sb);height:74px;overflow:hidden;border-radius:0}
+#reader.marking .markbar,#reader.marking #selbar{box-sizing:border-box;background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .bkup p{margin:0 0 10px;line-height:1.45}.bkup .s{color:var(--sub);font-size:15px}.bkup h3{margin:26px 0 4px;font-size:17px}.bkup .sbtn.go{background:var(--accent);color:#000;font-weight:700}.bkup .sbtn:disabled{opacity:.4}
 .d-row.stack{display:block}.d-row.stack .seg{display:flex;margin-top:9px}.d-row.stack .seg button{flex:1 1 auto;padding:6px 4px;white-space:nowrap}
 .finbar{bottom:calc(var(--sb) + 70px)}
@@ -665,16 +690,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=89"></script>
-<script src="voice.js?v=89"></script>
-<script src="books.js?v=89"></script>
-<script src="stats.js?v=89"></script>
-<script src="repair.js?v=89"></script>
-<script src="arrange.js?v=89"></script>
-<script src="margins.js?v=89"></script>
-<script src="marks.js?v=89"></script>
-<script src="backup.js?v=89"></script>
-<script src="lib3d.js?v=89" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=90"></script>
+<script src="voice.js?v=90"></script>
+<script src="books.js?v=90"></script>
+<script src="stats.js?v=90"></script>
+<script src="repair.js?v=90"></script>
+<script src="arrange.js?v=90"></script>
+<script src="margins.js?v=90"></script>
+<script src="marks.js?v=90"></script>
+<script src="backup.js?v=90"></script>
+<script src="lib3d.js?v=90" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -727,6 +752,7 @@ const I={
  grip:sv('<path d="M5 9h14M5 15h14"/>',{w:2}),
  x:sv('<path d="M6 6l12 12M18 6 6 18"/>',{w:2.4,s:20}),
  up:sv('<path d="m6 15 6-6 6 6"/>',{w:2.4,s:22}), down:sv('<path d="m6 9 6 6 6-6"/>',{w:2.4,s:22}),
+ shield:sv('<path d="M12 3 5 6v5.5c0 4.3 2.9 7.9 7 9.5 4.1-1.6 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>'),
  info:sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
  pen:sv('<path d="m5 19 1.5-5L16 4.5 19.5 8 10 17.5z"/>'),
  marker:sv('<path d="M5 21h14"/><path d="m7 17 1.2-4.2L16 5l3 3-7.8 7.8z"/><path d="m8.2 12.8 3 3"/>'),
@@ -739,6 +765,20 @@ const I={
 const HL_COLORS=['yellow','green','blue','pink','purple'];
 const HL_HEX={yellow:'#ffd60a',green:'#5ee07a',blue:'#64c8ff',pink:'#ff7aa6',purple:'#c99bff'};
 const INK_NAMES={'#1c1c1e':'Black','#ff3b30':'Red','#0a84ff':'Blue','#34c759':'Green','#ffcc00':'Yellow'},INK_COLORS=Object.keys(INK_NAMES);
+/* drawing tools in a tray, like Apple's (Dec 30, user's screenshot): each tool is a little drawing of the real thing standing
+   in the tray, the chosen one raised, with its tip and band in the color it draws with; a color well (a rainbow ring round the
+   color) opens a small panel of sizes and colors, and so does tapping the chosen tool again */
+function toolStick(k,c,on,label,attr){
+  const body='#f3efe6',edge='#d6d0c3',hi='rgba(255,255,255,.75)';
+  const barrel=(x,w,y)=>`<rect x="${x}" y="${y}" width="${w}" height="${80-y}" rx="2.5" fill="${body}"/><rect x="${x+w-3.2}" y="${y+1}" width="2.2" height="${78-y}" fill="${edge}" opacity=".7"/><rect x="${x+1.6}" y="${y+2}" width="1.6" height="${76-y}" fill="${hi}"/>`;
+  let g='';
+  if(k==='pen')g=`<path d="M8 24 13 6.5h2L20 24z" fill="${body}"/><path d="M8 24 13 6.5h1.2L10.6 24z" fill="${edge}" opacity=".6"/><path d="M12.6 8 14 1.5 15.4 8z" fill="${c}"/>`+barrel(7,14,23)+`<rect x="7" y="31" width="14" height="3.4" fill="${c}"/>`;
+  else if(k==='marker')g=`<path d="M7.5 24 10 13h8l2.5 11z" fill="${body}"/><path d="M10.2 13 10.2 7 17.8 4.5 17.8 13z" fill="${c}"/>`+barrel(6.5,15,23)+`<rect x="6.5" y="31" width="15" height="6" fill="${c}"/>`;
+  else if(k==='hl')g=`<path d="M6 25 9 15h10l3 10z" fill="${body}"/><path d="M9.5 15 9.5 9 18.5 6 18.5 15z" fill="${c}"/>`+barrel(5,18,24)+`<rect x="5" y="30" width="18" height="9" fill="${c}"/><path d="M11 37.2 14 31.4 17 37.2M12.2 35h3.6" stroke="rgba(0,0,0,.55)" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+  else g=`<rect x="7" y="7" width="14" height="22" rx="4" fill="#f28b95"/><rect x="9" y="8.5" width="2" height="18" rx="1" fill="rgba(255,255,255,.45)"/>`+barrel(7,14,26)+`<rect x="7" y="26" width="14" height="2.4" fill="${edge}"/>`;
+  return `<button class="stk${on?' on':''}" ${attr} aria-label="${label}" aria-pressed="${on}"><svg viewBox="0 0 28 80" aria-hidden="true">${g}</svg></button>`;
+}
+function colorWell(c,attr,off){return `<button class="cwell"${off?' disabled':''} ${attr} aria-label="Color and size"><i style="background:${c}"></i></button>`;}
 const THEMES=[{id:'light',name:'Original'},{id:'sepia',name:'Sepia'},{id:'gray',name:'Gray'},{id:'night',name:'Night'}];
 const SA={top:0,bottom:0};
 function measureSA(){const p=el('<div style="position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)"></div>');document.body.append(p);const cs=getComputedStyle(p);SA.top=parseFloat(cs.paddingTop)||0;SA.bottom=parseFloat(cs.paddingBottom)||0;p.remove();
@@ -843,6 +883,7 @@ function openSheet({title='',left,right={label:'Done',bold:true},half=false,onCl
   $('#layer').append(w);
   return {el:w,body:$('.sh-b',w),close,setTitle:t=>$('.sht',w).textContent=t};
 }
+function privacySheet(){const sh=openSheet({title:'Privacy Policy'});sh.body.style.padding='0';sh.body.append(el('<iframe src="privacy.html?in=1" title="Privacy Policy" style="display:block;width:100%;height:calc(100dvh - 120px);border:0;background:#1d1a18"></iframe>'));}
 function ask({title,message='',input,buttons}){
   return new Promise(res=>{
     buttons=buttons||[{label:'Cancel',value:null},{label:'OK',value:true,bold:true}];
@@ -1154,6 +1195,7 @@ function libMoreMenu(anchor){
     {label:'Collections…',icon:I.folder,on:manageCollections},
     'sep',{header:'View As'},v('shelf','Shelves',I.gridv),v('list','List',I.listv),
     'sep',{label:'Storage & Backup…',icon:I.info,on:storageSheet},
+    {label:'Privacy Policy',icon:I.shield,on:privacySheet},   // (Dec 30, roadmap: the policy linked in the app)
   ]);
 }
 // the title is the menu: every collection with how many books are in it, a ••• for the ones you can change, and New Collection
@@ -1414,7 +1456,7 @@ function takeOut(id,card){
   const born=performance.now();let fresh=false;u.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   u.addEventListener('click',e=>{
     if(!fresh&&e.detail)return;const b=book(id);if(!b)return;const at=e.target.closest('[data-up]'),a=at?.dataset.up;
-    if(!at){if(!e.target.closest('.up-h>*,.up-s,.up-pr'))putBack();return;}   // (tapping beside it puts it back too)
+    if(!at){if(e.target.closest('.up-s')){if(!u.classList.contains('flat')&&window.Lib3D&&Lib3D.spin&&Lib3D.spin()){try{Hearth.unlock&&Hearth.unlock();Hearth.swish();}catch(x){}}return;}if(!e.target.closest('.up-h>*,.up-pr'))putBack();return;}   // (tapping beside it puts it back too; tapping the book spins it, Dec 30)   // (tapping beside it puts it back too)
     if(a==='read')pickScene(id,card);
     else if(a==='file')openBook(id);
     else if(a==='back')putBack();
@@ -1476,7 +1518,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=89)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=90)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1550,8 +1592,8 @@ function buildReaderDOM(){
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button><button class="tb lastonly" data-r="selundo" aria-label="Remove highlight">${I.trash}</button></div>
   <svg id="marks" aria-hidden="true"></svg>
   <div class="markstrip" id="markstrip"></div>
-  <div class="floatbar markbar inkbar" id="markbar" hidden></div><div class="markopts" id="markopts" hidden></div>
-  <div class="floatbar inkbar" id="inkbar" hidden></div>
+  <div class="floatbar markbar inkbar" id="markbar" hidden></div><div class="markopts toolpop" id="markopts" hidden></div>
+  <div class="floatbar inkbar" id="inkbar" hidden></div><div class="toolpop" id="inkpop" hidden></div>
   <div class="rsearch" id="rsearch" hidden><div class="pill">${I.find}<input type="search" id="rq" placeholder="Search in book" enterkeyhint="search" autocomplete="off"><span id="rcount"></span><button data-r="sprev" aria-label="Previous">${I.up}</button><button data-r="snext" aria-label="Next">${I.down}</button><button data-r="slist" aria-label="Results">${I.toc}</button></div><button class="txtbtn" data-r="scancel">Cancel</button></div>
   <div class="rresults" id="rresults" hidden></div>
   <div class="floatbar finbar" id="finbar" hidden><span>The End</span><button class="pbtn" data-r="finyes">Mark as Finished</button><button class="tb" data-r="finno" aria-label="Dismiss">${I.x}</button></div>`;
@@ -1871,7 +1913,7 @@ async function createHighlight(color,withNote,auto){
   redrawMarks(a);
   SET.hlColor=color;saveSettings();
   // in the rooms it's kept as soon as your finger lifts, and the bar then works on it (auto)
-  if(auto&&in3d()){Marks.showLast(a);toast('Highlighted ✓',{ms:1300});}
+  if(auto&&in3d()){R.undo&&R.undo.push({add:a});Marks.showLast(a);toast('Highlighted ✓',{ms:1300});}
   if(withNote)editNote(a);
 }
 function hitHighlight(x,y){
@@ -2166,14 +2208,18 @@ function focusMark(i){
 
 /* markup (ink) */
 function toggleInk(on=!R.inkMode){
-  R.inkMode=on;$('#reader').classList.toggle('inking',on);$('#inkbar').hidden=!on;$('[data-r=ink]').classList.toggle('on',on);
+  R.inkMode=on;R.inkPop=false;$('#reader').classList.toggle('inking',on);$('#inkbar').hidden=!on;$('#inkpop').hidden=true;$('[data-r=ink]').classList.toggle('on',on);
   if(on){setChrome(true);try{getSelection().removeAllRanges();}catch(e){}$('#selbar').hidden=true;R.undo=[];drawInkBar();toast('Draw with one finger · scroll with two',{ms:2200});}
 }
 function drawInkBar(){
-  const tools=[['pen',I.pen,'Pen'],['marker',I.marker,'Highlighter'],['eraser',I.eraser,'Eraser']];
-  $('#inkbar').innerHTML=tools.map(([k,ic,l])=>`<button class="tool${SET.inkTool===k?' on':''}" data-tool="${k}" aria-label="${l}">${ic}</button>`).join('')+'<span class="vs"></span>'+
-   INK_COLORS.map(c=>`<button class="cdot${SET.inkColor===c?' on':''}" data-ic="${c}" style="background:${c}" aria-label="${INK_NAMES[c]}"></button>`).join('')+'<span class="vs"></span>'+
-   `<button class="tool" data-r="inkundo" aria-label="Undo">${I.undo}</button><button class="done" data-r="inkdone">Done</button>`;
+  // (Dec 30) the same tray of tools as the rooms; the color well opens the colors
+  const c=SET.inkColor,mk=c==='#1c1c1e'?'#ffcc00':c,t=SET.inkTool;
+  const bar=$('#inkbar');bar.classList.add('tray');
+  bar.innerHTML=`<button class="trayside" data-r="inkundo" aria-label="Undo">${I.undo}</button>`+
+   [['pen','Pen',c],['marker','Highlighter',mk],['eraser','Eraser','']].map(([k,l,col])=>toolStick(k,col,t===k,l,`data-tool="${k}"`)).join('')+
+   colorWell(t==='marker'?mk:c,'data-r="inkpop"',t==='eraser')+`<button class="done" data-r="inkdone">Done</button>`;
+  const o=$('#inkpop'),show=R.inkMode&&R.inkPop&&t!=='eraser';o.hidden=!show;
+  if(show)o.innerHTML=INK_COLORS.map(k=>`<button class="cdot${c===k?' on':''}" data-ic="${k}" style="background:${k}" aria-label="${INK_NAMES[k]}"></button>`).join('');
 }
 function sizeInk(i){
   const pg=R.pgs[i];if(!pg)return;const strokes=R.annots.some(a=>a.type==='ink'&&a.page===i);
@@ -2244,8 +2290,8 @@ function onReaderUIClick(e){
   const mic=t.closest('[data-mic]');if(mic){Marks.setPen('c',mic.dataset.mic);return;}
   const mpt=t.closest('[data-mpt]');if(mpt){Marks.setPen('t',mpt.dataset.mpt);return;}
   const msz=t.closest('[data-msz]');if(msz){Marks.setPen('s',+msz.dataset.msz);return;}
-  const tool=t.closest('[data-tool]');if(tool){SET.inkTool=tool.dataset.tool;saveSettings();drawInkBar();return;}
-  const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
+  const tool=t.closest('[data-tool]');if(tool){const k=tool.dataset.tool;R.inkPop=k===SET.inkTool&&k!=='eraser'?!R.inkPop:false;SET.inkTool=k;saveSettings();drawInkBar();return;}
+  const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;R.inkPop=false;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
   const rh=t.closest('[data-h]');if(rh){jumpHit(+rh.dataset.h);return;}
   const r=t.closest('[data-r]')?.dataset.r;if(!r)return;
   switch(r){
@@ -2262,6 +2308,8 @@ function onReaderUIClick(e){
     case'selnote':if(Marks.last){const a=Marks.last;Marks.unlast();editNote(a);}else createHighlight(SET.hlColor||'yellow',true);break;
     case'selundo':Marks.unmark();break;
     case'markundo':Marks.undo();break;
+    case'markpop':Marks.pop=!Marks.pop;Marks.bar();break;
+    case'inkpop':R.inkPop=!R.inkPop;drawInkBar();break;
     case'selcopy':if(Marks.last){copyText(Marks.last.text);Marks.unlast();break;}if(R.pendingSel){copyText(R.pendingSel.text);try{getSelection().removeAllRanges();}catch(err){}$('#selbar').hidden=true;Marks.drop();}break;
     case'scancel':closeSearch();break;
     case'snext':jumpHit((R.search?.idx??-1)+1);break;

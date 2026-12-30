@@ -45,29 +45,44 @@ const Marks={
   // an eraser too, for drawing on the page; drawings are the normal reader's ink, so both show them)
   on:false,sel:null,tool:'hl',last:null,st:null,
   toggle(on=!this.on){
-    if(on&&!in3d())return;this.on=on;this.unlast();this.drop();this.st=null;if(!on){$('#markopts').hidden=true;$('#markstrip').classList.remove('tall');}$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(on){R.undo=[];this.bar();}this.frame();updateFin();
+    if(on&&!in3d())return;this.on=on;this.unlast();this.drop();this.st=null;if(!on){$('#markopts').hidden=true;$('#markstrip').classList.remove('tall');}$('#reader').classList.toggle('marking',on);$('[data-r=mark]').classList.toggle('on',on);$('#markbar').hidden=!on;if(on){R.undo=[];this.pop=false;this.bar();}this.frame();updateFin();
     if(on){setChrome(true);this.ready();}
   },
   // (Dec 28, the user on v76: the tools should look more different, and drawing should come as a pen or a highlighter-style
   // marker, in three sizes. `SET.pen` = {t: 'pen' | 'marker', s: 0 to 2, pc: pen color, mc: marker color (a highlight color)})
   pen(){return Object.assign({t:'pen',s:1,pc:INK_COLORS[0],mc:'yellow'},SET.pen||{});},
   WIDTH:{pen:[.0026,.0048,.009],marker:[.015,.027,.042]},
-  setTool(t){this.tool=t;this.unlast();this.drop();this.bar();if(t==='draw'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}},
-  setPen(k,v){const p=this.pen();if(k==='c')p[p.t==='pen'?'pc':'mc']=v;else p[k]=v;SET.pen=p;saveSettings();this.bar();},
+  // (Dec 30, the user's screenshot of Apple's tools: the tools stand in a tray as little drawings of the real thing, the chosen
+  // one raised; the color well, or tapping the chosen tool again, opens a small panel of sizes and colors above the tray.
+  // Pen and Marker are drawing (tool 'draw', `SET.pen.t`), Highlight words is 'hl', then the eraser)
+  pop:false,
+  kind(){return this.tool==='draw'?this.pen().t:this.tool;},
+  setTool(m){
+    const was=this.kind();
+    if(m==='pen'||m==='marker'){const p=this.pen();p.t=m;SET.pen=p;saveSettings();m='draw';}
+    if(m==='draw'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}
+    else if(m==='hl'&&was!=='hl')toast('Drag across the words',{ms:1500});
+    else if(m==='eraser'&&was!=='eraser')toast('Rub out drawings',{ms:1300});
+    const k=m==='draw'?this.pen().t:m;this.pop=k===was&&k!=='eraser'?!this.pop:false;
+    this.tool=m;this.unlast();this.drop();this.bar();
+  },
+  setPen(k,v){
+    if(k==='c'&&this.tool==='hl'){SET.hlColor=v;saveSettings();this.pop=false;return this.bar();}
+    const p=this.pen();if(k==='c')p[p.t==='pen'?'pc':'mc']=v;else p[k]=v;SET.pen=p;saveSettings();if(k==='c')this.pop=false;this.bar();
+  },
   inkColor(p=this.pen()){return p.t==='pen'?p.pc:HL_HEX[p.mc]||HL_HEX.yellow;},
   bar(){
-    const t=this.tool,p=this.pen(),col=this.inkColor(p),hc=HL_HEX[SET.hlColor]||HL_HEX.yellow;
-    const ICON={hl:sv(`<path d="M6.5 15 10.6 4.5h.8L15.5 15"/><path d="M8 11h6"/><rect x="3.5" y="17.2" width="17" height="4" rx="1.2" fill="${hc}" stroke="none"/>`),
-      draw:sv(`<path d="m14.5 4 3.5 3.5-8.3 8.3-4.2.7.7-4.2z"/><path d="M3 21c2.2-1.6 4 .7 6.3-.5s3.7-.4 5.2.3 3 .2 6.2-1.5" stroke="${col}"/>`),eraser:I.eraser};
-    const T=[['hl','Highlight words'],['draw','Draw'],['eraser','Eraser']].map(([k,l])=>`<button class="tool${t===k?' on':''}" data-mt="${k}" aria-label="${l}">${ICON[k]}</button>`).join('');
-    const mid=t==='hl'?'<span class="mlab">Drag across the words</span>':t==='draw'?'<span class="mlab">Draw with a finger</span>':'<span class="mlab">Rub out drawings</span>';
-    $('#markbar').innerHTML=T+'<span class="vs"></span>'+mid+(t==='hl'?'':`<button class="tool" data-r="markundo" aria-label="Undo">${I.undo}</button>`)+'<button class="done" data-r="markdone">Done</button>';
-    // drawing: pen or marker, how thick, what color, in a row of its own above
-    const o=$('#markopts'),draw=this.on&&t==='draw';o.hidden=!draw;$('#markstrip').classList.toggle('tall',draw);
-    if(draw){const cs=p.t==='pen'?INK_COLORS.map(c=>[c,c,INK_NAMES[c]]):HL_COLORS.map(c=>[c,HL_HEX[c],c[0].toUpperCase()+c.slice(1)]),cur=p.t==='pen'?p.pc:p.mc;
-      o.innerHTML=[['pen',I.pen,'Pen'],['marker',I.marker,'Marker']].map(([k,i,l])=>`<button class="seg${p.t===k?' on':''}" data-mpt="${k}" aria-label="${l}">${i}<span>${l}</span></button>`).join('')+'<span class="vs"></span>'+
-        [0,1,2].map(k=>{const d=p.t==='pen'?[5,9,14][k]:[9,14,20][k];return `<button class="sz${p.s===k?' on':''}" data-msz="${k}" aria-label="${['Thin','Medium','Thick'][k]}"><i style="width:${d}px;height:${d}px;background:${p.t==='pen'&&p.pc==='#1c1c1e'?'#e9e2d4':col};opacity:${p.t==='pen'?1:.6}"></i></button>`;}).join('')+'<span class="vs"></span>'+
-        cs.map(([k,c,l])=>`<button class="cdot${cur===k?' on':''}" data-mic="${k}" style="background:${c}" aria-label="${l}"></button>`).join('');}
+    const p=this.pen(),k=this.kind(),hc=HL_HEX[SET.hlColor]||HL_HEX.yellow,mc=HL_HEX[p.mc]||HL_HEX.yellow;
+    const cur={pen:p.pc,marker:mc,hl:hc}[k]||'#8e8e93';
+    const sticks=[['pen','Pen',p.pc],['marker','Marker',mc],['hl','Highlight words',hc],['eraser','Eraser','']].map(([m,l,c])=>toolStick(m,c,k===m,l,`data-mt="${m}"`)).join('');
+    const bar=$('#markbar');bar.classList.add('tray');
+    bar.innerHTML=`<button class="trayside" data-r="markundo" aria-label="Undo">${I.undo}</button>`+sticks+colorWell(cur,'data-r="markpop"',k==='eraser')+'<button class="done" data-r="markdone">Done</button>';
+    const o=$('#markopts'),show=this.on&&this.pop&&k!=='eraser';o.hidden=!show;$('#markstrip').classList.toggle('tall',show);
+    if(show){
+      const cs=k==='pen'?INK_COLORS.map(c=>[c,c,INK_NAMES[c]]):HL_COLORS.map(c=>[c,HL_HEX[c],c[0].toUpperCase()+c.slice(1)]),on=k==='pen'?p.pc:k==='marker'?p.mc:SET.hlColor;
+      const sz=k==='hl'?'':[0,1,2].map(i=>{const d=k==='pen'?[5,9,14][i]:[9,14,20][i];return `<button class="sz${p.s===i?' on':''}" data-msz="${i}" aria-label="${['Thin','Medium','Thick'][i]}"><i style="width:${d}px;height:${d}px;background:${k==='pen'&&p.pc==='#1c1c1e'?'#e9e2d4':cur};opacity:${k==='pen'?1:.6}"></i></button>`;}).join('')+'<span class="vs"></span>';
+      o.innerHTML=sz+cs.map(([key,c,l])=>`<button class="cdot${on===key?' on':''}" data-mic="${key}" style="background:${c}" aria-label="${l}"></button>`).join('');
+    }
     this.frame();
   },
   // the bar has a strip of its own along the bottom, and the camera fits the page into the rest, so it never sits on the words

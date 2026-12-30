@@ -38,9 +38,12 @@ export function bump(R, t, e, snd, k = 1) {
   if (u.man && !u.down && v > 3 && now - (R.ouch || -9) > (R.ouchSoft && !t.soft ? 0 : .3)) { R.ouch = now; R.ouchSoft = !!t.soft; R.struck && R.struck(t, e, v, u.man); }
   if (u.rack != null && v > 3 && (!t.shelf || now - (t.thrown ?? -99) < 3) && now - (R.racked || -9) > .3) { R.racked = now; R.hitRack && R.hitRack(t, e, v, u.rack); return; }
   if (u.wood && v > 5 && !t.heavy) R.knock.push({ x: e.target.position.x, y: e.target.position.y, soft: clamp((v - 4) / 10, .2, 1) * k });
-  if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; say(R, 'glass', Math.min(1, v / 26)); if (R.nook) R.nook.hit = 1; return; }
-  if (now - (t.said || -9) < .07 || t.shelf && now - (R.clatter || -9) < .05) return; t.said = now; if (t.shelf) R.clatter = now; say(R, snd, Math.min(1, v / 14) * k);
+  if (u.glass && now - (R.rang || -9) > .07) { R.rang = now; const w = heard(R, p); if (w) say(R, 'glass', Math.min(1, v / 26) * w); if (R.nook) R.nook.hit = 1; return; }
+  if (now - (t.said || -9) < .07 || t.shelf && now - (R.clatter || -9) < .05) return; t.said = now; if (t.shelf) R.clatter = now; const w = heard(R, p); if (w) say(R, snd, Math.min(1, v / 14) * k * w);
 }
+// (Dec 30, user: with his shelf down, the clatter of the pile went on while looking at another section. Things only make a
+// sound as loud as their part of the room is in view, and none from a part you've turned away from)
+export function heard(R, p) { const w = R.w ? R.w[areaOf(p)] : 1; return w == null ? 1 : w < .04 ? 0 : Math.min(1, w * 1.4); }
 /* ---------------- nothing hangs in the air ---------------- */
 // A thing that has come to rest goes to sleep, and the physics never looks at it again. So whenever something is taken away or
 // moves off, whatever was lying on it or against it is woken, and falls

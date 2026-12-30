@@ -426,7 +426,7 @@ function makeBody(b, type) {
 function onCollide(b, e) {
   const other = e.body.userData?.book; let v = 0;
   try { v = Math.abs(e.contact.getImpactVelocityAlongNormal()); } catch (_) { }
-  if (v > 2.2 && (b.fallen || Quake.wrecked(R)) && R.cb.onThump) R.cb.onThump('thump', Math.min(1, v / 14));
+  if (v > 2.2 && (b.fallen || Quake.wrecked(R)) && R.cb.onThump) { const w = Things.heard(R, e.target.position); if (w) R.cb.onThump('thump', Math.min(1, v / 14) * w); }
   // a book thrown at the bookcase shakes it a little, but can't bring it down
   if (v > 5 && !b.fallen && e.body.userData?.wood && !Quake.wrecked(R)) R.knock.push({ x: b.body.position.x, y: b.body.position.y, soft: clamp((v - 4) / 10, .2, 1) });
   if (Things.areaOf(b.body.position) !== 'room') Things.bump(R, b, e, 'thump');
@@ -799,7 +799,7 @@ function hitRack(o, e, v, i) { if (!R.desk) return; if (o.clear > 0) o.clear = .
 const deskBusy = () => !!(R.desk.book || R.cb.deskBusy && R.cb.deskBusy());
 // what rack.js needs from out here
 const RACKS = {
-  T: Things, K: Hall.K, say: (k, v) => R.cb.onThump && R.cb.onThump(k, v), wake: ms => { R.moved = true; if (ms > 300) wake(ms); }, dir: v => v.applyAxisAngle(R.camera.up, Hall.TURN.desk).multiplyScalar(Hall.K),
+  T: Things, K: Hall.K, say: (k, v = 1) => { const w = R.w ? Math.min(1, R.w.desk * 1.4) : 1; if (w > .04 && R.cb.onThump) R.cb.onThump(k, v * w); }, wake: ms => { R.moved = true; if (ms > 300) wake(ms); }, dir: v => v.applyAxisAngle(R.camera.up, Hall.TURN.desk).multiplyScalar(Hall.K),
   local: p => Things.local(R, 'desk', p), world: p => Hall.world(R, 'desk', p),
   // it's in pieces, and `Rack.save` says where they all lie
   broke: () => { if (R.cb.onRacks) R.cb.onRacks(Rack.save(R, R.desk, RACKS)); }, whole: () => { RACKS.say('thud', .8); RACKS.say('rattle', .4); },
@@ -878,7 +878,10 @@ function tickShow(dt) {
   const d = s.d = R.dimD = b.h * r.height / (px * 2 * T); c.updateMatrixWorld(); c.matrixWorld.extractBasis(camR, camU, camF);
   const calm = R.calm ? 0 : 1, y = Math.sin(s.t * 1.5) * .016 * calm;
   showP.copy(c.position).addScaledVector(camF, -d).addScaledVector(camR, ((s.at.x - r.left) / r.width * 2 - 1) * T * c.aspect * d).addScaledVector(camU, (1 - (s.at.y - r.top) / r.height * 2) * T * d + y);
-  eTmp.set(.03 + Math.sin(s.t * .9) * .012 * calm, SHOW_YAW + Math.sin(s.t * .75) * .05 * calm, 0); showQ.copy(c.quaternion).multiply(qTmp.setFromEuler(eTmp));
+  // (Dec 30, user: tap the book while it's out and it spins. Each tap adds speed, it slows, then settles back face on,
+  // always finishing the turn it's on)
+  const sp = s.spin; if (sp) { if (Math.abs(sp.v) > 3.2) { sp.v -= Math.sign(sp.v) * dt * 3.5; sp.v *= Math.exp(-dt * .9); } else { const to = Math.ceil(sp.a / TAU - .04) * TAU, k = 26; sp.v += ((to - sp.a) * k - sp.v * 2 * Math.sqrt(k)) * dt; if (Math.abs(to - sp.a) < .003 && Math.abs(sp.v) < .02) { s.spin = null; } } if (s.spin) sp.a += sp.v * dt; R.moved = true; }
+  eTmp.set(.03 + Math.sin(s.t * .9) * .012 * calm, SHOW_YAW + Math.sin(s.t * .75) * .05 * calm + (s.spin ? s.spin.a : 0), 0); showQ.copy(c.quaternion).multiply(qTmp.setFromEuler(eTmp));
   const k = calm ? clamp(s.t / .8, 0, 1) : 1, g = b.grp; if (k >= 1) { g.position.copy(showP); g.quaternion.copy(showQ); return; }
   const e = ease(k), q = 1 - e; showM.copy(s.p); showM.z += (showP.z - s.p.z) * .55; showM.y += .12;   // straight out first, then across
   g.position.set(0, 0, 0).addScaledVector(s.p, q * q).addScaledVector(showM, 2 * q * e).addScaledVector(showP, e * e); g.quaternion.slerpQuaternions(s.q, showQ, e);
@@ -893,6 +896,7 @@ function toHeap(b, now) {
   const to = b.heapAt || new THREE.Vector3(0, R.floorY + 1, 3), W = R.q.wreck, off = W && W.hidden.includes(b); b.fallen = true; b.fresh = .3; b.rest = b.back = b.fly = null; if (off) { b.grp.visible = b.plate.visible = false; b.state = 'shelf'; return; }
   const T = .6, p = b.grp.position; if (now) { p.copy(to); p.y += .5; b.grp.quaternion.setFromEuler(eTmp.set(-1.4, Math.random(), 0)); } setLoose(b, now ? null : new CANNON.Vec3((to.x - p.x) / T, (to.y - p.y) / T + 13 * T, (to.z - p.z) / T), now ? null : new CANNON.Vec3(-3, 1.5, 1)); wake(2500);
 }
+export function spin() { const s = R && R.show; if (!s || s.t < .8 || R.calm) return false; const sp = s.spin || (s.spin = { a: 0, v: 0 }); sp.a %= TAU; sp.v = Math.min(sp.v + 9, 30); s.b.coverVel += .12; wake(4000); return true; }
 export function showAt(at) { if (R && R.show) { R.show.at = at; wake(); } }
 export function putBack(now) {
   const s = R && R.show; if (!s) return; R.show = null; const b = s.b, p = b.grp.position.clone(), q = b.grp.quaternion.clone();
@@ -1008,7 +1012,7 @@ function ensureNook() {
 function ensureDesk() {
   if (R.desk) return R.desk;
   R.desk = Desk.createDesk(R, { woodMat, glowTex: R.tex.glow, dotTex: R.tex.dot, scale: Hall.K }); R.desk.onHit = () => R.cb.onDesk && R.cb.onDesk('hit'); Hall.fit(R, 'desk'); R.desk.onUp = () => R.cb.onDesk && R.cb.onDesk('up');
-  R.desk.onSay = (k, v) => { const say = (a, b) => R.cb.onThump && R.cb.onThump(a, b); if (k === 'shelf') { say('thud', .6 + v * .6); say('rattle', v); const x = R.desk.rag ? R.desk.rag.B.p.x : 0; for (const i of [0, 1]) if (i ? x > -.12 : x < .12) R.blows.push({ rack: i, f: .3 * v, y: 1.5, quiet: true }); } else if (k === 'floor') { say('thud', .5 + v * .7); if (v > .5) for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1 + v * 1.6, y: 0, r: Math.random() - .5 }; } else say(k, v); };
+  R.desk.onSay = (k, v) => { const say = (a, b = 1) => { const w = R.w ? Math.min(1, R.w.desk * 1.4) : 1; if (w > .04 && R.cb.onThump) R.cb.onThump(a, b * w); }; if (k === 'shelf') { say('thud', .6 + v * .6); say('rattle', v); const x = R.desk.rag ? R.desk.rag.B.p.x : 0; for (const i of [0, 1]) if (i ? x > -.12 : x < .12) R.blows.push({ rack: i, f: .3 * v, y: 1.5, quiet: true }); } else if (k === 'floor') { say('thud', .5 + v * .7); if (v > .5) for (const t of Things.list(R)) if (t.area === 'desk' && !t.shelf && t.state === 'home') t.hop = { v: 1 + v * 1.6, y: 0, r: Math.random() - .5 }; } else say(k, v); };
   R.desk.props(); for (const k of R.desk.racks) k.was = -1; if (R.rackSave) { Things.solids(R); Rack.load(R, R.desk, R.rackSave, RACKS); R.rackSave = null; } leaveOut(); wake();
   return R.desk;
 }
