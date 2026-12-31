@@ -2484,19 +2484,21 @@ async function tvDoc(b,pdf,left){
   if(!m){const r=await DB.get('kv','tv:'+b.id).catch(()=>null);if(r&&r.v&&r.v.n===pdf.numPages){if(r.v.ver===Books.TV_VER)m=r.v;else if(b.tvLay)R.tvWas=tvLayout(b,r.v,Books.parseKey(b.tvLay));}}
   if(!m){
     const pill=$('#pagepill');pill.textContent='Preparing Text View…';
-    try{const x=await Books.pdfModel(pdf,{title:b.title,author:b.author,stop:left,onProgress:(d,n)=>{if(!left())pill.textContent=`Preparing Text View… ${Math.round(d/n*100)}%`;}});
-      m={title:x.title,author:x.author,blocks:x.blocks,toc:x.toc,pageBlock:x.pageBlock,pageOff:x.pageOff,whole:true,n:pdf.numPages,ver:x.ver};DB.put('kv',{k:'tv:'+b.id,v:m}).catch(()=>{});}
+    try{const x=await Books.pdfModel(pdf,{title:b.title,author:b.author,cover:!!b.cover,stop:left,onProgress:(d,n)=>{if(!left())pill.textContent=`Preparing Text View… ${Math.round(d/n*100)}%`;}});
+      m={title:x.title,author:x.author,blocks:x.blocks,toc:x.toc,pageBlock:x.pageBlock,pageOff:x.pageOff,pics:x.pics,whole:true,n:pdf.numPages,ver:x.ver};DB.put('kv',{k:'tv:'+b.id,v:m}).catch(()=>{});}
     catch(e){if(left())return null;console.error(e);toast(e&&e.notext?'This PDF has no text to show (its pages may be pictures)':'Couldn’t make a Text View of this PDF');b.tv=false;saveBook(b);return null;}
     pill.textContent='';
   }
   TVM.set(b.id,m);
-  return tvLayout(b,m,readOpts(b),await coverSize(b));
+  return tvLayout(b,m,readOpts(b),await coverSize(b),pdf);
 }
 // the first page is the book's own cover, when it has one
 const coverSize=b=>b.cover?new Promise(ok=>{const i=new Image();i.onload=()=>ok({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>ok(null);i.src=b.cover;}):null;
-function tvLayout(b,m,opt,cv){
+function tvLayout(b,m,opt,cv,pdf){
   const x={...m,anchors:new Map(m.toc.map(t=>[t.href,null])),images:new Map()};
-  if(cv&&cv.w){x.blocks=[{t:'img',key:'cover.jpg',full:true},...m.blocks];x.pageBlock=m.pageBlock.map(i=>i+1);x.images.set('cover.jpg',cv);const src=b.cover;x.readImage=async()=>new Uint8Array(await (await fetch(src)).arrayBuffer());}
+  if(cv&&cv.w){x.blocks=[{t:'img',key:'cover.jpg',full:true},...m.blocks];x.pageBlock=m.pageBlock.map(i=>i+1);x.images.set('cover.jpg',cv);}
+  for(const k in m.pics||{})x.images.set(k,m.pics[k]);const src=b.cover;   // (the PDF's pictures are drawn from its own pages when they're needed)
+  x.readImage=async k=>k==='cover.jpg'?new Uint8Array(await (await fetch(src)).arrayBuffer()):pdf?Books.pdfPic(pdf,m.pics[k]):null;
   return Books.fromModel(x,opt);
 }
 // (v100, user: bookmarks should be the same in both views) Bookmarks are kept on PDF pages; in Text View each one shows on
