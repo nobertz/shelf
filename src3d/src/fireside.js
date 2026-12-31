@@ -240,29 +240,28 @@ function layoutStubs(k) {
 const spreadOf = p => Math.floor((Math.max(vIndex(p), 0) + 1) / 2);
 const maxSpread = () => Math.floor(F.real / 2);
 
-// ---- dog-ears (Dec 30, user: a bookmark folds the page's top outer corner, and it should look like the real page folding
-// in on itself). Each page in view has a corner flap: its front is the corner of the page's own picture, its back plain
-// paper. It turns over about the fold line onto the page; a plain patch of the page underneath shows where it was.
+// ---- dog-ears (Dec 30, user: a bookmark folds the page's top outer corner; it should look like the real page folding over,
+// and like tearing, you should see the page behind it). Each page in view has a corner flap: its front is the corner of
+// the page itself, its back the same corner of the other side of the leaf (mirrored, as the turning page does), and
+// where the corner was, the page underneath shows through (the next leaf down). It turns over about the fold line.
+// v93: the corner is measured each frame, because the page's height follows each book's shape (BOOK.ph).
 // The app says which pages are folded (hooks.isEar); a change on the page in view animates, a new page just shows it.
 const EAR = .16, EAR_T = .55;
 function buildEars(book) {
-  const { pw, ph } = BOOK, e = Math.min(pw, ph) * EAR;
   return [-1, 1].map(side => {
-    const page = side < 0 ? book.left : book.right, x0 = side * pw, xi = side * (pw - e), yt = ph / 2;
-    const A = [xi, yt], B = [x0, yt - e], C = [x0, yt];
-    const tri = (uvs) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)); if (uvs) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(side > 0 ? [0, 1, 2] : [0, 2, 1]); return g; };
-    const uv = q => [side > 0 ? q[0] / pw : (q[0] + pw) / pw, (q[1] + yt) / ph];
-    const flap = tri([...uv(A), ...uv(B), ...uv(C)]), under = tri(null);
-    under.setAttribute('color', new THREE.Float32BufferAttribute([.66, .63, .58, .66, .63, .58, .9, .88, .84], 3));   // (in the flap's shade at the crease)
-    flap.setAttribute('color', new THREE.Float32BufferAttribute([.8, .79, .77, .8, .79, .77, .97, .96, .94], 3));   // (the back of the paper rounds over at the crease)
+    const page = side < 0 ? book.left : book.right;
+    const tri = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); g.setIndex(side > 0 ? [0, 1, 2] : [0, 2, 1]); return g; };
+    const flap = tri(), flapB = tri(), under = tri();
+    under.setAttribute('color', new THREE.Float32BufferAttribute([.68, .66, .62, .68, .66, .62, 1, 1, 1], 3));   // (in the flap's shade at the crease)
+    flapB.setAttribute('color', new THREE.Float32BufferAttribute([.88, .87, .85, .88, .87, .85, 1.04, 1.03, 1.01], 3));   // (the paper rounds over at the crease)
     const sh = new THREE.BufferGeometry(); sh.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); sh.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); sh.setIndex([0, 1, 2, 0, 2, 3]);
     const shm = new THREE.MeshBasicMaterial({ map: earShadow(), color: 0x1a120a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shade = new THREE.Mesh(sh, shm);
     const fm = pageMat(THREE.FrontSide), bm = pageMat(THREE.BackSide), um = pageMat(THREE.FrontSide); fm.alphaTest = bm.alphaTest = um.alphaTest = 0; um.vertexColors = bm.vertexColors = true;
-    for (const m of [fm, bm, um]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-    const front = new THREE.Mesh(flap, fm), back = new THREE.Mesh(flap, bm), low = new THREE.Mesh(under, um);
+    for (const m of [fm, bm, um]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.userData.p = null; }
+    const front = new THREE.Mesh(flap, fm), back = new THREE.Mesh(flapB, bm), low = new THREE.Mesh(under, um);
     for (const m of [front, back, low, shade]) { m.visible = false; m.renderOrder = 1; page.add(m); }
     fm.transparent = bm.transparent = true; front.renderOrder = back.renderOrder = 3; shade.renderOrder = 2;   // (drawn after its shadow, so the shadow only shows past its edges)
-    return { side, page, A, B, C, front, back, low, shade, sh, flap, under, th: 0, p: null };
+    return { side, page, front, back, low, shade, sh, flap, flapB, under, th: 0, p: null, ph: 0 };
   });
 }
 let earSh = null;
@@ -271,22 +270,40 @@ function earShadow() {
   g.shadowColor = '#fff'; g.shadowBlur = 11; g.shadowOffsetX = 1000; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(25.6 - 1000, 102.4); g.lineTo(102.4 - 1000, 102.4); g.lineTo(25.6 - 1000, 25.6); g.closePath(); g.fill();
   const t = new THREE.CanvasTexture(c); t.format = THREE.RGBAFormat; return earSh = t;
 }
+// the spread a page in view belongs to, and from it the other side of its leaf and the page under its corner
+function earPages(E, p) {
+  for (let k = F.spread - 2; k <= F.spread + 2; k++) {
+    if (E.side > 0 && Rp(k) === p) return { back: Lp(k + 1), under: Rp(k + 1) };
+    if (E.side < 0 && Lp(k) === p) return { back: Rp(k - 1), under: Lp(k - 1) };
+  }
+  return null;
+}
+function earMat(m, p) { if (m.userData.p === p) { const t = pageTex(p, true); if (m.map !== t) { m.map = m.emissiveMap = t; m.needsUpdate = true; } return; } setMat(m, p); if (!F.mats.includes(m)) F.mats.push(m); }
 function stepEars(dt) {
   if (!F.ears) return false; let moving = false;
   for (const E of F.ears) {
-    const pm = E.page.material, p = pm.userData.p, on = !!(F.hooks.isEar && p != null && F.hooks.isEar(p)) ? 1 : 0;
+    const pm = E.page.material, p = pm.userData.p, on = !!(F.hooks.isEar && p != null && p >= F.first && p < F.num && F.hooks.isEar(p)) ? 1 : 0;
     if (E.p !== p) { E.p = p; E.th = on; } else if (E.th !== on) { E.th = on > E.th ? Math.min(1, E.th + dt / EAR_T) : Math.max(0, E.th - dt / (EAR_T * .8)); moving = true; }
     const vis = E.th > .001; E.front.visible = E.back.visible = E.low.visible = E.shade.visible = vis; if (!vis) continue;
-    // the folded side follows the page's own look (its light, damp, char)
-    for (const m of [E.front.material, E.back.material, E.low.material]) { m.color.copy(pm.color); m.emissive.copy(pm.emissive); m.emissiveIntensity = pm.emissiveIntensity * (m === E.low.material ? .55 : 1); }   // (the page's glow would flatten the shading out)
+    const pp = earPages(E, p); if (!pp) { E.front.visible = E.back.visible = E.low.visible = E.shade.visible = false; continue; }
+    // the folded corner shows its own page, the back of its leaf and the page underneath, in the page's own light
     if (E.front.material.map !== pm.map) { E.front.material.map = pm.map; E.front.material.emissiveMap = pm.emissiveMap; E.front.material.needsUpdate = true; }
-    const lift = (E.side < 0 ? F.lift.l : F.lift.r) + .0004, z = q => pageZ(Math.abs(q[0]) / BOOK.pw, q[1], lift);
-    const a = new THREE.Vector3(E.A[0], E.A[1], z(E.A)), b = new THREE.Vector3(E.B[0], E.B[1], z(E.B)), c = new THREE.Vector3(E.C[0], E.C[1], z(E.C));
+    earMat(E.back.material, pp.back); earMat(E.low.material, pp.under);
+    for (const m of [E.front.material, E.back.material, E.low.material]) { m.color.copy(pm.color); m.emissive.copy(pm.emissive); m.emissiveIntensity = pm.emissiveIntensity * (m === E.low.material ? .8 : 1); }
+    const { pw, ph } = BOOK, e = Math.min(pw, ph) * EAR, x0 = E.side * pw, xi = E.side * (pw - e), yt = ph / 2;
+    if (E.ph !== ph) {   // corner UVs: the page's own (u from its left edge), and mirrored for the other side of the leaf
+      E.ph = ph; const uv = (x, y) => [E.side > 0 ? x / pw : (x + pw) / pw, (y + yt) / ph], pts = [[xi, yt], [x0, yt - e], [x0, yt]];
+      const f = pts.flatMap(q => uv(...q)), m = pts.flatMap(q => { const [u, v] = uv(...q); return [1 - u, v]; });
+      E.flap.attributes.uv.array.set(f); E.under.attributes.uv.array.set(f); E.flapB.attributes.uv.array.set(m);
+      for (const g of [E.flap, E.under, E.flapB]) g.attributes.uv.needsUpdate = true;
+    }
+    const lift = (E.side < 0 ? F.lift.l : F.lift.r) + .0004, z = q => pageZ(Math.abs(q[0]) / pw, q[1], lift);
+    const a = new THREE.Vector3(xi, yt, z([xi, yt])), b = new THREE.Vector3(x0, yt - e, z([x0, yt - e])), c = new THREE.Vector3(x0, yt, z([x0, yt]));
     // over it goes: quick to lift, settling as it lands, and it never quite lies flat (paper springs back a little)
     const k = E.th, ease = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, ang = ease * (PI - .07);
     const ax = b.clone().sub(a).normalize(), cc = c.clone().sub(a).applyAxisAngle(ax, ang * E.side).add(a);
     cc.z += .00035 * Math.sin(ease * PI * .5);
-    const P = E.flap.attributes.position; P.setXYZ(0, a.x, a.y, a.z); P.setXYZ(1, b.x, b.y, b.z); P.setXYZ(2, cc.x, cc.y, cc.z); P.needsUpdate = true; E.flap.computeVertexNormals(); E.flap.computeBoundingSphere();
+    for (const g of [E.flap, E.flapB]) { const P = g.attributes.position; P.setXYZ(0, a.x, a.y, a.z); P.setXYZ(1, b.x, b.y, b.z); P.setXYZ(2, cc.x, cc.y, cc.z); P.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
     // the flap's shadow on the page: further out while it's up in the air, tucked in close once it lies down
     const up = Math.sin(ang), off = .0022 + .004 * up, S = E.sh.attributes.position, h = .0001; E.shade.material.opacity = .5 * Math.min(1, k * 3) * (1 - .35 * up);
     // (a soft blurred triangle: the texture's inner triangle .2–.8 is the flap, the rest is its blur)
@@ -2040,7 +2057,7 @@ export function init(container, hooks, opts = {}) {
   F.lap = buildLap(scene);
   F.book = buildBook(scene); F.ears = buildEars(F.book); F.stubs = F.book.stubs; F.stubTex = new Map(); F.tornNow = new Set(); F.poker = buildPoker(F.fireGrp); F.ash = ashPile();
   lab.addEventListener('click', e => { e.stopPropagation(); if (F.labelAct) F.labelAct(); });
-  F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material];
+  F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material]; if (F.ears) for (const E of F.ears) { E.back.material.userData.p = E.low.material.userData.p = null; E.p = null; E.ph = 0; }
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
   addEventListener('resize', () => setTimeout(resize, 60));
