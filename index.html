@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=90">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=91">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -210,7 +210,12 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .hl{position:absolute;inset:0;z-index:1;pointer-events:none}
 .hlr{position:absolute;mix-blend-mode:multiply;opacity:.45;border-radius:2px}
 .ink{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
-.ribbon{position:absolute;top:0;right:18px;width:18px;height:30px;background:var(--red);z-index:4;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);pointer-events:none}
+.dogear{position:absolute;top:0;right:0;width:13%;max-width:58px;min-width:34px;aspect-ratio:1;z-index:4;padding:0;border:0;cursor:pointer;
+  background:linear-gradient(225deg,rgba(0,0,0,.34),rgba(0,0,0,.06) 46%,transparent 50%) ,linear-gradient(225deg,#b9b1a1 0 50%,transparent 50%);
+  animation:earfold .32s cubic-bezier(.3,1.3,.5,1)}
+.dogear:after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,#e9e2d2,#f7f2e6 60%,#ddd5c4);clip-path:polygon(0 0,100% 100%,0 100%);filter:drop-shadow(-2px 2px 2px rgba(0,0,0,.35));transform-origin:0 100%}
+@keyframes earfold{from{transform:scale(.2);transform-origin:100% 0;opacity:.3}}
+.dogear{transform-origin:100% 0}
 .nbadge{position:absolute;right:3px;width:22px;height:22px;border-radius:5px;background:#ffd60a;z-index:4;display:grid;place-items:center;color:#7a5b00;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .nbadge svg{width:15px;height:15px}
 .textLayer{position:absolute;text-align:initial;inset:0;overflow:hidden;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;transform-origin:0 0;z-index:2;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;opacity:1}
@@ -314,6 +319,14 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .tray .done{align-self:center;color:var(--accent);font-weight:700;padding:6px 6px 6px 8px}
 .tray .trayside,.tray .cwell{align-self:center}
 #inkbar.tray{height:74px;box-sizing:border-box;overflow:hidden;border-radius:22px}
+.mseg{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;padding:3px;border-radius:12px;background:rgba(255,255,255,.08);white-space:nowrap}
+.mseg button{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:9px;font:600 14px var(--font,system-ui);color:var(--sub)}
+.mseg button.on{background:rgba(255,255,255,.16);color:#fff}
+.mseg svg{width:16px;height:16px}
+.mseg .hla{font:700 14px Georgia,serif;padding:0 3px;border-radius:3px;background:#ffd60a;color:#1d1a18;line-height:16px}
+.trayhint{flex:1;text-align:center;align-self:center;color:var(--sub);font-size:13px;line-height:1.2;padding:0 4px}
+.tray .hdot{align-self:center;width:30px;height:30px;margin:0 4px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+.tray .hdot.on{box-shadow:0 0 0 2px #1d1a18,0 0 0 4px #fff}
 .toolpop{position:fixed;left:50%;transform:translateX(-50%);z-index:13;display:flex;align-items:center;gap:2px;white-space:nowrap;background:rgba(40,36,33,.98);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:6px 10px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
 .toolpop[hidden]{display:none}
 .toolpop .vs{flex:none;width:1px;height:26px;background:var(--sep);margin:0 5px}
@@ -322,11 +335,11 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .toolpop .sz i{display:block;border-radius:50%}
 .toolpop .sz.on{background:rgba(255,255,255,.16)}
 .toolpop .cdot{width:26px;height:26px;margin:0 3px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.markstrip.tall{height:calc(var(--sb) + var(--lost,0px) + 132px)}
+.markstrip.tall{height:calc(var(--sb) + var(--lost,0px) + 178px)}
 #markopts.toolpop{bottom:calc(var(--sb) + 80px)}
 #inkpop{bottom:calc(var(--sb) + 94px)}
 #selbar.last .cdot{width:28px;height:28px}
-.markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 76px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
+.markstrip{position:fixed;left:0;right:0;bottom:calc(-1*var(--lost,0px));height:calc(var(--sb) + var(--lost,0px) + 122px);padding-top:var(--st);box-sizing:border-box;background:rgba(29,26,24,.97);border-top:1px solid rgba(255,255,255,.1);z-index:11;display:none}
 #reader.marking .markstrip{display:block}
 #reader.marking .markbar,#reader.marking #selbar{bottom:calc(var(--sb) + 4px);height:50px;}
 #reader.marking .markbar.tray{bottom:var(--sb);height:74px;overflow:hidden;border-radius:0}
@@ -690,16 +703,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=90"></script>
-<script src="voice.js?v=90"></script>
-<script src="books.js?v=90"></script>
-<script src="stats.js?v=90"></script>
-<script src="repair.js?v=90"></script>
-<script src="arrange.js?v=90"></script>
-<script src="margins.js?v=90"></script>
-<script src="marks.js?v=90"></script>
-<script src="backup.js?v=90"></script>
-<script src="lib3d.js?v=90" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=91"></script>
+<script src="voice.js?v=91"></script>
+<script src="books.js?v=91"></script>
+<script src="stats.js?v=91"></script>
+<script src="repair.js?v=91"></script>
+<script src="arrange.js?v=91"></script>
+<script src="margins.js?v=91"></script>
+<script src="marks.js?v=91"></script>
+<script src="backup.js?v=91"></script>
+<script src="lib3d.js?v=91" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -772,7 +785,7 @@ function toolStick(k,c,on,label,attr){
   const body='#f3efe6',edge='#d6d0c3',hi='rgba(255,255,255,.75)';
   const barrel=(x,w,y)=>`<rect x="${x}" y="${y}" width="${w}" height="${80-y}" rx="2.5" fill="${body}"/><rect x="${x+w-3.2}" y="${y+1}" width="2.2" height="${78-y}" fill="${edge}" opacity=".7"/><rect x="${x+1.6}" y="${y+2}" width="1.6" height="${76-y}" fill="${hi}"/>`;
   let g='';
-  if(k==='pen')g=`<path d="M8 24 13 6.5h2L20 24z" fill="${body}"/><path d="M8 24 13 6.5h1.2L10.6 24z" fill="${edge}" opacity=".6"/><path d="M12.6 8 14 1.5 15.4 8z" fill="${c}"/>`+barrel(7,14,23)+`<rect x="7" y="31" width="14" height="3.4" fill="${c}"/>`;
+  if(k==='pen')g=`<path d="M8 24 13 6.5h2L20 24z" fill="${body}"/><path d="M8 24 13 6.5h1.2L10.6 24z" fill="${edge}" opacity=".6"/><path d="M12.3 8.4 14 .9 15.7 8.4z" fill="${c}" stroke="#f3efe6" stroke-width=".9" stroke-linejoin="round" paint-order="stroke"/>`+barrel(7,14,23)+`<rect x="7" y="31" width="14" height="3.4" fill="${c}"/><rect x="7" y="30.4" width="14" height=".6" fill="rgba(0,0,0,.18)"/>`;
   else if(k==='marker')g=`<path d="M7.5 24 10 13h8l2.5 11z" fill="${body}"/><path d="M10.2 13 10.2 7 17.8 4.5 17.8 13z" fill="${c}"/>`+barrel(6.5,15,23)+`<rect x="6.5" y="31" width="15" height="6" fill="${c}"/>`;
   else if(k==='hl')g=`<path d="M6 25 9 15h10l3 10z" fill="${body}"/><path d="M9.5 15 9.5 9 18.5 6 18.5 15z" fill="${c}"/>`+barrel(5,18,24)+`<rect x="5" y="30" width="18" height="9" fill="${c}"/><path d="M11 37.2 14 31.4 17 37.2M12.2 35h3.6" stroke="rgba(0,0,0,.55)" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
   else g=`<rect x="7" y="7" width="14" height="22" rx="4" fill="#f28b95"/><rect x="9" y="8.5" width="2" height="18" rx="1" fill="rgba(255,255,255,.45)"/>`+barrel(7,14,26)+`<rect x="7" y="26" width="14" height="2.4" fill="${edge}"/>`;
@@ -1518,7 +1531,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=90)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=91)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1868,7 +1881,14 @@ function drawHL(i){
   layer.innerHTML=html;
 }
 function redrawMarks(a){const ps=[...new Set(a.rects.map(r=>r.p))];ps.forEach(drawHL);if(in3d())Fireside.refreshPages(ps);}
-function drawRibbon(i){const pg=R.pgs[i];if(!pg)return;pg.querySelector('.ribbon')?.remove();if(R.annots.some(a=>a.type==='bookmark'&&a.page===i))pg.append(el('<div class="ribbon"></div>'));}
+// (Dec 30, user: bookmarks are dog-ears now, a folded top corner you can see while flipping; tap the fold to unfold it)
+function drawRibbon(i){const pg=R.pgs[i];if(!pg)return;pg.querySelector('.dogear')?.remove();if(R.annots.some(a=>a.type==='bookmark'&&a.page===i)){const d=el('<button class="dogear" aria-label="Unfold the corner (remove bookmark)"></button>');d.addEventListener('pointerdown',e=>e.stopPropagation());d.addEventListener('click',e=>{e.stopPropagation();toggleBookmark(i);});pg.append(d);}}
+function bookmarked(p){return !!(R.annots||[]).some(a=>a.type==='bookmark'&&a.page===p);}
+// the fold painted on a page in the 3D rooms: the corner turned over onto the page, the page under it showing where it was
+function dogEar(g,W,H,left){const e=Math.min(W,H)*.13;g.save();if(left){g.translate(W,0);g.scale(-1,1);}
+  g.beginPath();g.moveTo(W-e,0);g.lineTo(W,0);g.lineTo(W,e);g.closePath();const u=g.createLinearGradient(W,0,W-e*.5,e*.5);u.addColorStop(0,'#cfc6b4');u.addColorStop(1,'#a99f8b');g.fillStyle=u;g.fill();
+  g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=e*.12;g.shadowOffsetX=-e*.04;g.shadowOffsetY=e*.05;
+  g.beginPath();g.moveTo(W-e,0);g.lineTo(W,e);g.lineTo(W-e,e);g.closePath();const f=g.createLinearGradient(W-e,e,W-e*.5,e*.5);f.addColorStop(0,'#e4dccb');f.addColorStop(.7,'#f6f1e5');f.addColorStop(1,'#ddd4c1');g.fillStyle=f;g.fill();g.restore();}
 async function addAnnot(a){a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await DB.put('annots',a);return a;}
 async function delAnnot(a){R.annots=R.annots.filter(x=>x.id!==a.id);await DB.del('annots',a.id);}
 function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
@@ -1944,10 +1964,11 @@ function editNote(a,after){
   sh.body.onclick=async e=>{if(e.target.closest('[data-del]')){a.note='';await DB.put('annots',a);redrawMarks(a);sh.close();after&&after();}};
   async function save(){a.note=ta.value.trim();await DB.put('annots',a);redrawMarks(a);after&&after();}
 }
-async function toggleBookmark(){
-  const p=R.cur;const ex=R.annots.find(a=>a.type==='bookmark'&&a.page===p);
+async function toggleBookmark(p=R.cur){
+  const ex=R.annots.find(a=>a.type==='bookmark'&&a.page===p);
   if(ex)await delAnnot(ex);else await addAnnot({type:'bookmark',page:p});
-  drawRibbon(p);updateUI();toast(ex?'Bookmark removed':`Bookmarked page ${p+1}`,{ms:1400});
+  try{Hearth.unlock();ex?Hearth.tap():Hearth.fold();}catch(x){}
+  drawRibbon(p);if(in3d())Fireside.refreshPages([p]);updateUI();toast(ex?'Corner unfolded':`Page ${p+1} dog-eared`,{ms:1400});
 }
 
 /* taps, pinch, zoom */
@@ -2520,6 +2541,7 @@ async function pageCanvasFor(p,w,o={}){
   if(odd){const b=document.createElement('canvas');b.width=w;b.height=Math.round(w*shape);const q=b.getContext('2d'),x=(b.width-c.width)/2,y=(b.height-c.height)/2;q.fillStyle='#fff';q.fillRect(0,0,b.width,b.height);q.drawImage(c,x,y);R.fit.set(p,{x:x/b.width,y:y/b.height,w:c.width/b.width,h:c.height/b.height});c.width=c.height=0;c=b;g=q;}else R.fit.delete(p);
   if(o.raw)return c;
   Marks.paint(g,p,c.width,c.height);
+  if(bookmarked(p))dogEar(g,c.width,c.height,o.side<0);
   await charPage(c,p);
   const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
   if(d&&((d.bites||[]).length||d.slob))Hearth.chewPage(c,p/Math.max(1,R.num-1),o.side<0,d.bites||[],Hearth.slobNow(d));

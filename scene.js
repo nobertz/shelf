@@ -354,6 +354,8 @@ const Snd = {
     else if (kind === 'saw') { for (let i = 0; i < 2; i++) this.noise(this.white, t + i * .17, .14, 'bandpass', i ? 1400 : 2100, 2.4, .2, .04); }
     else if (kind === 'snow') { this.noise(this.brown, t + .35, .22, 'lowpass', 340, .7, .4, .03); }
   },
+  // a page corner folded over (a dog-ear): a soft crease, then the paper pressed flat
+  fold() { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .07, 'bandpass', 3400, 1.3, .1); this.noise(this.white, t + .09, .12, 'bandpass', 1800, .9, .07); },
   tap() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, .05, 'bandpass', 2400, 1, .12); },
   swish() { if (!this.ok()) return; const t = this.ctx.currentTime; const n = this.noise(this.white, t, .28, 'bandpass', 1500, .9, .07, .06); n.fl.frequency.setValueAtTime(900, t); n.fl.frequency.linearRampToValueAtTime(2600, t + .25); },
   hiss() { if (!this.ok()) return; this.noise(this.white, this.ctx.currentTime, 1.4, 'highpass', 3500, .7, .1, .05); },

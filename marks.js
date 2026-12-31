@@ -55,32 +55,34 @@ const Marks={
   // (Dec 30, the user's screenshot of Apple's tools: the tools stand in a tray as little drawings of the real thing, the chosen
   // one raised; the color well, or tapping the chosen tool again, opens a small panel of sizes and colors above the tray.
   // Pen and Marker are drawing (tool 'draw', `SET.pen.t`), Highlight words is 'hl', then the eraser)
+  // (Dec 30, user: the freehand pens should be clearly apart from the word highlighter. A switch on top of the strip,
+  // Draw | Highlight Text: Draw is the tray of pen, marker and eraser; Highlight Text is a row of highlight colors)
   pop:false,
   kind(){return this.tool==='draw'?this.pen().t:this.tool;},
   setTool(m){
-    const was=this.kind();
+    const was=this.kind(),seg=m==='draw';
     if(m==='pen'||m==='marker'){const p=this.pen();p.t=m;SET.pen=p;saveSettings();m='draw';}
     if(m==='draw'&&!SET.tipPen){SET.tipPen=1;saveSettings();toast('Draw with one finger · two fingers move the page',{ms:2400});}
     else if(m==='hl'&&was!=='hl')toast('Drag across the words',{ms:1500});
-    else if(m==='eraser'&&was!=='eraser')toast('Rub out drawings',{ms:1300});
-    const k=m==='draw'?this.pen().t:m;this.pop=k===was&&k!=='eraser'?!this.pop:false;
+    const k=m==='draw'?this.pen().t:m;this.pop=!seg&&k===was&&k!=='eraser'&&k!=='hl'?!this.pop:false;
     this.tool=m;this.unlast();this.drop();this.bar();
   },
   setPen(k,v){
-    if(k==='c'&&this.tool==='hl'){SET.hlColor=v;saveSettings();this.pop=false;return this.bar();}
+    if(k==='c'&&this.tool==='hl'){SET.hlColor=v;saveSettings();return this.bar();}
     const p=this.pen();if(k==='c')p[p.t==='pen'?'pc':'mc']=v;else p[k]=v;SET.pen=p;saveSettings();if(k==='c')this.pop=false;this.bar();
   },
   inkColor(p=this.pen()){return p.t==='pen'?p.pc:HL_HEX[p.mc]||HL_HEX.yellow;},
   bar(){
-    const p=this.pen(),k=this.kind(),hc=HL_HEX[SET.hlColor]||HL_HEX.yellow,mc=HL_HEX[p.mc]||HL_HEX.yellow;
-    const cur={pen:p.pc,marker:mc,hl:hc}[k]||'#8e8e93';
-    const sticks=[['pen','Pen',p.pc],['marker','Marker',mc],['hl','Highlight words',hc],['eraser','Eraser','']].map(([m,l,c])=>toolStick(m,c,k===m,l,`data-mt="${m}"`)).join('');
-    const bar=$('#markbar');bar.classList.add('tray');
-    bar.innerHTML=`<button class="trayside" data-r="markundo" aria-label="Undo">${I.undo}</button>`+sticks+colorWell(cur,'data-r="markpop"',k==='eraser')+'<button class="done" data-r="markdone">Done</button>';
-    const o=$('#markopts'),show=this.on&&this.pop&&k!=='eraser';o.hidden=!show;$('#markstrip').classList.toggle('tall',show);
+    const p=this.pen(),k=this.kind(),hl=k==='hl',mc=HL_HEX[p.mc]||HL_HEX.yellow,cur={pen:p.pc,marker:mc}[k]||'#8e8e93';
+    $('#markstrip').innerHTML=`<div class="mseg"><button data-mt="draw" class="${hl?'':'on'}" aria-pressed="${!hl}">${I.markup}Draw</button><button data-mt="hl" class="${hl?'on':''}" aria-pressed="${hl}"><span class="hla">A</span>Highlight Text</button></div>`;
+    const bar=$('#markbar');bar.classList.add('tray');const undo=`<button class="trayside" data-r="markundo" aria-label="Undo">${I.undo}</button>`,done='<button class="done" data-r="markdone">Done</button>';
+    if(hl)bar.innerHTML=undo+HL_COLORS.map(c=>`<button class="hdot${SET.hlColor===c?' on':''}" data-mic="${c}" style="background:${HL_HEX[c]}" aria-label="${c}"></button>`).join('')+done;
+    else{
+      bar.innerHTML=undo+[['pen','Pen',p.pc],['marker','Marker',mc],['eraser','Eraser','']].map(([m,l,c])=>toolStick(m,c,k===m,l,`data-mt="${m}"`)).join('')+colorWell(cur,'data-r="markpop"',k==='eraser')+done;}
+    const o=$('#markopts'),show=this.on&&this.pop&&!hl&&k!=='eraser';o.hidden=!show;$('#markstrip').classList.toggle('tall',show);
     if(show){
-      const cs=k==='pen'?INK_COLORS.map(c=>[c,c,INK_NAMES[c]]):HL_COLORS.map(c=>[c,HL_HEX[c],c[0].toUpperCase()+c.slice(1)]),on=k==='pen'?p.pc:k==='marker'?p.mc:SET.hlColor;
-      const sz=k==='hl'?'':[0,1,2].map(i=>{const d=k==='pen'?[5,9,14][i]:[9,14,20][i];return `<button class="sz${p.s===i?' on':''}" data-msz="${i}" aria-label="${['Thin','Medium','Thick'][i]}"><i style="width:${d}px;height:${d}px;background:${k==='pen'&&p.pc==='#1c1c1e'?'#e9e2d4':cur};opacity:${k==='pen'?1:.6}"></i></button>`;}).join('')+'<span class="vs"></span>';
+      const cs=k==='pen'?INK_COLORS.map(c=>[c,c,INK_NAMES[c]]):HL_COLORS.map(c=>[c,HL_HEX[c],c[0].toUpperCase()+c.slice(1)]),on=k==='pen'?p.pc:p.mc;
+      const sz=[0,1,2].map(i=>{const d=k==='pen'?[5,9,14][i]:[9,14,20][i];return `<button class="sz${p.s===i?' on':''}" data-msz="${i}" aria-label="${['Thin','Medium','Thick'][i]}"><i style="width:${d}px;height:${d}px;background:${k==='pen'&&p.pc==='#1c1c1e'?'#e9e2d4':cur};opacity:${k==='pen'?1:.6}"></i></button>`;}).join('')+'<span class="vs"></span>';
       o.innerHTML=sz+cs.map(([key,c,l])=>`<button class="cdot${on===key?' on':''}" data-mic="${key}" style="background:${c}" aria-label="${l}"></button>`).join('');
     }
     this.frame();
