@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=97">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=98">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -713,16 +713,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=97"></script>
-<script src="voice.js?v=97"></script>
-<script src="books.js?v=97"></script>
-<script src="stats.js?v=97"></script>
-<script src="repair.js?v=97"></script>
-<script src="arrange.js?v=97"></script>
-<script src="margins.js?v=97"></script>
-<script src="marks.js?v=97"></script>
-<script src="backup.js?v=97"></script>
-<script src="lib3d.js?v=97" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=98"></script>
+<script src="voice.js?v=98"></script>
+<script src="books.js?v=98"></script>
+<script src="stats.js?v=98"></script>
+<script src="repair.js?v=98"></script>
+<script src="arrange.js?v=98"></script>
+<script src="margins.js?v=98"></script>
+<script src="marks.js?v=98"></script>
+<script src="backup.js?v=98"></script>
+<script src="lib3d.js?v=98" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -966,7 +966,7 @@ const bookFmt=b=>(b&&b.fmt)||'pdf';
 const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
 const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn’t open this ${fname}`;
 const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
-const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',name:b&&b.fileName});
+const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',lh:SET.rlh||1.42,mg:SET.rmg||1,name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
   try{await ensurePdfjs();}catch(e){}
@@ -1542,7 +1542,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=97)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=98)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -2137,6 +2137,10 @@ async function gThumbLoop(){
 }
 
 /* display panel */
+// (v98) line spacing and margins for books whose text flows (not PDFs or comics), each a row of little pictures
+const LH_OPTS=[[1.22,'Tight'],[1.42,'Normal'],[1.65,'Loose'],[1.9,'Extra loose']],MG_OPTS=[[.55,'Narrow'],[1,'Normal'],[1.6,'Wide']];
+const lhIcon=v=>{const g=3+(v-1.22)*7;return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${[0,1,2].map(i=>`<rect x="5" y="${12-g+i*g-1}" width="14" height="2" rx="1" fill="currentColor"/>`).join('')}</svg>`;};
+const mgIcon=v=>{const m=2+v*4;return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>${[7,10.5,14,17.5].map(y=>`<rect x="${3+m}" y="${y-.7}" width="${18-2*m}" height="1.4" fill="currentColor"/>`).join('')}</svg>`;};
 function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
@@ -2144,7 +2148,9 @@ function openDisplay(anchor){
     <div class="d-row stack"><span>Scene</span><div class="seg">${SCENES.map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
     ${R.doc&&R.doc.reflow?`<div class="d-row"><span>Text Size</span><div class="zoom"><button data-fs="-1" aria-label="Smaller text">A−</button><span id="fsv">${Math.round((SET.rfs||1)*100)}%</span><button data-fs="1" aria-label="Larger text">A+</button></div></div>
-    <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>`:''}
+    <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>
+    <div class="d-row"><span>Line Spacing</span><div class="seg">${LH_OPTS.map(([v,l])=>`<button class="${(SET.rlh||1.42)===v?'on':''}" data-lh="${v}" aria-label="${l} line spacing">${lhIcon(v)}</button>`).join('')}</div></div>
+    <div class="d-row"><span>Margins</span><div class="seg">${MG_OPTS.map(([v,l])=>`<button class="${(SET.rmg||1)===v?'on':''}" data-mg="${v}" aria-label="${l} margins">${mgIcon(v)}</button>`).join('')}</div></div>`:''}
     ${bookFmt(R.book)==='pdf'?`<div class="d-row"><span>Trim Margins</span><button class="sw${R.trim?' on':''}" data-d="trim" aria-label="Trim margins"></button></div>`:''}
     <div class="d-row flatonly"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes flatonly">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
@@ -2158,6 +2164,8 @@ function openDisplay(anchor){
     const t=e.target;
     if(t.closest('[data-d=newcopy]')){closeOverlays();Repair.bring(R.book);return;}
     const fsb=t.closest('[data-fs]');if(fsb){const steps=[.8,.9,1,1.12,1.25,1.4,1.6,1.85];let k=steps.findIndex(x=>x>=(SET.rfs||1)-.001);if(k<0)k=2;k=clamp(k+ +fsb.dataset.fs,0,steps.length-1);if(steps[k]!==SET.rfs){SET.rfs=steps[k];saveSettings();$('#fsv',c).textContent=Math.round(SET.rfs*100)+'%';reflowSoon();}return;}
+    const lhb=t.closest('[data-lh]');if(lhb){const v=+lhb.dataset.lh;if((SET.rlh||1.42)!==v){SET.rlh=v;saveSettings();$$('[data-lh]',c).forEach(x=>x.classList.toggle('on',x===lhb));reflowSoon();}return;}
+    const mgb=t.closest('[data-mg]');if(mgb){const v=+mgb.dataset.mg;if((SET.rmg||1)!==v){SET.rmg=v;saveSettings();$$('[data-mg]',c).forEach(x=>x.classList.toggle('on',x===mgb));reflowSoon();}return;}
     const fnb=t.closest('[data-font]');if(fnb){if(SET.rfont!==fnb.dataset.font){SET.rfont=fnb.dataset.font;saveSettings();$$('[data-font]',c).forEach(x=>x.classList.toggle('on',x===fnb));reflowSoon();}return;}
     const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;flat();}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}

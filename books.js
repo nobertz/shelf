@@ -782,7 +782,9 @@
   function blockLen(b) { return b.t === 'p' ? b.runs.reduce((n, r) => n + (r.br ? 0 : r.s.length), 0) : 1; }
 
   function typeset(model, opt) {
-    const fs = (opt.v === 1 ? 15.5 : 14.5) * (opt.size || 1), family = FONTS[opt.font] || FONTS.serif, lh = 1.42;
+    const fs = (opt.v === 1 ? 15.5 : 14.5) * (opt.size || 1), family = FONTS[opt.font] || FONTS.serif, lh = opt.lh || 1.42;
+    // (v98) line spacing (opt.lh) and margins (opt.mg, a scale of the usual ones), both part of the layout key
+    const mg = opt.mg || 1, M_L = Math.round(30 * mg), M_R = M_L, M_T = Math.round(40 * Math.sqrt(mg)), M_B = Math.round(46 * Math.sqrt(mg)), CW = PAGE_W - M_L - M_R, CH = PAGE_H - M_T - M_B;
     const pages = []; let page = null, y = 0, off = 0, prevType = 'start';
     const newPage = () => { page = { words: [], lines: [], imgs: [], rules: [], cs: off, ce: off, fill: null }; pages.push(page); y = M_T; };
     const blank = () => !page || (!page.words.length && !page.imgs.length && !page.rules.length && !page.title);
@@ -1058,8 +1060,8 @@
   }
 
   /* ---------------- entry points ---------------- */
-  const layoutKey = opt => `${(opt.size || 1).toFixed(2)}|${opt.font || 'serif'}|${opt.v || 2}`;
-  const parseKey = k => { const p = (k || '').split('|'); return { size: +p[0] || 1, font: p[1] || 'serif', v: +p[2] || 1 }; };
+  const layoutKey = opt => `${(opt.size || 1).toFixed(2)}|${opt.font || 'serif'}|${opt.v || 2}` + ((opt.lh && opt.lh !== 1.42) || (opt.mg && opt.mg !== 1) ? `|${(opt.lh || 1.42).toFixed(2)}|${(opt.mg || 1).toFixed(2)}` : '');
+  const parseKey = k => { const p = (k || '').split('|'); return { size: +p[0] || 1, font: p[1] || 'serif', v: +p[2] || 1, lh: +p[3] || 1.42, mg: +p[4] || 1 }; };
   const models = new WeakMap();
   async function parse(buf, fmt, name) {
     if (fmt === 'epub') return parseEPUB(buf);
