@@ -26,9 +26,10 @@ Upload the new `index.html` to the same repository, replacing the old one. (iPho
 
 Tap **Import Books** and pick files in the Files app. Bad Books opens:
 
-- **Books:** PDF, EPUB, Kindle books (MOBI, AZW, AZW3, PRC) and FictionBook (FB2).
+- **Books:** PDF, EPUB, Kindle books (MOBI, AZW, AZW3, AZW4, PRC) and FictionBook (FB2).
 - **Documents:** Word (DOCX), OpenDocument (ODT), RTF, plain text (TXT, including Project Gutenberg files), Markdown and web pages (HTML).
 - **Comics:** CBZ, CBR and CBT, one picture per page.
+- **Archives:** a ZIP, RAR or TAR full of books adds every book in it (a pile of pictures is a comic), and GZ files are unpacked. When the same book is there in several formats, the one that reads best is kept.
 
 Everything except PDFs and comics is laid out into real book pages, with chapters in Contents (built from the headings when the file has no table of contents), its own cover or a cloth title page, and everything the PDF reader does: search, highlights, notes, bookmarks, ink, and the 3D rooms. **Aa → Text Size and Font** (Serif or Sans) re-lay out the book in place; your place, highlights, bookmarks and torn-out pages move with the text.
 

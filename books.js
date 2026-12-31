@@ -18,7 +18,7 @@
   /* ---------------- formats ---------------- */
   const EXT = {
     epub: 'epub', txt: 'txt', text: 'txt', md: 'md', markdown: 'md', html: 'html', htm: 'html', xhtml: 'html', pdf: 'pdf',
-    mobi: 'mobi', azw: 'mobi', azw3: 'mobi', kf8: 'mobi', prc: 'mobi', pdb: 'mobi',
+    mobi: 'mobi', azw: 'mobi', azw3: 'mobi', azw4: 'mobi', kf8: 'mobi', prc: 'mobi', pdb: 'mobi',
     docx: 'docx', docm: 'docx', dotx: 'docx', odt: 'odt', rtf: 'rtf', fb2: 'fb2',
     cbz: 'cbz', cbr: 'cbr', cbt: 'cbt', zip: 'cbz', rar: 'cbr', tar: 'cbt',
   };
@@ -436,7 +436,8 @@
     return Math.min(num, size);
   }
   function decodeCP(bytes, cp) { try { return new TextDecoder(cp === 65001 ? 'utf-8' : cp === 1252 ? 'windows-1252' : 'utf-8').decode(bytes); } catch (e) { return new TextDecoder('windows-1252').decode(bytes); } }
-  async function parseMOBI(buf, name) {
+  // the header and the unpacked text of a Kindle file; `peek` stops after the first piece
+  function mobiText(buf, peek) {
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     const n = dv.getUint16(76), offs = []; for (let i = 0; i < n; i++) offs.push(dv.getUint32(78 + i * 8)); offs.push(u8.length);
     const rec = i => u8.subarray(offs[i], offs[i + 1]);
@@ -467,12 +468,26 @@
     if (!kf8 && H.version < 8 && H.nText === 0) { const b = exNum(H, 121); if (b != null) { H = head(b); kf8 = true; } }
     const unpack = H.comp === 17480 ? huffReader(rec(H.r0 + H.huffOff), Array.from({ length: H.huffCnt - 1 }, (_, k) => rec(H.r0 + H.huffOff + 1 + k))) : null;
     const chunks = []; let total = 0;
-    for (let i = 1; i <= H.nText; i++) {
+    for (let i = 1; i <= (peek ? Math.min(1, H.nText) : H.nText); i++) {
       let r = rec(H.r0 + i); if (H.extra) r = r.subarray(0, r.length - trailing(r, H.extra));
       const out = H.comp === 2 ? palmdoc(r) : H.comp === 17480 ? unpack(r) : r;
       chunks.push(out); total += out.length;
     }
     const all = new Uint8Array(total); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+    return { n, rec, ident, H, kf8, exNum, exStr, all };
+  }
+  // AZW4 (Print Replica) is a PDF in a Kindle wrapper: '%MOP', how many tables, how many parts in each, then where each part
+  // is. The first part is the PDF. Answers null for any other Kindle book
+  function replica(buf) {
+    const mop = u => u.length > 16 && u[0] === 0x25 && u[1] === 0x4d && u[2] === 0x4f && u[3] === 0x50;
+    if (buf.byteLength < 100 || !mop(mobiText(buf, true).all)) return null;
+    const { all, H, exStr } = mobiText(buf), d = new DataView(all.buffer), t = d.getUint32(4), at = 8 + 4 * t;
+    const off = d.getUint32(at), len = d.getUint32(at + 4), pdf = all.slice(off, off + len);
+    if (pdf.length < len || String.fromCharCode(...pdf.subarray(0, 4)) !== '%PDF') throw new Error('no PDF in this Print Replica');
+    return { pdf: pdf.buffer, title: exStr(H, 503) || H.title || '', author: exStr(H, 100) };
+  }
+  async function parseMOBI(buf, name) {
+    const { n, rec, ident, H, kf8, exNum, exStr, all } = mobiText(buf);
     const raw = all.subarray(0, Math.min(all.length, H.textLen || all.length));
     const title = exStr(H, 503) || H.title || cleanName(name), author = exStr(H, 100);
     if (ident === 'TEXtREAd' || !H.mobi) { const m = parseTXT(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), name); m.title = title || m.title; return m; }
@@ -742,6 +757,77 @@
     let chain = Promise.resolve();
     const read = n => (chain = chain.then(async () => { const e = await mk(); const { files } = e.extract({ files: [n] }); for (const f of files) return f.extraction || null; return null; }).catch(() => null));
     return { names, read, text: async n => { const b = await read(n); return b ? new TextDecoder().decode(b) : null; } };
+  }
+
+  /* ---------------- archives with books in them ---------------- */
+  // A .zip, .rar or .tar can be a comic (a pile of pictures) or somebody's folder of books. .gz holds one file; .tgz is a .tar in one.
+  const packed = (name, type) => !/\.fb2\.zip$/i.test(name || '') && (/\.(zip|rar|tar|tgz|gz)$/i.test(name || '') || (!formatOf(name, type) && /gzip|x-tar/i.test(type || '')));
+  const PIC = /\.(jpe?g|png|gif|webp)$/i, ASIDE = /^(read[ _-]?me|licen[cs]e|copying|credits?|change[ _-]?log)\b/i;
+  const BEST = ['epub', 'mobi', 'fb2', 'docx', 'odt', 'rtf', 'pdf', 'html', 'md', 'txt'];
+  const leaf = n => n.split('/').pop(), stem = n => n.replace(/\.[a-z0-9]+$/i, '');
+  // which files in an archive are books to put on the shelf. Nothing back means it's a comic (or nothing we can read)
+  function booksIn(names) {
+    names = names.filter(n => !/(^|\/)(__MACOSX\/|\.)/.test(n));
+    const pics = names.filter(n => PIC.test(n)).length, of = names.map(n => ({ n, fmt: packed(n) ? 'box' : formatOf(n) })).filter(x => x.fmt);
+    const plain = f => f === 'txt' || f === 'md' || f === 'html', strong = of.filter(x => !plain(x.fmt)), web = of.filter(x => x.fmt === 'html').length;
+    let weak = of.filter(x => plain(x.fmt) && !ASIDE.test(leaf(x.n)) && (x.fmt !== 'html' || web <= 10));   // (more web pages than that is a website)
+    if (!strong.length && pics > 3 && !(web && web <= 10)) return [];   // pictures and a note about them: a comic
+    // the same book in several formats, side by side (Calibre does this): keep the one that reads best
+    const kept = new Map();
+    for (const x of strong.concat(weak)) {
+      const r = BEST.indexOf(x.fmt), k = r < 0 ? x.n : stem(x.n).toLowerCase(), had = kept.get(k);
+      if (!had || r < BEST.indexOf(had.fmt)) kept.set(k, x);
+    }
+    return [...kept.values()].map(x => x.n).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }
+  // a web page's pictures sit beside it in the archive: put them inside the page (byte for byte, so its own encoding still holds)
+  async function withPictures(buf, page, box) {
+    const bin = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return s; };
+    const src = bin(new Uint8Array(buf)), re = /(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+)\2/gi, got = new Map(), dir = page.split('/').slice(0, -1);
+    for (const m of src.matchAll(re)) {
+      if (got.has(m[3]) || /^[a-z]+:/i.test(m[3])) continue;
+      const at = dir.slice(); let ref = m[3].replace(/[?#].*$/, ''); try { ref = decodeURIComponent(ref); } catch (e) { }
+      for (const q of ref.split('/')) { if (q === '..') at.pop(); else if (q && q !== '.') at.push(q); }
+      const n = at.join('/'); if (!PIC.test(n) || !box.names.includes(n)) continue;
+      const u = await box.read(n); if (u) got.set(m[3], `data:image/${/png$/i.test(n) ? 'png' : 'jpeg'};base64,${btoa(bin(u))}`);
+    }
+    if (!got.size) return buf;
+    const out = src.replace(re, (all, a, q, u) => got.has(u) ? a + q + got.get(u) + q : all), u8 = new Uint8Array(out.length);
+    for (let i = 0; i < out.length; i++) u8[i] = out.charCodeAt(i);
+    return u8.buffer;
+  }
+  // What to import for a file you picked: itself, or the books inside it. Books in a zip are only unpacked when they're asked for
+  async function unbox(f, deep = 0) {
+    const name = f.name || '';
+    if (!packed(name, f.type) || deep > 2) return [f];
+    const start = new Uint8Array(await f.slice(0, 512).arrayBuffer());
+    if (start[0] === 0x1f && start[1] === 0x8b) {
+      const blob = await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      let to = /\.tgz$/i.test(name) ? stem(name) + '.tar' : name.replace(/\.gz$/i, '');
+      if (!formatOf(to) && start[3] & 8) { let p = 10 + (start[3] & 4 ? 2 + (start[10] | start[11] << 8) : 0), s = ''; while (p < start.length && start[p]) s += String.fromCharCode(start[p++]); if (formatOf(s)) to = leaf(s); }   // (its own name is kept inside)
+      if (!formatOf(to)) throw new Error('not a book');
+      return unbox(new File([blob], to), deep + 1);
+    }
+    let box;
+    if (isRar(start.buffer)) box = await openRar(await f.arrayBuffer());
+    else if (start[0] === 0x50 && start[1] === 0x4b) {
+      const list = await Zip.list(f), by = new Map(list.filter(x => !x.name.endsWith('/')).map(x => [x.name, x])), has = n => by.has(n);
+      // an ebook that lost its own ending on the way (some browsers save .epub as .zip)
+      const was = has('META-INF/container.xml') ? '.epub' : has('word/document.xml') ? '.docx' : has('content.xml') && has('META-INF/manifest.xml') ? '.odt' : '';
+      if (was) return [new File([f], stem(name) + was)];
+      if (list.some(x => /(^|\/)backup\.json$/.test(x.name)) && list.some(x => /(^|\/)books\//.test(x.name))) throw Object.assign(new Error('a backup'), { backup: true });
+      box = {
+        names: [...by.keys()], size: n => by.get(n).size,
+        read: async n => { const x = by.get(n), h = new Uint8Array(await f.slice(x.at, x.at + 30).arrayBuffer()); if (h[6] & 1) throw Object.assign(new Error('locked'), { pass: true }); return new Uint8Array(await Zip.get(f, x)); },
+      };
+    } else { const buf = await f.arrayBuffer(); if (!isTar(buf)) return [f]; box = openTar(buf); }
+    const out = [];
+    for (const n of booksIn(box.names)) {
+      const read = async () => { const u = await box.read(n); if (!u) throw new Error('could not unpack'); const b = u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer; return formatOf(n) === 'html' ? withPictures(b, n, box) : b; };
+      if (packed(n)) { try { out.push(...await unbox(new File([await read()], leaf(n)), deep + 1)); } catch (e) { out.push({ name: leaf(n), type: '', size: 0, arrayBuffer: async () => { throw e; } }); } }
+      else out.push({ name: leaf(n), type: '', size: box.size ? box.size(n) : 0, arrayBuffer: read });
+    }
+    return out.length ? out : [f];
   }
 
   /* ---------------- typesetting ---------------- */
@@ -1605,5 +1691,5 @@
   // A second layout of the same book with older settings, to carry positions across a text-size change
   function relayout(doc, opt) { return reflowDoc(doc.model, opt); }
 
-  window.Books = { TV_VER, find, pdfPic, formatOf, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
+  window.Books = { TV_VER, find, pdfPic, formatOf, packed, unbox, replica, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
 })();

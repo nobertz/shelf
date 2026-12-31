@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=101">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=102">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -710,20 +710,20 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <main id="view"></main>
 <nav id="tabbar"></nav>
 <div id="reader" hidden></div>
-<input type="file" id="filepick" accept="application/pdf,.pdf,application/epub+zip,.epub,.mobi,.azw,.azw3,.prc,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.odt,.rtf,application/rtf,.fb2,text/plain,.txt,text/markdown,.md,.markdown,text/html,.html,.htm,.cbz,.cbr,.cbt,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/zip,application/x-rar-compressed" multiple hidden>
+<input type="file" id="filepick" accept="application/pdf,.pdf,application/epub+zip,.epub,.mobi,.azw,.azw3,.azw4,.prc,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.odt,.rtf,application/rtf,.fb2,text/plain,.txt,text/markdown,.md,.markdown,text/html,.html,.htm,.cbz,.cbr,.cbt,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/zip,application/x-rar-compressed,.zip,.rar,.tar,.gz,.tgz,application/gzip,application/x-gzip,application/x-tar" multiple hidden>
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=101"></script>
-<script src="voice.js?v=101"></script>
-<script src="books.js?v=101"></script>
-<script src="stats.js?v=101"></script>
-<script src="repair.js?v=101"></script>
-<script src="arrange.js?v=101"></script>
-<script src="margins.js?v=101"></script>
-<script src="marks.js?v=101"></script>
-<script src="backup.js?v=101"></script>
-<script src="lib3d.js?v=101" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=102"></script>
+<script src="voice.js?v=102"></script>
+<script src="books.js?v=102"></script>
+<script src="stats.js?v=102"></script>
+<script src="repair.js?v=102"></script>
+<script src="arrange.js?v=102"></script>
+<script src="margins.js?v=102"></script>
+<script src="marks.js?v=102"></script>
+<script src="backup.js?v=102"></script>
+<script src="lib3d.js?v=102" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -967,7 +967,7 @@ function cleanTitle(t,fname){
 const bookFmt=b=>(b&&b.fmt)||'pdf';
 const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
 const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn’t open this ${fname}`;
-const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
+const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.pass?`${name} is locked with a password`:e&&e.backup?`${name} is a backup. Bring it back from Storage & Backup`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
 const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',lh:SET.rlh||1.42,mg:SET.rmg||1,name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
@@ -985,34 +985,38 @@ async function renderCover(doc,n=1,w=360){
 }
 // `quiet` leaves the talking to Cornelius (repair.js). Either way it answers with the ids of what was added, found again, or already here
 async function importFiles(files,{quiet=false,step=null}={}){
-  files=[...files].filter(f=>Books.formatOf(f.name,f.type));
+  files=[...files].filter(f=>Books.formatOf(f.name,f.type)||Books.packed(f.name,f.type));
   const out={added:[],back:[],dup:[],bad:[],none:!files.length};
   if(!files.length){if(!quiet)toast('Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics');return out;}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const t=quiet?{set(){},close(){}}:toast('Importing…',{sticky:true});let added=0,dup=0,relinked=0;
+  const flop=async(e,name)=>{console.error(e);out.bad.push({name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),pass:!!(e&&e.pass),backup:!!(e&&e.backup),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)return;toast(importErr(e,name));await new Promise(r=>setTimeout(r,1500));};
+  // zips and other archives first: a folder of books counts as that many files
+  if(files.some(f=>Books.packed(f.name,f.type))){t.set('Unpacking…');const all=[];for(const f of files){try{all.push(...await Books.unbox(f));}catch(e){await flop(e,f.name);}}files=all;}
   for(let n=0;n<files.length;n++){
     const f=files[n];t.set(files.length>1?`Importing ${n+1} of ${files.length}…`:`Importing ${f.name}…`);step&&step(n+1,files.length);
     try{
-      const buf=await f.arrayBuffer();const id=await hashId(buf);
+      let buf=await f.arrayBuffer(),fmt=Books.formatOf(f.name,f.type),fname=f.name;
+      const kp=fmt==='mobi'?Books.replica(buf):null;if(kp){buf=kp.pdf;fmt='pdf';fname=fname.replace(/\.[a-z0-9]+$/i,'')+'.pdf';}   // (AZW4: a PDF in a Kindle wrapper, kept as the PDF)
+      const id=await hashId(buf);
       const ex=book(id);
       if(ex&&ex.hasFile){dup++;out.dup.push(id);continue;}
-      const fmt=Books.formatOf(f.name,f.type);
       const blob=new Blob([buf],{type:Books.MIME[fmt]||'application/octet-stream'});
-      const doc=await openDocument(buf,fmt,readOpts({fileName:f.name}));
-      let info={};try{info=(await doc.getMetadata()).info||{};}catch(e){}
+      const doc=await openDocument(buf,fmt,readOpts({fileName:fname}));
+      let info={};try{info=(await doc.getMetadata()).info||{};}catch(e){}if(kp)info={Title:kp.title||info.Title,Author:kp.author||info.Author};
       let b;
       if(ex){b={...ex,hasFile:true,pages:doc.numPages,fmt};if(doc.key)b.lay=doc.key;if(!b.cover)b.cover=await renderCover(doc);relinked++;}
       else{
         const minOrder=BOOKS.reduce((m,x)=>Math.min(m,x.order??0),0);
-        b={id,title:cleanTitle(info.Title,f.name),author:(info.Author||'').trim()||'Unknown Author',cover:await renderCover(doc),pages:doc.numPages,
-           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:f.size,fileName:f.name,readSeconds:0,hasFile:true,fmt};
+        b={id,title:cleanTitle(info.Title,fname),author:(info.Author||'').trim()||'Unknown Author',cover:await renderCover(doc),pages:doc.numPages,
+           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:blob.size,fileName:fname,readSeconds:0,hasFile:true,fmt};
         if(doc.key)b.lay=doc.key;
         added++;
       }
       await DB.put('files',{id,blob});await DB.put('books',b);
       const i=BOOKS.findIndex(x=>x.id===id);if(i>=0)BOOKS[i]=b;else BOOKS.push(b);
       (ex?out.back:out.added).push(id);doc.destroy();
-    }catch(e){console.error(e);out.bad.push({name:f.name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)continue;toast(importErr(e,f.name));await new Promise(r=>setTimeout(r,1500));}
+    }catch(e){await flop(e,f.name);}
   }
   t.close();await reloadBooks();render();
   const msg=[added&&`Added ${added} book${added>1?'s':''}`,relinked&&`Restored ${relinked}`,dup&&`${dup} already on your shelf`].filter(Boolean).join(' · ');
@@ -1545,7 +1549,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=101)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=102)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
