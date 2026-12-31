@@ -1,0 +1,103 @@
+# genre | repo | title | author | hook
+spooky|robert-louis-stevenson_the-strange-case-of-dr-jekyll-and-mr-hyde|Dr. Jekyll and Mr. Hyde|Robert Louis Stevenson|A respectable doctor finds a way to let his worst self out at night.
+spooky|bram-stoker_dracula|Dracula|Bram Stoker|A lawyer visits a client’s castle. He should have read the signs.
+spooky|mary-shelley_frankenstein|Frankenstein|Mary Shelley|He builds a man, takes one look at him, and runs.
+spooky|henry-james_the-turn-of-the-screw|The Turn of the Screw|Henry James|A governess, two perfect children, and somebody at the window.
+spooky|edgar-allan-poe_short-fiction|Stories|Edgar Allan Poe|Beating hearts, black cats and people walled up in cellars.
+spooky|robert-w-chambers_the-king-in-yellow|The King in Yellow|Robert W. Chambers|There’s a play that ruins everyone who reads it.
+spooky|gaston-leroux_the-phantom-of-the-opera_alexander-teixeira-de-mattos|The Phantom of the Opera|Gaston Leroux|Box Five is taken. It’s always taken.
+spooky|h-p-lovecraft_short-fiction|Stories|H. P. Lovecraft|Old things under the sea, and people who looked too closely.
+spooky|oscar-wilde_the-picture-of-dorian-gray|The Picture of Dorian Gray|Oscar Wilde|He never gets any older. His portrait does it for him.
+spooky|m-r-james_short-fiction|Ghost Stories|M. R. James|Scholars find old objects they really should have left alone.
+spooky|william-hope-hodgson_the-house-on-the-borderland|The House on the Borderland|William Hope Hodgson|A lonely house, a deep pit, and what climbs out of it.
+spooky|j-sheridan-le-fanu_short-fiction|Stories|J. Sheridan Le Fanu|Slow, creeping Irish ghosts from the man who taught Dracula’s author.
+adventure|robert-louis-stevenson_treasure-island|Treasure Island|Robert Louis Stevenson|A map, a ship, and a cook who isn’t only a cook.
+adventure|alexandre-dumas_the-count-of-monte-cristo_chapman-and-hall|The Count of Monte Cristo|Alexandre Dumas|Framed, jailed, escaped, rich. Now he has a list.
+adventure|alexandre-dumas_the-three-musketeers_william-robson|The Three Musketeers|Alexandre Dumas|He arranges three duels before lunch and makes three friends.
+adventure|jack-london_the-call-of-the-wild|The Call of the Wild|Jack London|A stolen house dog learns to be a wolf.
+adventure|jack-london_white-fang|White Fang|Jack London|A wolf learns, very slowly, to be a dog.
+adventure|h-rider-haggard_king-solomons-mines|King Solomon’s Mines|H. Rider Haggard|Three men follow a map drawn in blood across a desert.
+adventure|anthony-hope_the-prisoner-of-zenda|The Prisoner of Zenda|Anthony Hope|A tourist looks just like the king, who has just been kidnapped.
+adventure|baroness-orczy_the-scarlet-pimpernel|The Scarlet Pimpernel|Baroness Orczy|By day a fool, by night the man who empties the prisons.
+adventure|john-buchan_the-thirty-nine-steps|The Thirty-Nine Steps|John Buchan|There’s a body in his flat and everybody is after him.
+adventure|edgar-rice-burroughs_tarzan-of-the-apes|Tarzan of the Apes|Edgar Rice Burroughs|Raised by apes, he teaches himself to read. Then people arrive.
+adventure|rafael-sabatini_scaramouche|Scaramouche|Rafael Sabatini|A lawyer turned actor turned swordsman, all for revenge.
+adventure|jules-verne_around-the-world-in-eighty-days_george-makepeace-towle|Around the World in Eighty Days|Jules Verne|One bet, one very punctual man, and a detective behind him.
+adventure|robert-louis-stevenson_kidnapped|Kidnapped|Robert Louis Stevenson|His uncle has him kidnapped. It gets worse from there.
+mystery|arthur-conan-doyle_a-study-in-scarlet|A Study in Scarlet|Arthur Conan Doyle|Holmes meets Watson. Then they meet a corpse.
+mystery|arthur-conan-doyle_the-adventures-of-sherlock-holmes|The Adventures of Sherlock Holmes|Arthur Conan Doyle|Twelve short cases. Start with the Speckled Band.
+mystery|arthur-conan-doyle_the-memoirs-of-sherlock-holmes|The Memoirs of Sherlock Holmes|Arthur Conan Doyle|More cases, and one very bad day at a waterfall.
+mystery|arthur-conan-doyle_the-hound-of-the-baskervilles|The Hound of the Baskervilles|Arthur Conan Doyle|Something enormous has been leaving footprints on the moor.
+mystery|g-k-chesterton_the-innocence-of-father-brown|The Innocence of Father Brown|G. K. Chesterton|A small round priest notices what everyone else has missed.
+mystery|g-k-chesterton_the-man-who-was-thursday|The Man Who Was Thursday|G. K. Chesterton|A policeman joins a secret council of anarchists. So did somebody else.
+mystery|wilkie-collins_the-moonstone|The Moonstone|Wilkie Collins|A cursed diamond vanishes overnight, and everyone tells it differently.
+mystery|wilkie-collins_the-woman-in-white|The Woman in White|Wilkie Collins|He meets her on a dark road. She’s running from something.
+mystery|e-w-hornung_the-amateur-cracksman|Raffles, the Amateur Cracksman|E. W. Hornung|The best cricketer in England is also its best burglar.
+mystery|maurice-leblanc_the-confessions-of-arsene-lupin_alexander-teixeira-de-mattos|The Confessions of Arsène Lupin|Maurice Leblanc|A gentleman thief tells you how he did it.
+strange|h-g-wells_the-time-machine|The Time Machine|H. G. Wells|He’s late for dinner because he’s been to the end of the world.
+strange|h-g-wells_the-war-of-the-worlds|The War of the Worlds|H. G. Wells|Something lands in Surrey, and it isn’t friendly.
+strange|h-g-wells_the-invisible-man|The Invisible Man|H. G. Wells|Being invisible is a lot colder than he expected.
+strange|h-g-wells_the-island-of-doctor-moreau|The Island of Doctor Moreau|H. G. Wells|A shipwreck, a doctor, and animals that say their prayers.
+strange|h-g-wells_the-first-men-in-the-moon|The First Men in the Moon|H. G. Wells|A failed businessman and a daft genius go up. Somebody’s home.
+strange|jules-verne_journey-to-the-center-of-the-earth_f-a-malleson|Journey to the Center of the Earth|Jules Verne|Down a volcano with a very impatient uncle.
+strange|edgar-rice-burroughs_a-princess-of-mars|A Princess of Mars|Edgar Rice Burroughs|A soldier wakes up on Mars, where he can jump really high.
+strange|arthur-conan-doyle_the-lost-world|The Lost World|Arthur Conan Doyle|A shouting professor swears there are still dinosaurs. There are.
+strange|edwin-a-abbott_flatland|Flatland|Edwin A. Abbott|A square meets a sphere and it ruins his life.
+strange|jonathan-swift_gullivers-travels|Gulliver’s Travels|Jonathan Swift|Too big, then too small, then lectured by horses.
+strange|george-macdonald_phantastes|Phantastes|George MacDonald|His bedroom turns into a forest, so he walks into it.
+funny|jerome-k-jerome_three-men-in-a-boat|Three Men in a Boat|Jerome K. Jerome|Three idiots and a dog row up the Thames. Badly.
+funny|oscar-wilde_the-importance-of-being-earnest|The Importance of Being Earnest|Oscar Wilde|Two men pretend to be called Ernest. A play you can read in an hour or so.
+funny|mark-twain_the-adventures-of-tom-sawyer|The Adventures of Tom Sawyer|Mark Twain|He gets other boys to pay him to do his chores.
+funny|mark-twain_the-adventures-of-huckleberry-finn|Adventures of Huckleberry Finn|Mark Twain|A boy and a runaway slave take a raft down the Mississippi.
+funny|mark-twain_a-connecticut-yankee-in-king-arthurs-court|A Connecticut Yankee in King Arthur’s Court|Mark Twain|An engineer is hit on the head and wakes up in Camelot.
+funny|rudolph-erich-raspe_the-surprising-adventures-of-baron-munchausen|Baron Munchausen|Rudolph Erich Raspe|He rode a cannonball. He’d like you to believe him.
+funny|ambrose-bierce_the-devils-dictionary|The Devil’s Dictionary|Ambrose Bierce|Rude definitions, one at a time. Open it anywhere.
+funny|saki_short-fiction|Stories|Saki|Tiny, wicked stories about awful aunts and worse animals.
+funny|o-henry_short-fiction|Stories|O. Henry|Hundreds of short ones, each with a twist at the end.
+funny|oscar-wilde_lord-arthur-saviles-crime-and-other-stories|Lord Arthur Savile’s Crime|Oscar Wilde|A palm reader says he’ll do a murder, so he’d better hurry up.
+kids|lewis-carroll_alices-adventures-in-wonderland_john-tenniel|Alice’s Adventures in Wonderland|Lewis Carroll|Down the hole, and none of it makes any sense.
+kids|lewis-carroll_through-the-looking-glass_john-tenniel|Through the Looking-Glass|Lewis Carroll|Alice climbs into the mirror and joins a chess game.
+kids|l-frank-baum_the-wonderful-wizard-of-oz|The Wonderful Wizard of Oz|L. Frank Baum|A tornado, a witch squashed flat, and a very long road.
+kids|rudyard-kipling_the-jungle-book|The Jungle Book|Rudyard Kipling|A boy raised by wolves, taught by a bear, hunted by a tiger.
+kids|rudyard-kipling_just-so-stories|Just So Stories|Rudyard Kipling|How the leopard got his spots, and other excellent lies.
+kids|frances-hodgson-burnett_the-secret-garden|The Secret Garden|Frances Hodgson Burnett|A cross little girl finds a locked door and a key.
+kids|kenneth-grahame_the-wind-in-the-willows|The Wind in the Willows|Kenneth Grahame|Mole, Rat, Badger, and a toad who can’t be trusted with cars.
+kids|carlo-collodi_the-adventures-of-pinocchio|The Adventures of Pinocchio|Carlo Collodi|Much stranger and naughtier than the film.
+kids|l-m-montgomery_anne-of-green-gables|Anne of Green Gables|L. M. Montgomery|They sent for a boy. They got Anne.
+kids|jacob-grimm_wilhelm-grimm_household-tales_margaret-hunt|Household Tales|The Brothers Grimm|Two hundred fairy tales, with the nasty bits left in.
+kids|aesop_fables_v-s-vernon-jones|Fables|Aesop|Foxes, lions and grapes. Most take a minute.
+kids|george-macdonald_the-princess-and-the-goblin|The Princess and the Goblin|George MacDonald|Goblins under the mountain have a plan, and very soft feet.
+kids|anna-sewell_black-beauty|Black Beauty|Anna Sewell|A horse tells you his life story. Bring a tissue.
+kids|johanna-spyri_heidi_elisabeth-p-stork|Heidi|Johanna Spyri|A small girl, a grumpy grandfather, and a lot of goats.
+love|jane-austen_pride-and-prejudice|Pride and Prejudice|Jane Austen|They can’t stand each other. You know how this goes.
+love|jane-austen_persuasion|Persuasion|Jane Austen|She turned him down eight years ago. Now he’s back.
+love|charlotte-bronte_jane-eyre|Jane Eyre|Charlotte Brontë|A governess, a brooding master, and noises from the attic.
+love|emily-bronte_wuthering-heights|Wuthering Heights|Emily Brontë|Terrible people being in love in terrible weather.
+love|louisa-may-alcott_little-women|Little Women|Louisa May Alcott|Four sisters, not much money, and one burned manuscript.
+love|f-scott-fitzgerald_the-great-gatsby|The Great Gatsby|F. Scott Fitzgerald|Huge parties, thrown for one person who hasn’t come.
+love|edith-wharton_ethan-frome|Ethan Frome|Edith Wharton|A frozen village, an unhappy marriage, and a sled.
+love|edith-wharton_the-house-of-mirth|The House of Mirth|Edith Wharton|She needs a rich husband and keeps getting in her own way.
+love|kate-chopin_the-awakening|The Awakening|Kate Chopin|One summer at the sea, and she can’t go back to being who she was.
+love|thomas-hardy_tess-of-the-durbervilles|Tess of the d’Urbervilles|Thomas Hardy|A girl with bad luck and worse men.
+big|herman-melville_moby-dick|Moby-Dick|Herman Melville|One man, one whale, and everything there is to know about whales.
+big|fyodor-dostoevsky_crime-and-punishment_constance-garnett|Crime and Punishment|Fyodor Dostoevsky|He’s sure he can get away with it. His nerves disagree.
+big|fyodor-dostoevsky_the-brothers-karamazov_constance-garnett|The Brothers Karamazov|Fyodor Dostoevsky|Three brothers, one dreadful father, and a murder.
+big|miguel-de-cervantes-saavedra_don-quixote_john-ormsby|Don Quixote|Miguel de Cervantes|He read too many books, and now he’s fighting windmills.
+big|leo-tolstoy_anna-karenina_constance-garnett|Anna Karenina|Leo Tolstoy|A love affair, a railway, and a man who likes mowing.
+big|victor-hugo_les-miserables_isabel-f-hapgood|Les Misérables|Victor Hugo|He stole some bread. This is what came of it.
+big|charles-dickens_oliver-twist|Oliver Twist|Charles Dickens|He asked for more.
+big|charles-dickens_david-copperfield|David Copperfield|Charles Dickens|One boy’s whole life, with some of the best villains going.
+big|mark-twain_roughing-it|Roughing It|Mark Twain|True stories of the Wild West, some of them nearly true.
+big|james-joyce_dubliners|Dubliners|James Joyce|Fifteen short stories about people who almost do something.
+big|homer_the-odyssey_william-cullen-bryant|The Odyssey|Homer|Ten years to get home, thanks to a cyclops and some bad decisions.
+big|william-shakespeare_hamlet|Hamlet|William Shakespeare|His father’s ghost has some news.
+ideas|marcus-aurelius_meditations_george-long|Meditations|Marcus Aurelius|A Roman emperor’s notes to himself. Short, and still useful.
+ideas|laozi_tao-te-ching_james-legge|Tao Te Ching|Laozi|Eighty-one very short chapters. Read one and stop.
+ideas|henry-david-thoreau_walden|Walden|Henry David Thoreau|He moves to a pond to get some peace, and writes down the bill.
+ideas|niccolo-machiavelli_the-prince_w-k-marriott|The Prince|Niccolò Machiavelli|How to get power and hang on to it. Don’t try this at home.
+ideas|benjamin-franklin_the-autobiography-of-benjamin-franklin|Autobiography|Benjamin Franklin|He made a chart to become perfect. It didn’t work.
+ideas|frederick-douglass_narrative-of-the-life-of-frederick-douglass|Narrative of the Life|Frederick Douglass|Born a slave, he taught himself to read, and then he got out.
+ideas|booker-t-washington_up-from-slavery|Up from Slavery|Booker T. Washington|From a slave cabin to building a college, brick by brick.
+ideas|solomon-northup_twelve-years-a-slave|Twelve Years a Slave|Solomon Northup|A free man is tricked, sold, and spends twelve years getting home.
+ideas|epictetus_short-works_george-long|Short Works|Epictetus|Worry about what you can control. The rest isn’t yours.
+ideas|ernest-shackleton_south|South|Ernest Shackleton|Their ship is crushed by ice. All of it is true.
