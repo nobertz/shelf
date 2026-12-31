@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=91">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=92">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -703,16 +703,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=91"></script>
-<script src="voice.js?v=91"></script>
-<script src="books.js?v=91"></script>
-<script src="stats.js?v=91"></script>
-<script src="repair.js?v=91"></script>
-<script src="arrange.js?v=91"></script>
-<script src="margins.js?v=91"></script>
-<script src="marks.js?v=91"></script>
-<script src="backup.js?v=91"></script>
-<script src="lib3d.js?v=91" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=92"></script>
+<script src="voice.js?v=92"></script>
+<script src="books.js?v=92"></script>
+<script src="stats.js?v=92"></script>
+<script src="repair.js?v=92"></script>
+<script src="arrange.js?v=92"></script>
+<script src="margins.js?v=92"></script>
+<script src="marks.js?v=92"></script>
+<script src="backup.js?v=92"></script>
+<script src="lib3d.js?v=92" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1531,7 +1531,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=91)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=92)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1884,11 +1884,6 @@ function redrawMarks(a){const ps=[...new Set(a.rects.map(r=>r.p))];ps.forEach(dr
 // (Dec 30, user: bookmarks are dog-ears now, a folded top corner you can see while flipping; tap the fold to unfold it)
 function drawRibbon(i){const pg=R.pgs[i];if(!pg)return;pg.querySelector('.dogear')?.remove();if(R.annots.some(a=>a.type==='bookmark'&&a.page===i)){const d=el('<button class="dogear" aria-label="Unfold the corner (remove bookmark)"></button>');d.addEventListener('pointerdown',e=>e.stopPropagation());d.addEventListener('click',e=>{e.stopPropagation();toggleBookmark(i);});pg.append(d);}}
 function bookmarked(p){return !!(R.annots||[]).some(a=>a.type==='bookmark'&&a.page===p);}
-// the fold painted on a page in the 3D rooms: the corner turned over onto the page, the page under it showing where it was
-function dogEar(g,W,H,left){const e=Math.min(W,H)*.13;g.save();if(left){g.translate(W,0);g.scale(-1,1);}
-  g.beginPath();g.moveTo(W-e,0);g.lineTo(W,0);g.lineTo(W,e);g.closePath();const u=g.createLinearGradient(W,0,W-e*.5,e*.5);u.addColorStop(0,'#cfc6b4');u.addColorStop(1,'#a99f8b');g.fillStyle=u;g.fill();
-  g.shadowColor='rgba(0,0,0,.35)';g.shadowBlur=e*.12;g.shadowOffsetX=-e*.04;g.shadowOffsetY=e*.05;
-  g.beginPath();g.moveTo(W-e,0);g.lineTo(W,e);g.lineTo(W-e,e);g.closePath();const f=g.createLinearGradient(W-e,e,W-e*.5,e*.5);f.addColorStop(0,'#e4dccb');f.addColorStop(.7,'#f6f1e5');f.addColorStop(1,'#ddd4c1');g.fillStyle=f;g.fill();g.restore();}
 async function addAnnot(a){a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await DB.put('annots',a);return a;}
 async function delAnnot(a){R.annots=R.annots.filter(x=>x.id!==a.id);await DB.del('annots',a.id);}
 function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
@@ -1968,7 +1963,7 @@ async function toggleBookmark(p=R.cur){
   const ex=R.annots.find(a=>a.type==='bookmark'&&a.page===p);
   if(ex)await delAnnot(ex);else await addAnnot({type:'bookmark',page:p});
   try{Hearth.unlock();ex?Hearth.tap():Hearth.fold();}catch(x){}
-  drawRibbon(p);if(in3d())Fireside.refreshPages([p]);updateUI();toast(ex?'Corner unfolded':`Page ${p+1} dog-eared`,{ms:1400});
+  drawRibbon(p);updateUI();toast(ex?'Corner unfolded':`Page ${p+1} dog-eared`,{ms:1400});
 }
 
 /* taps, pinch, zoom */
@@ -2473,6 +2468,7 @@ function fsInit(){
     Fireside.init($('#reader'),{
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
       onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
+      isEar:p=>bookmarked(p),   // (Dec 30: dog-eared pages, folded in 3D by fireside.js)
       onTap:()=>setChrome(!R.chrome),
       onEnd:()=>{if(R.book.finished){setChrome(true);return;}R.atEnd=true;R.finOff=false;updateFin();},
       onMark:(...a)=>Marks.touch(...a),
@@ -2541,7 +2537,6 @@ async function pageCanvasFor(p,w,o={}){
   if(odd){const b=document.createElement('canvas');b.width=w;b.height=Math.round(w*shape);const q=b.getContext('2d'),x=(b.width-c.width)/2,y=(b.height-c.height)/2;q.fillStyle='#fff';q.fillRect(0,0,b.width,b.height);q.drawImage(c,x,y);R.fit.set(p,{x:x/b.width,y:y/b.height,w:c.width/b.width,h:c.height/b.height});c.width=c.height=0;c=b;g=q;}else R.fit.delete(p);
   if(o.raw)return c;
   Marks.paint(g,p,c.width,c.height);
-  if(bookmarked(p))dogEar(g,c.width,c.height,o.side<0);
   await charPage(c,p);
   const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
   if(d&&((d.bites||[]).length||d.slob))Hearth.chewPage(c,p/Math.max(1,R.num-1),o.side<0,d.bites||[],Hearth.slobNow(d));
