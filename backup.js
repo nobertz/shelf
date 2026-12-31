@@ -52,7 +52,7 @@ const Backup={
   async restore(f){
     const busy=toast('Restoring…',{sticky:true});let got=null;try{got=await this.open(f);}catch(e){console.warn(e);}
     if(!got){busy.close();toast('That isn’t a Bad Books backup file');return false;}
-    const {d,at}=got,fresh=!BOOKS.length;let back=0,bad=0;
+    const {d,at}=got,fresh=!BOOKS.some(b=>!b.starter);let back=0,bad=0;
     try{
       const mine=new Set((await DB.all('annots')).map(a=>a.id));await DB.putAll('collections',d.collections||[]);const save=[];
       for(const nb of d.books||[]){const ex=book(nb.id);

@@ -22,6 +22,14 @@ Privacy: only the app's code is public. Your books, highlights and notes stay on
 
 Upload the new `index.html` to the same repository, replacing the old one. (iPhones keep the name and icon an app was added with, so a new icon only shows when it's added to the Home Screen again.) Then edit `sw.js` and change `shelf-v1` to `shelf-v2` (then v3, and so on) so your phone picks up the change. To load the new version, close Bad Books fully and reopen it.
 
+## Free books
+
+Service has a **Free Books** catalogue of 102 classics (`library/`), and a new shelf starts with two of them and *How to Look After a Book*, the guide. The books are adapted from [Standard Ebooks](https://standardebooks.org)' editions, which are dedicated to the public domain (CC0). They're out of copyright in the United States; check your own country's rules elsewhere.
+
+## Read-aloud
+
+The headphones in the reader's top bar read the book with the phone's own voices, light up each sentence and word, and turn the pages, in the normal reader and in the 3D rooms.
+
 ## Book formats
 
 Tap **Import Books** and pick files in the Files app. Bad Books opens:

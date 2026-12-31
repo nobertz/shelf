@@ -105,6 +105,7 @@ const Repair=(()=>{
     blank:['{f} is empty. There’s not a word in it.'],full:['There’s no room left on your phone for {f}.'],
     locked:['{f} is copy-protected, so I can’t open it. Only the shop has the key.'],broken:['I can’t get {f} open. Something’s wrong with the file.'],
     pass:['{f} wants a password, and nobody’s told me what it is.'],backup:['{f} is one of your backups. Bring that back from Storage & Backup, on the Shelf.'],
+    offline:['That one’s in the back, and I can’t get to it without the internet.','The line’s dead. Come back for that one when you’re connected.'],
     wrong:['I can’t shelve that kind. PDF, EPUB, Kindle, Word, text and comics are all fine.'],
     yours:[['There you go. Happy reading.','All yours. It’s on your shelf whenever you want it.'],['All yours. Mind how you go with it.'],['Take it. Be GENTLE. I’ll be listening.']],
   };
@@ -329,7 +330,7 @@ const Repair=(()=>{
     else if(came&&rk){say=ls(cranky()?xpick('ruins'):pick('ruins'));saidFor=key;}
     else if(came||saidFor!==key||!say){const q=SET.nerves,w=lv&&q&&WHY[q.why]&&Date.now()-q.wt<18e5&&Math.random()<.6;say=ls(better?pick('patched'):SET.hurt&&came&&Math.random()<.45?pick('sore'):w?WHY[q.why][lv-1]:pick(key));saidFor=key;}
     if(window.Voice&&window.Hearth&&Hearth.snd&&Hearth.snd.ctx&&SET.sceneSound)Voice.warm();if(came&&raw&&say!==said0&&!now)setTimeout(()=>talk(raw),350);
-    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un||rk?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${rk?(rk>1?'Both his shelves are in pieces':'His shelf is in pieces'):(un===1?'One thing':un+' things')+' out of place'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un||rk?'':'<p class="rnone">Ask for a new book and he’ll fetch it from your files. Any you burn, soak, tear or feed to the dog come here to be mended.</p>'}</div></div>`;
+    v.innerHTML=`<div class="hdr"><h1 class="big">Service</h1></div>${L3.ok?'':'<div style="height:12vh"></div>'}<div class="rpan" id="rpPan"><div class="rnm">${NAME}</div><p class="rsay" id="rpSay">${esc(say)}</p><div class="rlist"><button class="rnew" data-rp="new">${I.plus}<b>New Book</b></button><button class="rnew free" data-rp="free">${I.lib}<b>Free Books</b></button>${pn?`<button class="rbk" data-rp="window"><span class="rc rwin">${I.window}</span><span class="rm"><b>The Window</b><i>${pn===1?'A broken pane':pn+' broken panes'}</i></span></button>`:''}${un||rk?`<button class="rbk" data-rp="mess"><span class="rc rwin">${I.broom}</span><span class="rm"><b>Tidy Up</b><i>${rk?(rk>1?'Both his shelves are in pieces':'His shelf is in pieces'):(un===1?'One thing':un+' things')+' out of place'}</i></span></button>`:''}${l.length?l.map(b=>`<button class="rbk" data-fix="${b.id}"><span class="rc${isAshes(b)||isEaten(b)?' lost':''}">${isAshes(b)||isEaten(b)?(b.cover?`<img src="${b.cover}" alt="">`:`<div class="ph">${esc(b.title)}</div>`):coverImg(b)}</span><span class="rm"><b>${esc(b.title)}</b><i>${label(b)}</i></span></button>`).join(''):pn||un||rk?'':'<p class="rnone">New Book is for your own files. Free Books has a hundred classics. Hurt books come here to be mended.</p>'}</div></div>`;
     if(L3.ok&&!now){if(came&&!lv){D('deskMood','hi');later(2300);}else if(!pokeT)ease();}
   }
   // back to standing about, in a moment
@@ -341,6 +342,7 @@ const Repair=(()=>{
     if(t.closest('[data-rp=new]')&&!now&&L3.ok&&Lib3D.deskDown()){setSay(Lib3D.deskMending()?(cranky()?xpick('nag'):pick('nag')):pick('floor'));return true;}
     const f=t.closest('[data-fix]');if(f){visit(book(f.dataset.fix));return true;}
     if(t.closest('[data-rp=new]')){fetchNew();return true;}
+    if(t.closest('[data-rp=free]')){if(!now){if(window.Hearth&&SET.sceneSound)Hearth.unlock();react('ask',['nod','greet','startled']);Library.open();}return true;}
     if(t.closest('[data-rp=mess]')){const u=Lib3D.untidy();if(u.racks){if(Lib3D.deskDown()){if(!Lib3D.deskMending()){setSay(pick('floor'));asked=true;}}else rebuild();}else if(u.home)rescue('nook');else{Lib3D.tidyUp();if(cross()>.25&&cranky())snap('tidied');else react('tidied',['nod','greet','greet']);}return true;}
     if(t.closest('[data-rp=window]')){rescue('nook');return true;}
     if(t.closest('[data-rp=skip]')){fast=true;tapped&&tapped();return true;}
@@ -491,7 +493,7 @@ const Repair=(()=>{
       if(list.length>3)await line(`And ${list.length-3} more, all on your shelf.`,{auto:900});
       if(got.none)await line(pick('wrong'));
       else if(got.dup.length&&!got.added.length&&!got.back.length&&!got.bad.length)await line(pick(got.dup.length>1?'haveAll':'have'));
-      for(const q of got.bad.slice(0,2)){D('deskMood',lv?'startled':'hmm');await line(pick(q.drm?'locked':q.empty?'blank':q.pass?'pass':q.backup?'backup':q.full?'full':'broken').replace('{f}',q.name==='that'?'that one':`“${cut(q.name)}”`));}
+      for(const q of got.bad.slice(0,2)){D('deskMood',lv?'startled':'hmm');await line(pick(q.drm?'locked':q.empty?'blank':q.pass?'pass':q.backup?'backup':q.offline?'offline':q.full?'full':'broken').replace('{f}',q.name==='that'?'that one':`“${cut(q.name)}”`));}
       if(list.length){D('deskMood',lv<2?'thumbs':'thumb');D('deskMove','gone');await line(pick('yours'),{auto:900});}
       const one=list.length===1&&list[0][0];finish(said(),one?{action:{label:'Read It',on:()=>pickScene(one)}}:{},'else');
     }catch(e){

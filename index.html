@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=102">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=103">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -308,6 +308,11 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #selbar:not(.last) .lastonly{display:none}
 .markopts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 52px);z-index:12;display:flex;align-items:center;gap:2px;white-space:nowrap}
 .markopts[hidden]{display:none}
+.aloudbar{gap:2px;padding:6px 8px}#reader.aloudon .floatbar.finbar,#reader.aloudon #selbar{bottom:calc(var(--sb) + 132px)}#reader.nochrome .aloudbar{opacity:0;pointer-events:none}.aloudbar{transition:opacity .22s}#reader.inking .aloudbar,#reader.marking .aloudbar,#reader.searching .aloudbar{display:none}
+.aloudbar[hidden]{display:none}.aloudbar button{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:#fff}.aloudbar .apl{width:50px;background:var(--accent);color:#1a1004}.aloudbar .art{width:52px;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}.aloudbar .avo{width:58px;font-weight:600;font-size:15px}
+.aloud{position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:multiply}.aloud i{position:absolute;background:#ffe39a;border-radius:3px;box-shadow:0 0 0 1.5px #ffe39a}.aloud b{position:absolute;background:#ffbe3d;border-radius:3px}#reader.th-night .aloud{mix-blend-mode:normal;opacity:.32}
+#aloudmk{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply}#aloudmk .s{fill:#ffdf8c;fill-opacity:.62;stroke:#ffdf8c;stroke-opacity:.5;stroke-width:2;stroke-linejoin:round}#aloudmk .w{fill:#ffb52e;fill-opacity:.85}
+@media (max-width:350px){.rtop .pill button{width:38px}}
 .markopts .vs{flex:none;width:1px;height:26px;background:var(--sep);margin:0 5px;padding:0}
 .markopts button{padding:0;margin:0;min-width:0;min-height:0}
 .markopts .seg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:40px;font-size:10.5px;line-height:1.1;color:var(--sub);padding:0 6px;border-radius:12px}
@@ -646,7 +651,7 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 .rpan{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 84px);height:196px;max-width:640px;margin:0 auto;padding:24px 0 12px;border-radius:22px;background:linear-gradient(180deg,rgba(42,24,12,.94),rgba(22,12,6,.96));border:1px solid rgba(240,196,106,.4);box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 0 0 4px rgba(0,0,0,.18),inset 0 0 0 5px rgba(240,196,106,.16);z-index:3}
 .rnm{position:absolute;left:18px;top:-14px;padding:5px 15px 6px;border-radius:14px;font:700 15px/1.1 var(--serif);color:#2a1608;background:linear-gradient(180deg,#f6d184,#c98f34);box-shadow:0 3px 10px rgba(0,0,0,.45)}
 .rsay{margin:0 18px 10px;font:500 16px/1.3 var(--serif);color:var(--parch);min-height:21px}
-.rnone{margin:0 2px 0 4px;color:var(--ink2);font-size:14.5px;line-height:1.38;align-self:center}
+.rnone{flex:none;width:200px;margin:0 2px 0 4px;color:var(--ink2);font-size:14.5px;line-height:1.38;align-self:center}
 .rnew{flex:none;width:104px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border-radius:15px;background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608;box-shadow:0 3px 12px rgba(0,0,0,.35)}.rnew svg{width:30px;height:30px}.rnew b{font:700 15px/1.1 var(--serif)}.rnew:active{filter:brightness(1.12)}
 .rlist{display:flex;gap:10px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}.rlist::-webkit-scrollbar{display:none}
 .rbk{flex:none;width:212px;height:104px;display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:15px;background:rgba(240,196,106,.09);border:1px solid rgba(240,196,106,.2)}
@@ -675,6 +680,19 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 .hmsg.miss{font-size:30px;color:#d8c19c;text-shadow:0 2px 10px #000}
 .hmsg.show{opacity:1;transform:scale(1)}
 #tabbar .tab{font-size:10px}
+/* ===== free books ===== */
+.rnew.free{background:rgba(240,196,106,.12);border:1.5px solid rgba(240,196,106,.55)!important;color:var(--gold);box-shadow:none}
+.lib .sh-b{gap:14px}.lfind{display:flex;align-items:center;gap:9px;height:44px;flex:none;padding:0 14px;border-radius:22px;background:rgba(0,0,0,.28);border:1px solid var(--line);color:var(--gold)}.lfind input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--parch);font-size:16px}.lfind input::placeholder{color:var(--ink2)}
+.lmsg{color:var(--ink2);text-align:center;margin:36px 20px;font-size:16px;line-height:1.45}.lfoot{color:var(--ink2);font-size:13px;line-height:1.45;margin:20px 6px 4px;text-align:center}
+.lguide{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:4px 0 2px}.lguide img{width:58px;border-radius:2px 4px 4px 2px;box-shadow:0 5px 14px rgba(0,0,0,.5);flex:none}.lguide b{display:block;font:700 18px/1.2 var(--serif);color:var(--parch)}.lguide i{display:block;font-style:normal;font-size:14px;line-height:1.35;color:var(--ink2);margin-top:4px}
+.lrow{margin-top:20px}.lrow h3{font:700 19px/1.2 var(--serif);color:var(--parch);margin:0 0 10px}
+.lsh{display:flex;align-items:flex-start;gap:14px;overflow-x:auto;margin:0 -20px;padding:0 20px 4px;scrollbar-width:none}.lsh::-webkit-scrollbar{display:none}.lbk{flex:none;width:104px;text-align:left;color:var(--parch)}
+.lbk .lc{display:block;position:relative;border-bottom:5px solid #6f431c;box-shadow:0 5px 7px -3px rgba(0,0,0,.6);margin:0 -7px 9px;padding:0 7px}.lbk img{display:block;width:104px;height:156px;object-fit:cover;border-radius:2px 4px 0 0;background:#2a180c;box-shadow:3px 0 7px rgba(0,0,0,.4)}.lbk:active img{filter:brightness(1.15)}
+.lbk .lc i{position:absolute;right:11px;top:5px;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;background:var(--gold);color:#2a1608}.lbk .lc i svg{width:15px;height:15px}
+.lbk b{font:600 14px/1.22 var(--serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.lbk>span:last-child{display:block;font-size:12.5px;line-height:1.25;color:var(--ink2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lgrid{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:20px 14px;padding:6px 0 0}.lgrid .lbk{width:auto}.lgrid .lbk img{width:100%;height:auto;aspect-ratio:2/3}
+.lbig{display:flex;gap:18px;align-items:center}.lbig img{width:112px;border-radius:2px 5px 5px 2px;box-shadow:0 10px 24px rgba(0,0,0,.55);flex:none}.lbig h2{font:700 23px/1.15 var(--serif);margin:0;color:var(--parch)}.lbig .la{margin:6px 0 0;color:var(--ink2);font-size:15px}.lbig .lt{margin:12px 0 0;color:var(--gold);font-size:14.5px;font-weight:600}
+.lh{margin:0;font:500 18px/1.4 var(--serif);color:var(--parch)}.lget{align-self:center;min-width:210px;height:50px;border-radius:25px;font-size:17px;font-weight:700;background:linear-gradient(180deg,#f6d184,#c98f34);color:#2a1608}.lon{margin:-8px 0 0;text-align:center;color:var(--ink2);font-size:14px}
 /* Cornelius, shouting on his way past */
 #crn{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 88px);max-width:640px;margin:0 auto;padding:22px 20px 16px;border-radius:20px;background:linear-gradient(180deg,rgba(42,24,12,.94),rgba(22,12,6,.96));border:1px solid rgba(240,196,106,.4);box-shadow:0 14px 40px rgba(0,0,0,.6);z-index:11;animation:fade .2s;pointer-events:none}
 #crn.out{opacity:0;transition:opacity .2s}#crn p{margin:0;font:500 19px/1.3 var(--serif);color:#fff4dc}#crn p.nar{font-style:italic;color:var(--ink2);text-align:center}
@@ -714,16 +732,18 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=102"></script>
-<script src="voice.js?v=102"></script>
-<script src="books.js?v=102"></script>
-<script src="stats.js?v=102"></script>
-<script src="repair.js?v=102"></script>
-<script src="arrange.js?v=102"></script>
-<script src="margins.js?v=102"></script>
-<script src="marks.js?v=102"></script>
-<script src="backup.js?v=102"></script>
-<script src="lib3d.js?v=102" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=103"></script>
+<script src="voice.js?v=103"></script>
+<script src="books.js?v=103"></script>
+<script src="stats.js?v=103"></script>
+<script src="repair.js?v=103"></script>
+<script src="arrange.js?v=103"></script>
+<script src="margins.js?v=103"></script>
+<script src="marks.js?v=103"></script>
+<script src="aloud.js?v=103"></script>
+<script src="library.js?v=103"></script>
+<script src="backup.js?v=103"></script>
+<script src="lib3d.js?v=103" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -967,7 +987,7 @@ function cleanTitle(t,fname){
 const bookFmt=b=>(b&&b.fmt)||'pdf';
 const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
 const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn’t open this ${fname}`;
-const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.pass?`${name} is locked with a password`:e&&e.backup?`${name} is a backup. Bring it back from Storage & Backup`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
+const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.offline?'Free books need the internet to download. Try again when you’re connected':e&&e.pass?`${name} is locked with a password`:e&&e.backup?`${name} is a backup. Bring it back from Storage & Backup`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
 const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',lh:SET.rlh||1.42,mg:SET.rmg||1,name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
@@ -990,7 +1010,7 @@ async function importFiles(files,{quiet=false,step=null}={}){
   if(!files.length){if(!quiet)toast('Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics');return out;}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const t=quiet?{set(){},close(){}}:toast('Importing…',{sticky:true});let added=0,dup=0,relinked=0;
-  const flop=async(e,name)=>{console.error(e);out.bad.push({name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),pass:!!(e&&e.pass),backup:!!(e&&e.backup),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)return;toast(importErr(e,name));await new Promise(r=>setTimeout(r,1500));};
+  const flop=async(e,name)=>{console.error(e);out.bad.push({name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),pass:!!(e&&e.pass),offline:!!(e&&e.offline),backup:!!(e&&e.backup),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)return;toast(importErr(e,name));await new Promise(r=>setTimeout(r,1500));};
   // zips and other archives first: a folder of books counts as that many files
   if(files.some(f=>Books.packed(f.name,f.type))){t.set('Unpacking…');const all=[];for(const f of files){try{all.push(...await Books.unbox(f));}catch(e){await flop(e,f.name);}}files=all;}
   for(let n=0;n<files.length;n++){
@@ -1000,16 +1020,16 @@ async function importFiles(files,{quiet=false,step=null}={}){
       const kp=fmt==='mobi'?Books.replica(buf):null;if(kp){buf=kp.pdf;fmt='pdf';fname=fname.replace(/\.[a-z0-9]+$/i,'')+'.pdf';}   // (AZW4: a PDF in a Kindle wrapper, kept as the PDF)
       const id=await hashId(buf);
       const ex=book(id);
-      if(ex&&ex.hasFile){dup++;out.dup.push(id);continue;}
+      if(ex&&ex.hasFile){if(f.lib&&!ex.lib){ex.lib=f.lib;await DB.put('books',ex);}dup++;out.dup.push(id);continue;}
       const blob=new Blob([buf],{type:Books.MIME[fmt]||'application/octet-stream'});
       const doc=await openDocument(buf,fmt,readOpts({fileName:fname}));
       let info={};try{info=(await doc.getMetadata()).info||{};}catch(e){}if(kp)info={Title:kp.title||info.Title,Author:kp.author||info.Author};
       let b;
-      if(ex){b={...ex,hasFile:true,pages:doc.numPages,fmt};if(doc.key)b.lay=doc.key;if(!b.cover)b.cover=await renderCover(doc);relinked++;}
+      if(ex){b={...ex,hasFile:true,pages:doc.numPages,fmt};if(doc.key)b.lay=doc.key;if(!b.cover)b.cover=await renderCover(doc);if(f.lib)b.lib=f.lib;relinked++;}
       else{
         const minOrder=BOOKS.reduce((m,x)=>Math.min(m,x.order??0),0);
         b={id,title:cleanTitle(info.Title,fname),author:(info.Author||'').trim()||'Unknown Author',cover:await renderCover(doc),pages:doc.numPages,
-           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:blob.size,fileName:fname,readSeconds:0,hasFile:true,fmt};
+           addedAt:Date.now(),lastOpenedAt:0,lastPage:0,lastOffset:0,progress:0,finished:false,finishedAt:0,colls:[],order:minOrder-1-n,size:blob.size,fileName:fname,readSeconds:0,hasFile:true,fmt,...(f.lib?{lib:f.lib}:{})};
         if(doc.key)b.lay=doc.key;
         added++;
       }
@@ -1225,7 +1245,8 @@ function libMoreMenu(anchor){
     {label:'Select',icon:I.checkc,on:()=>{S.select=new Set();render();}},
     {label:'Collections…',icon:I.folder,on:manageCollections},
     'sep',{header:'View As'},v('shelf','Shelves',I.gridv),v('list','List',I.listv),
-    'sep',{label:'Storage & Backup…',icon:I.info,on:storageSheet},
+    'sep',{label:'How It All Works',icon:I.toc,on:()=>Library.guide()},
+    {label:'Storage & Backup…',icon:I.info,on:storageSheet},
     {label:'Privacy Policy',icon:I.shield,on:privacySheet},   // (Dec 30, roadmap: the policy linked in the app)
   ]);
 }
@@ -1272,7 +1293,7 @@ function renderTabbar(){
   }
   nb.innerHTML=`<div class="tabs"><button class="tab${SET.tab==='home'?' on':''}" data-tab="home">${I.home}Home</button><button class="tab${SET.tab==='library'||SET.tab==='hoops'?' on':''}" data-tab="library">${I.lib}Shelf</button><button class="tab${SET.tab==='repair'?' on':''}" data-tab="repair">${I.desk}Service</button></div><button class="round${SET.tab==='search'?' on':''}" data-tab="search" aria-label="Search">${I.search}</button>`;
 }
-function emptyHTML(){return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Shelf Is Empty</h2><p>Import PDF, EPUB, Kindle, Word and text files, or comics, from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button></div>`;}
+function emptyHTML(){if(Library.laying())return'<div class="l3wait">Putting out your first books…</div>';return`<div class="empty"><div class="eico">${I.bigbooks}</div><h2>Your Shelf Is Empty</h2><p>Import PDF, EPUB, Kindle, Word and text files, or comics, from the Files app. They’re stored privately on this device.</p><button class="pbtn" data-a="import">Import Books</button><br><button class="addb" data-a="free">Free Books from Cornelius</button></div>`;}
 function renderLibrary(v){
   if(!allColls().some(c=>c.id===SET.coll)){SET.coll='all';}
   const sel=S.select;const list=Arrange.list(SET.coll);
@@ -1340,6 +1361,7 @@ function onViewClick(e){
     if(act==='libmore')return libMoreMenu(t.closest('[data-a]'));
     if(act==='colls')return collList(t.closest('[data-a]'));
     if(act==='import')return doImport();
+    if(act==='free'){goTab('repair');setTimeout(()=>Library.open(),500);return;}
     if(act==='chipmenu')return collMenu(t.closest('[data-a]'),SET.coll);
     if(act==='addbooks')return addSheet(SET.coll);
     if(act==='newcoll')return newCollection().then(id=>{if(id)pressChip(id);});
@@ -1549,7 +1571,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=102)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=103)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1617,11 +1639,12 @@ function buildReaderDOM(){
   const r=$('#reader');
   r.innerHTML=`<div id="scroller"><div id="pages"></div></div><div id="dim"></div><div class="rload" id="rload"><div class="spin"></div></div>
   <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to the Shelf">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
-  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
+  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aloud" aria-label="Read aloud" aria-pressed="false">${Aloud.icon}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button><button class="tb lastonly" data-r="selundo" aria-label="Remove highlight">${I.trash}</button></div>
-  <svg id="marks" aria-hidden="true"></svg>
+  <svg id="marks" aria-hidden="true"></svg><svg id="aloudmk" aria-hidden="true"></svg>
+  <div class="floatbar aloudbar" id="aloudbar" role="group" aria-label="Read aloud" hidden></div>
   <div class="markstrip" id="markstrip"></div>
   <div class="floatbar markbar inkbar" id="markbar" hidden></div><div class="markopts toolpop" id="markopts" hidden></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div><div class="floatbar notebar" id="notebar" hidden></div><div class="toolpop" id="inkpop" hidden></div>
@@ -1818,7 +1841,7 @@ function onPageChange(){
   updateUI();schedule();
   if(SET.scene&&!R.fsSync&&window.Fireside&&Fireside.active())Fireside.setPage(R.cur);
   if(!SET.vertical&&R.zoom>1.01&&R.slotF)for(const i of [R.cur-1,R.cur,R.cur+1])applySlotFrac(i,R.slotF);
-  R.atEnd=false;if(in3d()){Marks.drop();Marks.ready();}updateFin();
+  R.atEnd=false;if(in3d()){Marks.drop();Marks.ready();}updateFin();Aloud.moved();
 }
 function updateUI(){
   if(!R.open||R.cur<0)return;
@@ -2408,13 +2431,15 @@ function onReaderUIClick(e){
   const nc=t.closest('[data-nc]');if(nc){SET.stickyColor=nc.dataset.nc;saveSettings();R.inkPop=false;if(Marks.on&&Marks.tool==='note')Marks.bar();else if(R.inkMode)drawInkBar();else drawNoteBar();return;}
   const tool=t.closest('[data-tool]');if(tool){const k=tool.dataset.tool;R.inkPop=k===SET.inkTool&&k!=='eraser'?!R.inkPop:false;SET.inkTool=k;saveSettings();drawInkBar();return;}
   const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;R.inkPop=false;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
+  if(Aloud.click(t))return;
   const rh=t.closest('[data-h]');if(rh){jumpHit(+rh.dataset.h);return;}
   const r=t.closest('[data-r]')?.dataset.r;if(!r)return;
   switch(r){
     case'close':closeReader();break;
+    case'aloud':Aloud.toggle();break;
     case'toc':openContents();break;
-    case'ink':toggleInk();break;
-    case'mark':if(Marks.tool==='note'){Marks.tool='hl';if(Marks.on){Marks.bar();break;}}Marks.toggle();break;
+    case'ink':Aloud.pause();toggleInk();break;
+    case'mark':Aloud.pause();if(Marks.tool==='note'){Marks.tool='hl';if(Marks.on){Marks.bar();break;}}Marks.toggle();break;
     case'notes':if(in3d()){if(Marks.on&&Marks.tool==='note')Marks.toggle(false);else{Marks.tool='note';if(Marks.on)Marks.bar();else Marks.toggle(true);}}else toggleNotes(!R.noteMode);break;
     case'notesdone':toggleNotes(false);break;
     case'markdone':Marks.toggle(false);break;
@@ -2480,6 +2505,7 @@ async function reflowNow(){
   try{old.destroy();}catch(e){}
   // the 3D rooms build their book from the page count, so rebuild it there
   if(SET.scene&&window.Fireside&&Fireside.active()){stopFireside();startFireside();}
+  Aloud.relaid();
 }
 // (v99) Text View: its model is made once from the PDF (kept in kv 'tv:<id>'), its place, layout key and torn pages are its own
 const TVM=new Map();
@@ -2591,7 +2617,7 @@ async function migrateLayout(b,doc){
 }
 function closeReaderUI(){$('#reader').hidden=true;$('#view').hidden=false;$('#tabbar').hidden=false;}
 async function closeReader(){
-  if(!R.open)return;if(reflowing)await reflowP;if(!R.open)return;
+  if(!R.open)return;Aloud.stop();if(reflowing)await reflowP;if(!R.open)return;
   R.tok++;saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);if(R.noteMode)toggleNotes(false);
   stopFireside();
@@ -2766,6 +2792,7 @@ function applyDmgReader(){}
   if(DB.mem)toast('Storage isn’t available here, so books won’t be saved',{ms:6000});
   if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
   setTimeout(()=>ensurePdfjs().catch(()=>{}),300);
+  Library.first();
 })();
 </script>
 </body>

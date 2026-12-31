@@ -1,6 +1,6 @@
 // Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v102';
+const VERSION = 'shelf-v103';
 const CORE = [
   './',
   './index.html',
@@ -8,12 +8,12 @@ const CORE = [
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png?v=102',
-  './icon-512.png?v=102',
-  './apple-touch-icon.png?v=102',
-  './lib3d.js?v=102',
-  './scene.js?v=102',
-  './voice.js?v=102',
+  './icon-192.png?v=103',
+  './icon-512.png?v=103',
+  './apple-touch-icon.png?v=103',
+  './lib3d.js?v=103',
+  './scene.js?v=103',
+  './voice.js?v=103',
   './assets/voice/annoyed-01.m4a',
   './assets/voice/annoyed-02.m4a',
   './assets/voice/annoyed-03.m4a',
@@ -98,20 +98,24 @@ const CORE = [
   './assets/voice/wailing-02.m4a',
   './assets/voice/wailing-03.m4a',
   './assets/voice/wailing-04.m4a',
-  './books.js?v=102',
-  './stats.js?v=102',
-  './repair.js?v=102',
-  './arrange.js?v=102',
-  './margins.js?v=102',
-  './marks.js?v=102',
-  './backup.js?v=102',
+  './books.js?v=103',
+  './stats.js?v=103',
+  './repair.js?v=103',
+  './arrange.js?v=103',
+  './margins.js?v=103',
+  './marks.js?v=103',
+  './aloud.js?v=103',
+  './library.js?v=103',
+  './library/catalog.json',
+  './library/covers/guide.jpg',
+  './backup.js?v=103',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=102',
-  './assets/scene-rain.jpg?v=102',
-  './assets/scene-park.jpg?v=102'
+  './assets/scene-fire.jpg?v=103',
+  './assets/scene-rain.jpg?v=103',
+  './assets/scene-park.jpg?v=103'
 ];
 
 self.addEventListener('install', e => {
@@ -134,6 +138,8 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === location.origin;
   const cdn = url.hostname === 'cdnjs.cloudflare.com';
   if (!sameOrigin && !cdn) return;
+  // free books are kept with your own once they're on the shelf, so a second copy isn't stored here
+  if (sameOrigin && /\/library\/[^/]+\.(epub|pdf)$/.test(url.pathname)) return;
 
   // The page itself: try the network first so updates show up, fall back to cache offline.
   if (req.mode === 'navigate') {
