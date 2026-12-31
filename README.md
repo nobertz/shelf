@@ -28,7 +28,9 @@ Service has a **Free Books** catalogue of 102 classics (`library/`), and a new s
 
 ## Read-aloud
 
-The headphones in the reader's top bar read the book with the phone's own voices, light up each sentence and word, and turn the pages, in the normal reader and in the 3D rooms.
+The headphones in the reader's top bar read the book out loud, light up each sentence and word, and turn the pages, in the normal reader and in the 3D rooms.
+
+Two voices, Bella and Bruno, run on the phone itself (`light.js`, `voice/`): KittenTTS nano 0.8 through onnxruntime, with our own words-to-sounds step (`voice/g2p.js`). They're about 32 MB, downloaded once into their own cache. If the files in `voice/*.gz` ever change, change the cache name `bad-books-voices-1` in `voice/worker.js` and `light.js`, and the sizes in `worker.js`. `tools/voice/` builds them. The phone's own voices are the other choice. Licenses are in `voice/LICENSES.md`.
 
 ## Book formats
 

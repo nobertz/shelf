@@ -7,7 +7,7 @@ def chk(n,c,x=''):
     if not c: bad.append(n)
 SEED="try{indexedDB}catch(e){}"
 def setup(pg,files,scene=''):
-    ev=pg.evaluate; ev("()=>{SET.starter=1;SET.view='list';try{Lib3D.debug().renderer.render=()=>{}}catch(e){}}"); pg.wait_for_function("!Library.laying()",timeout=90000)
+    ev=pg.evaluate; ev("()=>{SET.voiceAsked=1;SET.voice='phone';SET.starter=1;SET.view='list';try{Lib3D.debug().renderer.render=()=>{}}catch(e){}}"); pg.wait_for_function("!Library.laying()",timeout=90000)
     ev("()=>{const i=document.createElement('input');i.type='file';i.multiple=true;i.id='tt';document.body.append(i);}"); pg.set_input_files('#tt',files)
     r=ev("async()=>{const r=await importFiles([...document.querySelector('#tt').files],{quiet:true});return r.added.length+r.dup.length}"); ev(f"()=>{{SET.scene='{scene}';SET.tipHit=1}}"); return r
 def opn(pg,name,p):

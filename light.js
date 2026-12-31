@@ -1,0 +1,68 @@
+/* The light reading voices, Bella and Bruno (user's picks from the listening page, Dec 31: "they sound more natural").
+   They run on the phone itself: voice/worker.js turns a sentence into sound away from the page, and this plays it and says which
+   word it's on. About 32 MB comes down once, the first time, into a cache of its own (sw.js leaves that alone), then it works offline.
+   Aloud (aloud.js) does the rest. The phone's own voices are still there, and an App Store version can add Apple's better ones beside them. */
+const Light=(()=>{
+  const PEOPLE=[{id:'light:0',name:'Bella'},{id:'light:1',name:'Bruno'}],KEEP='bad-books-voices-1',MB=32;
+  let w=null,seq=0,ctx=null,out=null,cur=null,got=false,sleepT=0,ends={},slow=[];const clips=new Map();
+  const able=()=>!!(window.Worker&&window.WebAssembly&&window.DecompressionStream&&window.caches&&(window.AudioContext||window.webkitAudioContext));
+  const look=()=>able()?caches.has(KEEP).then(y=>y?caches.open(KEEP).then(c=>c.keys()).then(k=>{got=k.length>=4;}):0).catch(()=>{}):Promise.resolve();
+  // two tries in a row that never got as far as speaking: the phone ran out of room and closed the app. Don't do that to them again
+  const tries=n=>{try{if(n===undefined)return+localStorage.getItem('lightTry')||0;n?localStorage.setItem('lightTry',n):localStorage.removeItem('lightTry');}catch(e){}return 0;};
+
+  function worker(){
+    clearTimeout(sleepT);if(w)return w;if(got)tries(tries()+1);
+    w=new Worker('voice/worker.js?v=1',{type:'module'});
+    w.onmessage=({data:m})=>{
+      if(m.t==='got'){if(!got&&ends.got)ends.got(m.f);if(m.f>=1&&!got){got=true;tries(tries()+1);}return;}
+      if(m.t==='bad'){if(m.id)for(const[k,c]of clips)if(c.id===m.id){c.bad=m.why;clips.delete(k);}return;}
+      if(m.t!=='part')return;tries(0);
+      for(const c of clips.values())if(c.id===m.id){c.parts.push(m);if(m.last)c.done=true;const s=m.pcm.length/24000;if(s>1){slow.push(m.took/s);if(slow.length>5)slow.shift();}break;}
+    };
+    w.onerror=e=>{const why=e.message||'worker';e.preventDefault&&e.preventDefault();for(const c of clips.values())if(!c.done)c.bad=why;clips.clear();try{w.terminate();}catch(x){}w=null;};
+    return w;
+  }
+  const key=(t,who,rate)=>who+'|'+rate+'|'+t;
+  const has=(t,who,rate)=>clips.has(key(t,who,rate));
+  // a sentence as sound: made now if it's new, kept for a while if not
+  function clip(text,who,rate,quick){
+    const k=key(text,who,rate);let c=clips.get(k);if(c){clips.delete(k);clips.set(k,c);return c;}
+    c={id:++seq,parts:[],done:false,bad:null};clips.set(k,c);worker().postMessage({t:'say',id:c.id,text,who,speed:rate,quick:!!quick});
+    for(const[q,x]of clips){if(clips.size<=24)break;if(x.done&&!(cur&&cur.c===x))clips.delete(q);}
+    return c;
+  }
+  // forget what was lined up and isn't made yet
+  function clear(){if(w)w.postMessage({t:'drop',id:seq+1});for(const[k,c]of clips)if(!c.done)clips.delete(k);}
+
+  // has to be called from inside a tap, or an iPhone keeps it silent. "playback" is what keeps the silent switch from muting a book
+  function wake(){
+    try{
+      if(navigator.audioSession)navigator.audioSession.type='playback';
+      if(!ctx||ctx.state==='closed'){ctx=new(window.AudioContext||window.webkitAudioContext)();out=ctx.createGain();out.connect(ctx.destination);}
+      if(ctx.state!=='running')ctx.resume();const s=ctx.createBufferSource();s.buffer=ctx.createBuffer(1,1,24000);s.connect(ctx.destination);s.start();
+    }catch(e){}
+  }
+  function hush(){
+    const p=cur;cur=null;if(!p)return;clearInterval(p.iv);
+    try{const t=ctx.currentTime;p.g.gain.setValueAtTime(1,t);p.g.gain.linearRampToValueAtTime(0,t+.03);for(const s of p.src)s.stop(t+.04);}catch(e){}
+  }
+  // done for now: give the phone its sound settings back, and after a minute the memory too
+  function rest(){hush();clear();try{if(ctx&&ctx.state==='running')ctx.suspend();if(navigator.audioSession)navigator.audioSession.type='auto';}catch(e){}clearTimeout(sleepT);sleepT=setTimeout(function nap(){if(w&&!got){sleepT=setTimeout(nap,60000);return;}if(w){w.terminate();w=null;clips.clear();if(tries())tries(0);}},60000);}   // (a download that's under way is let finish)
+  // say a clip. on: {word(char), end(), wait(yes), bad(why), gap}
+  function play(c,on){
+    hush();const p=cur={c,on,n:0,t:0,marks:[],m:-1,src:[],waiting:false,off:0};p.g=ctx.createGain();p.g.connect(out);
+    const tick=()=>{
+      if(cur!==p)return;if(c.bad){hush();on.bad(c.bad);return;}
+      const now=ctx.currentTime;
+      if(ctx.state!=='running'){if(!p.off)p.off=performance.now();else if(performance.now()-p.off>1500){hush();on.bad('sound');}return;}p.off=0;
+      while(p.n<c.parts.length){const q=c.parts[p.n++];if(!q.pcm.length)continue;
+        const b=ctx.createBuffer(1,q.pcm.length,24000);b.getChannelData(0).set(q.pcm);const s=ctx.createBufferSource(),at=Math.max(now+.025,p.t);s.buffer=b;s.connect(p.g);s.start(at);p.src.push(s);for(const[ch,t]of q.at)p.marks.push([at+t,ch]);p.t=at+b.duration;}
+      const heard=now-Math.min(.3,ctx.outputLatency||ctx.baseLatency||0);let i=p.m;while(i+1<p.marks.length&&p.marks[i+1][0]<=heard+.03)i++;if(i!==p.m){p.m=i;on.word(p.marks[i][1]);if(cur!==p)return;}
+      const dry=!c.done&&now>=p.t-.01;if(dry!==p.waiting){p.waiting=dry;on.wait(dry);}
+      if(c.done&&p.n>=c.parts.length&&now>=p.t+(on.gap||.24)){clearInterval(p.iv);cur=null;on.end();}
+    };
+    p.iv=setInterval(tick,40);tick();
+  }
+  setTimeout(look,1200);
+  return{PEOPLE,MB,able,look,get got(){return got;},get slow(){return slow.length>=4&&slow.reduce((a,b)=>a+b,0)/slow.length;},tries,has,clip,clear,wake,hush,rest,play,onGot:f=>{ends.got=f;},_:()=>({ctx,cur,clips,w,slow})};
+})();

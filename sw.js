@@ -1,6 +1,6 @@
 // Bad Books service worker: makes the app open offline.
 // After you change index.html, bump VERSION so phones pick up the update.
-const VERSION = 'shelf-v103';
+const VERSION = 'shelf-v104';
 const CORE = [
   './',
   './index.html',
@@ -8,12 +8,12 @@ const CORE = [
   './manifest.webmanifest',
   './pdf.min.js',
   './pdf.worker.min.js',
-  './icon-192.png?v=103',
-  './icon-512.png?v=103',
-  './apple-touch-icon.png?v=103',
-  './lib3d.js?v=103',
-  './scene.js?v=103',
-  './voice.js?v=103',
+  './icon-192.png?v=104',
+  './icon-512.png?v=104',
+  './apple-touch-icon.png?v=104',
+  './lib3d.js?v=104',
+  './scene.js?v=104',
+  './voice.js?v=104',
   './assets/voice/annoyed-01.m4a',
   './assets/voice/annoyed-02.m4a',
   './assets/voice/annoyed-03.m4a',
@@ -98,24 +98,28 @@ const CORE = [
   './assets/voice/wailing-02.m4a',
   './assets/voice/wailing-03.m4a',
   './assets/voice/wailing-04.m4a',
-  './books.js?v=103',
-  './stats.js?v=103',
-  './repair.js?v=103',
-  './arrange.js?v=103',
-  './margins.js?v=103',
-  './marks.js?v=103',
-  './aloud.js?v=103',
-  './library.js?v=103',
+  './books.js?v=104',
+  './stats.js?v=104',
+  './repair.js?v=104',
+  './arrange.js?v=104',
+  './margins.js?v=104',
+  './marks.js?v=104',
+  './light.js?v=104',
+  './aloud.js?v=104',
+  './voice/worker.js?v=1',
+  './voice/ort.mjs?v=1',
+  './voice/g2p.js?v=1',
+  './library.js?v=104',
   './library/catalog.json',
   './library/covers/guide.jpg',
-  './backup.js?v=103',
+  './backup.js?v=104',
   './unrar.js',
   './unrar.wasm',
   './assets/wood.jpg',
   './assets/wood_bump.jpg',
-  './assets/scene-fire.jpg?v=103',
-  './assets/scene-rain.jpg?v=103',
-  './assets/scene-park.jpg?v=103'
+  './assets/scene-fire.jpg?v=104',
+  './assets/scene-rain.jpg?v=104',
+  './assets/scene-park.jpg?v=104'
 ];
 
 self.addEventListener('install', e => {
@@ -126,7 +130,8 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && !k.startsWith('bad-books-voices'))   // (the reading voices are a big download: they stay)
+        .map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -140,6 +145,9 @@ self.addEventListener('fetch', e => {
   if (!sameOrigin && !cdn) return;
   // free books are kept with your own once they're on the shelf, so a second copy isn't stored here
   if (sameOrigin && /\/library\/[^/]+\.(epub|pdf)$/.test(url.pathname)) return;
+
+  // the reading voices keep their own big files (voice/worker.js)
+  if (sameOrigin && /\/voice\/[^/]+\.gz$/.test(url.pathname)) return;
 
   // The page itself: try the network first so updates show up, fall back to cache offline.
   if (req.mode === 'navigate') {
