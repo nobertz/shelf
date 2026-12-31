@@ -319,6 +319,49 @@ function stepEars(dt) {
   }
   return moving;
 }
+// ---- sticky notes (v97, user: notes are small squares you tap to open, and they must not cover the words). On each page in
+// view, the app's notes (hooks.pins(p) → [{id, y (0 top to 1, of the paper), color}]) are little sticky squares stuck to
+// the page's outer edge, hanging out past it by 40%, so they sit over the margin, not the text. Tapping one: hooks.onPin(id).
+const PIN_N = 10;
+let pinTex = null;
+function stickyTex() {
+  if (pinTex) return pinTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 64, 64); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#e6e6e6'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 0, 64, 9);   // (the gummed strip along the top)
+  g.beginPath(); g.moveTo(64, 46); g.lineTo(46, 64); g.lineTo(64, 64); g.closePath(); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();   // (a curled corner)
+  g.beginPath(); g.moveTo(64, 46); g.lineTo(46, 64); g.lineTo(48, 48); g.closePath(); g.fillStyle = '#d8d8d8'; g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return pinTex = t;
+}
+function buildPins(book) {
+  return [-1, 1].map(side => {
+    const page = side < 0 ? book.left : book.right, list = [];
+    for (let i = 0; i < PIN_N; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: stickyTex(), roughness: .85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      m.visible = false; m.renderOrder = 2; page.add(m); list.push(m);
+    }
+    return { side, page, list };
+  });
+}
+function stepPins() {
+  if (!F.pins || !F.hooks.pins) return;
+  for (const S of F.pins) {
+    const p = S.page.material.userData.p, pins = p != null && p >= F.first && p < F.num && S.page.visible ? F.hooks.pins(p) || [] : [];
+    const { pw, ph } = BOOK, sz = pw * .1, lift = (S.side < 0 ? F.lift.l : F.lift.r) + .0009;
+    S.list.forEach((m, i) => {
+      const q = pins[i]; m.visible = !!q; if (!q) return;
+      const x = S.side * (pw - sz * .1), y = (.5 - q.y) * ph, z = pageZ(Math.min(1, Math.abs(x) / pw), y, lift) + .0006 + i * .00004;
+      m.position.set(x, y, z); m.scale.set(sz, sz, 1); m.rotation.set(0, 0, S.side * .03 * Math.sin(i * 2.3 + q.y * 9));
+      m.material.color.set(q.color); m.userData.pin = q.id;
+      m.material.emissive.set(q.color); m.material.emissiveIntensity = .32;   // (its own color glows a little, so the room's light doesn't wash it out to paper)
+    });
+  }
+}
+function tapPin(x, y) {
+  if (!F.pins || !F.hooks.onPin) return false; setRay(x, y);
+  const ms = F.pins.flatMap(S => S.list.filter(m => m.visible)); if (!ms.length) return false;
+  const h = ray.intersectObjects(ms, false)[0]; if (!h) return false;
+  F.hooks.onPin(h.object.userData.pin, x, y); return true;
+}
 function showSpread(k) {
   F.spread = k = clamp(k, 0, maxSpread());
   setMat(F.book.left.material, Lp(k)); setMat(F.book.right.material, Rp(k));
@@ -2090,6 +2133,7 @@ function onUp(e) {
   if (F.burning) { if (hitBook(e.clientX, e.clientY, 70)) pullOut(); else F.hooks.onTap && F.hooks.onTap(); return; }
   if (F.soaking) { if (hitBook(e.clientX, e.clientY, 110)) pullOutWater(); else F.hooks.onTap && F.hooks.onTap(); return; }
   if (F.fly) return;
+  if (!F.closed && F.cover.ang >= PI && tapPin(e.clientX, e.clientY)) return;
   const L = bookLocal(e.clientX, e.clientY), on = inBook(L);
   if (F.closed || F.cover.target < PI) { if (on) openCover(); else if (!tapScene(e.clientX, e.clientY)) F.hooks.onTap && F.hooks.onTap(); return; }
   if (F.cover.ang < PI) return;
@@ -2127,6 +2171,7 @@ function frame(now) {
   F.gov.tick(gap, busy && F.wasBusy); F.wasBusy = busy;
   const dt = Math.min(.05, gap / 1000); F.last = now; F.time += dt;
   if (stepEars(dt)) F.busyT = now + 300;
+  stepPins();
   const R = F.room, t = F.time, b = F.book;
   if (F.env === 'rain') {
     F.garden.update(t, dt, F.camera, F.soaking ? F.soaking.to || (F.time - F.soaking.at > 2.2 ? F.book.grp.position : null) : null); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
@@ -2190,7 +2235,7 @@ export function init(container, hooks, opts = {}) {
   F.makeFire = () => { F.makeFire = null; F.room = buildHome(F.fireGrp, F.assetBase, FP, glowTex);
   F.room.bookFlames = [0, 1].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.38, .5), flameMat(7.3 + i * 2.1)); m.rotation.y = i ? .5 : -.4; m.visible = false; m.renderOrder = 3; F.fireGrp.add(m); return m; }); };
   F.lap = buildLap(scene);
-  F.book = buildBook(scene); F.ears = buildEars(F.book); F.stubs = F.book.stubs; F.stubTex = new Map(); F.tornNow = new Set(); F.poker = buildPoker(F.fireGrp); F.ash = ashPile();
+  F.book = buildBook(scene); F.ears = buildEars(F.book); F.pins = buildPins(F.book); F.stubs = F.book.stubs; F.stubTex = new Map(); F.tornNow = new Set(); F.poker = buildPoker(F.fireGrp); F.ash = ashPile();
   lab.addEventListener('click', e => { e.stopPropagation(); if (F.labelAct) F.labelAct(); });
   F.mats = [F.book.left.material, F.book.right.material, F.book.turnF.material, F.book.turnB.material]; if (F.ears) for (const E of F.ears) { E.back.material.userData.p = E.low.material.userData.p = null; E.p = null; E.ph = 0; }
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);

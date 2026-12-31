@@ -11,7 +11,6 @@ const Marks={
     g.save();g.beginPath();g.rect(f.x*W,f.y*H,f.w*W,f.h*H);g.clip();
     for(const a of A)if(a.type==='hl'){g.save();g.globalCompositeOperation='multiply';g.globalAlpha=.62;g.fillStyle=HL_HEX[a.color]||HL_HEX.yellow;for(const r of a.rects)if(r.p===p)g.fillRect(X(r.x),Y(r.y),X(r.x+r.w)-X(r.x),Y(r.y+r.h)-Y(r.y));g.restore();}
     const w=W*f.w/c.w,h=H*f.h/c.h;g.save();g.translate(X(0),Y(0));for(const a of A)if(a.type==='ink')strokePath(g,a,w,h);g.restore();
-    for(const a of A)if(a.type==='hl'&&a.note&&a.rects[0].p===p){const s=W*.045,x=(f.x+f.w)*W-s*1.15,y=Math.max(2,Y(a.rects[0].y));g.fillStyle='#ffd60a';g.beginPath();g.roundRect?g.roundRect(x,y,s,s,s*.2):g.rect(x,y,s,s);g.fill();g.fillStyle='#7a5b00';for(const k of [.3,.48,.66])g.fillRect(x+s*.22,y+s*k,s*(k>.6?.34:.56),s*.075);}
     g.restore();
   },
   // every word on a page and where it is, in reading order. `gap`: a space comes after it
@@ -71,8 +70,16 @@ const Marks={
     if(k==='c'&&this.tool==='hl'){SET.hlColor=v;saveSettings();return this.bar();}
     const p=this.pen();if(k==='c')p[p.t==='pen'?'pc':'mc']=v;else p[k]=v;SET.pen=p;saveSettings();if(k==='c')this.pop=false;this.bar();
   },
+  // (v97) the notes strip: its own, not a tab of the markup switch
+  noteBar(){
+    const c=SET.stickyColor||'yellow',bar=$('#markbar');bar.classList.add('tray');$('#markopts').hidden=true;$('#markstrip').classList.remove('tall');
+    $('#markstrip').innerHTML='<div class="mhint">Tap the page to stick a note</div>';
+    bar.innerHTML=Object.keys(STICKY).map(k=>`<button class="hdot${c===k?' on':''}" data-nc="${k}" style="background:${STICKY[k]}" aria-label="${k} note"></button>`).join('')+'<button class="done" data-r="markdone">Done</button>';
+    this.frame();
+  },
   inkColor(p=this.pen()){return p.t==='pen'?p.pc:HL_HEX[p.mc]||HL_HEX.yellow;},
   bar(){
+    if(this.tool==='note')return this.noteBar();
     const p=this.pen(),k=this.kind(),hl=k==='hl',mc=HL_HEX[p.mc]||HL_HEX.yellow,cur={pen:p.pc,marker:mc}[k]||'#8e8e93';
     $('#markstrip').innerHTML=`<div class="mseg"><button data-mt="draw" class="${hl?'':'on'}" aria-pressed="${!hl}">${I.markup}Draw</button><button data-mt="hl" class="${hl?'on':''}" aria-pressed="${hl}"><span class="hla">A</span>Highlight Text</button></div>`;
     const bar=$('#markbar');bar.classList.add('tray');const undo=`<button class="trayside" data-r="markundo" aria-label="Undo">${I.undo}</button>`,done='<button class="done" data-r="markdone">Done</button>';
@@ -100,6 +107,7 @@ const Marks={
   async recolor(c){const a=this.last;if(!a)return;a.color=c;await DB.put('annots',a);redrawMarks(a);SET.hlColor=c;saveSettings();this.showLast(a);},
   async unmark(){const a=this.last;if(!a)return;this.unlast();await delAnnot(a);redrawMarks(a);toast('Highlight removed',{ms:1400});},
   touch(kind,p,u,v){
+    if(this.tool==='note')return;   // (placing notes: only taps count)
     if(this.tool!=='hl')return this.ink(kind,p,u,v);
     if(kind==='cancel'){this.drop();return;}
     if(kind==='start'){
@@ -153,6 +161,7 @@ const Marks={
   },
   // a tap on the page. True if it was for a highlight
   tap(p,u,v,x,y){
+    if(this.tool==='note'){const q=this.toPage(p,u,v);placeSticky(p,q.x,q.y);return true;}
     if(this.sel&&!this.sel.saved){this.drop();return true;}
     if(this.last){this.unlast();return true;}
     const q=this.toPage(p,u,v),a=[...R.annots].reverse().find(a=>a.type==='hl'&&a.rects.some(r=>r.p===p&&q.x>=r.x-.008&&q.x<=r.x+r.w+.008&&q.y>=r.y-.006&&q.y<=r.y+r.h+.006));

@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=96">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=97">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -216,6 +216,16 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .dogear:after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,#e9e2d2,#f7f2e6 60%,#ddd5c4);clip-path:polygon(0 0,100% 100%,0 100%);filter:drop-shadow(-2px 2px 2px rgba(0,0,0,.35));transform-origin:0 100%}
 @keyframes earfold{from{transform:scale(.2);transform-origin:100% 0;opacity:.3}}
 .dogear{transform-origin:100% 0}
+.sticky{position:absolute;width:7%;min-width:22px;max-width:34px;aspect-ratio:1;padding:0;border:0;z-index:5;background:linear-gradient(135deg,var(--sc) 70%,color-mix(in srgb,var(--sc) 70%,#000) 100%);box-shadow:0 1px 3px rgba(0,0,0,.35);touch-action:none;clip-path:polygon(0 0,100% 0,100% 74%,74% 100%,0 100%)}
+.sticky.r{right:0}.sticky.l{left:0}
+.sticky:after{content:'';position:absolute;right:0;bottom:0;width:26%;height:26%;background:linear-gradient(135deg,color-mix(in srgb,var(--sc) 55%,#fff),color-mix(in srgb,var(--sc) 80%,#000))}
+.mhint{position:absolute;top:14px;left:0;right:0;text-align:center;color:var(--sub);font-size:14px}
+.notebar{bottom:calc(var(--sb) + 10px);width:min(420px,calc(100% - 24px));box-sizing:border-box;display:flex;align-items:center;gap:2px;padding:6px 8px 6px 14px!important}
+.notebar .nbhint{flex:1;color:var(--sub);font-size:13px;line-height:1.2;margin-right:6px}
+.notebar .cdot{width:26px;height:26px;margin:0 3px}
+.notebar .done{color:var(--accent);font-weight:700;padding:6px 6px 6px 8px}
+.scol{display:flex;gap:10px;justify-content:center;margin-bottom:12px}.scol .cdot{width:30px;height:30px}
+.stickyta{min-height:180px;color:#2a2418!important;border-radius:4px!important;box-shadow:0 4px 14px rgba(0,0,0,.35);font:17px/1.45 'Marker Felt','Bradley Hand','Segoe Print',cursive!important}
 .nbadge{position:absolute;right:3px;width:22px;height:22px;border-radius:5px;background:#ffd60a;z-index:4;display:grid;place-items:center;color:#7a5b00;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .nbadge svg{width:15px;height:15px}
 .textLayer{position:absolute;text-align:initial;inset:0;overflow:hidden;line-height:1;-webkit-text-size-adjust:none;text-size-adjust:none;transform-origin:0 0;z-index:2;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;opacity:1}
@@ -703,16 +713,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=96"></script>
-<script src="voice.js?v=96"></script>
-<script src="books.js?v=96"></script>
-<script src="stats.js?v=96"></script>
-<script src="repair.js?v=96"></script>
-<script src="arrange.js?v=96"></script>
-<script src="margins.js?v=96"></script>
-<script src="marks.js?v=96"></script>
-<script src="backup.js?v=96"></script>
-<script src="lib3d.js?v=96" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=97"></script>
+<script src="voice.js?v=97"></script>
+<script src="books.js?v=97"></script>
+<script src="stats.js?v=97"></script>
+<script src="repair.js?v=97"></script>
+<script src="arrange.js?v=97"></script>
+<script src="margins.js?v=97"></script>
+<script src="marks.js?v=97"></script>
+<script src="backup.js?v=97"></script>
+<script src="lib3d.js?v=97" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -765,6 +775,7 @@ const I={
  grip:sv('<path d="M5 9h14M5 15h14"/>',{w:2}),
  x:sv('<path d="M6 6l12 12M18 6 6 18"/>',{w:2.4,s:20}),
  up:sv('<path d="m6 15 6-6 6 6"/>',{w:2.4,s:22}), down:sv('<path d="m6 9 6 6 6-6"/>',{w:2.4,s:22}),
+ sticky:sv('<path d="M5 4h14v10l-5 6H5z"/><path d="M14 20v-6h5"/>'),
  shield:sv('<path d="M12 3 5 6v5.5c0 4.3 2.9 7.9 7 9.5 4.1-1.6 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>'),
  info:sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
  pen:sv('<path d="m5 19 1.5-5L16 4.5 19.5 8 10 17.5z"/>'),
@@ -1531,7 +1542,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=96)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=97)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1599,14 +1610,14 @@ function buildReaderDOM(){
   const r=$('#reader');
   r.innerHTML=`<div id="scroller"><div id="pages"></div></div><div id="dim"></div><div class="rload" id="rload"><div class="spin"></div></div>
   <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to the Shelf">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
-  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
+  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="notes" aria-label="Sticky notes">${I.sticky}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button><button class="tb lastonly" data-r="selundo" aria-label="Remove highlight">${I.trash}</button></div>
   <svg id="marks" aria-hidden="true"></svg>
   <div class="markstrip" id="markstrip"></div>
   <div class="floatbar markbar inkbar" id="markbar" hidden></div><div class="markopts toolpop" id="markopts" hidden></div>
-  <div class="floatbar inkbar" id="inkbar" hidden></div><div class="toolpop" id="inkpop" hidden></div>
+  <div class="floatbar inkbar" id="inkbar" hidden></div><div class="floatbar notebar" id="notebar" hidden></div><div class="toolpop" id="inkpop" hidden></div>
   <div class="rsearch" id="rsearch" hidden><div class="pill">${I.find}<input type="search" id="rq" placeholder="Search in book" enterkeyhint="search" autocomplete="off"><span id="rcount"></span><button data-r="sprev" aria-label="Previous">${I.up}</button><button data-r="snext" aria-label="Next">${I.down}</button><button data-r="slist" aria-label="Results">${I.toc}</button></div><button class="txtbtn" data-r="scancel">Cancel</button></div>
   <div class="rresults" id="rresults" hidden></div>
   <div class="floatbar finbar" id="finbar" hidden><span>The End</span><button class="pbtn" data-r="finyes">Mark as Finished</button><button class="tb" data-r="finno" aria-label="Dismiss">${I.x}</button></div>`;
@@ -1876,9 +1887,61 @@ function drawHL(i){
     if(a.type!=='hl')continue;
     const rs=a.rects.filter(r=>r.p===i);if(!rs.length)continue;
     for(const r of rs)html+=`<div class="hlr c-${a.color}" style="left:${r.x*100}%;top:${r.y*100}%;width:${r.w*100}%;height:${r.h*100}%"></div>`;
-    if(a.note&&a.rects[0].p===i){const b=el(`<button class="nbadge" data-note="${a.id}" style="top:calc(${shownY(i,rs[0].y)*100}% - 2px)" aria-label="Note">${I.note}</button>`);pg.append(b);}
   }
-  layer.innerHTML=html;
+  layer.innerHTML=html;stickyEls(pg,i);
+}
+// ---- sticky notes (v97, user: notes are their own thing, a small square you tap to open, and they must never cover the
+// words). A sticky is an annot {type:'sticky', page, y (0 top to 1, whole-page coords), edge 'l'|'r', color, text}. Notes on
+// highlights show the same square, in the highlight's color. Squares sit against the page's edge (in the rooms, hanging
+// out past it), and squares on one page keep clear of each other.
+const STICKY={yellow:'#ffe066',pink:'#ff9ec7',blue:'#8fd3ff',green:'#a8e6a1',orange:'#ffb86b'};
+const stickyHex=c=>STICKY[c]||STICKY.yellow;
+function pinList(p){
+  const out=[];
+  for(const a of R.annots||[]){
+    if(a.type==='sticky'&&a.page===p)out.push({id:a.id,a,y:a.y,edge:a.edge||'r',color:stickyHex(a.color)});
+    else if(a.type==='hl'&&a.note&&a.rects[0].p===p)out.push({id:a.id,a,y:a.rects[0].y+a.rects[0].h/2,edge:'r',color:HL_HEX[a.color]||STICKY.yellow,hl:true});
+  }
+  out.sort((x,y)=>x.y-y.y);const gap=.065;for(let i=1;i<out.length;i++)if(out[i].y-out[i-1].y<gap)out[i].y=out[i-1].y+gap;   // (never on top of each other)
+  return out;
+}
+function pinsFor3D(p){return pinList(p).map(q=>({id:q.id,y:Math.min(.97,Math.max(.03,Marks.toPaper(p,.5,q.y)[1])),color:q.color}));}
+function openPin(id){const a=R.annots.find(x=>x.id===id);if(!a)return;if(a.type==='hl')editNote(a);else stickySheet(a);}
+async function placeSticky(p,x,y){
+  const a=await addAnnot({type:'sticky',page:p,y:Math.min(.96,Math.max(.04,y)),edge:x<.5?'l':'r',color:SET.stickyColor||'yellow',text:''});
+  try{Hearth.unlock();Hearth.tap();}catch(e){}
+  drawHL(p);stickySheet(a,true);
+}
+function stickySheet(a,fresh){
+  R.panel=true;let gone=false;
+  const sh=openSheet({title:'Note',left:{label:''},right:{label:'Done',bold:true,on:()=>{}},onClose:()=>{R.panel=false;if(!gone)save();}});
+  sh.body.innerHTML=`<div class="form"><div class="scol">${Object.keys(STICKY).map(c=>`<button class="cdot${(a.color||'yellow')===c?' on':''}" data-sc="${c}" style="background:${STICKY[c]}" aria-label="${c}"></button>`).join('')}</div>
+   <textarea id="stickytxt" class="stickyta" placeholder="Write a note" style="background:${stickyHex(a.color)}"></textarea>
+   <div class="pgl" style="margin-top:8px">Page ${a.page+1}</div><button class="sbtn" data-peel style="margin-top:14px;color:var(--red)">Peel Off</button></div>`;
+  const ta=$('#stickytxt',sh.body);ta.value=a.text||'';setTimeout(()=>ta.focus(),300);
+  sh.body.onclick=async e=>{
+    const c=e.target.closest('[data-sc]');if(c){a.color=c.dataset.sc;SET.stickyColor=a.color;saveSettings();ta.style.background=stickyHex(a.color);ta.focus();sh.body.querySelectorAll('[data-sc]').forEach(b=>b.classList.toggle('on',b===c));await DB.put('annots',a);drawHL(a.page);return;}
+    if(e.target.closest('[data-peel]')){gone=true;await delAnnot(a);drawHL(a.page);try{Hearth.tap();}catch(x){}toast('Note peeled off',{ms:1400});sh.close();}
+  };
+  async function save(){a.text=ta.value.trim();if(!a.text&&fresh){await delAnnot(a);drawHL(a.page);return;}await DB.put('annots',a);drawHL(a.page);}
+}
+// the normal reader: a strip of its own while placing notes; tap the page to stick one there
+function toggleNotes(on){
+  R.noteMode=on;$('#notebar').hidden=!on;$('[data-r=notes]').classList.toggle('on',on);
+  if(on){if(R.inkMode)toggleInk(false);drawNoteBar();setChrome(true);}
+}
+function drawNoteBar(){const c=SET.stickyColor||'yellow';$('#notebar').innerHTML=`<span class="nbhint">Tap the page to stick a note</span>${Object.keys(STICKY).map(k=>`<button class="cdot${c===k?' on':''}" data-nc="${k}" style="background:${STICKY[k]}" aria-label="${k} note"></button>`).join('')}<button class="done" data-r="notesdone">Done</button>`;}
+function stickyEls(pg,i){
+  pg.querySelectorAll('.sticky').forEach(n=>n.remove());
+  for(const q of pinList(i)){
+    const b=el(`<button class="sticky ${q.edge==='l'?'l':'r'}" data-pin="${q.id}" style="top:calc(${shownY(i,q.y)*100}% - 3.5%);--sc:${q.color}" aria-label="${q.hl?'Note on a highlight':'Sticky note'}"></button>`);
+    // drag a sticky up or down its edge; a tap opens it
+    b.addEventListener('pointerdown',e=>{e.stopPropagation();if(q.hl)return;const r=pg.getBoundingClientRect(),y0=e.clientY,t0=q.a.y;let moved=false;b.setPointerCapture(e.pointerId);
+      b.onpointermove=ev=>{const d=(ev.clientY-y0)/r.height;if(Math.abs(ev.clientY-y0)>6)moved=true;if(moved){q.a.y=Math.min(.96,Math.max(.04,t0+d));b.style.top=`calc(${shownY(i,q.a.y)*100}% - 3.5%)`;}};
+      b.onpointerup=async()=>{b.onpointermove=b.onpointerup=null;if(moved){R.noTapUntil=Date.now()+400;await DB.put('annots',q.a);drawHL(i);}};});
+    b.addEventListener('click',e=>{e.stopPropagation();if(Date.now()<(R.noTapUntil||0))return;openPin(q.id);});
+    pg.append(b);
+  }
 }
 function redrawMarks(a){const ps=[...new Set(a.rects.map(r=>r.p))];ps.forEach(drawHL);if(in3d())Fireside.refreshPages(ps);}
 // (Dec 30, user: bookmarks are dog-ears now, a folded top corner you can see while flipping; tap the fold to unfold it)
@@ -1969,6 +2032,8 @@ async function toggleBookmark(p=R.cur){
 /* taps, pinch, zoom */
 function onPageTap(e){
   if(!R.open||R.inkMode||e.target.closest('.endcard button'))return;
+  if(e.target.closest('.sticky'))return;
+  if(R.noteMode){const pg=e.target.closest('.pg');if(pg){const i=R.pgs.indexOf(pg),r=pg.getBoundingClientRect();if(i>=0){const fy=(e.clientY-r.top)/r.height,fx=(e.clientX-r.left)/r.width;placeSticky(i,fx,fy);}}return;}
   if(e.target.closest('.nbadge')){const a=R.annots.find(x=>x.id===e.target.closest('.nbadge').dataset.note);if(a)editNote(a);return;}
   const sel=getSelection();if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
   if(Date.now()<(R.noTapUntil||0))return;
@@ -2146,11 +2211,12 @@ function openContents(tab){
         :`<div class="empty-s">No bookmarks yet.<br>Tap ${'the bookmark button'} at the top right to bookmark a page.</div>`);
       for(const a of bms){pageText(a.page).then(s=>{const n=sh.body.querySelector(`[data-snip="${a.page}"]`);if(n)n.textContent=s.slice(0,110)+(s.length>110?'…':'');});}
     }else{
-      const hl=R.annots.filter(a=>a.type==='hl').sort((a,b)=>a.page-b.page||a.rects[0].y-b.rects[0].y);
+      const hl=R.annots.filter(a=>a.type==='hl').sort((a,b)=>a.page-b.page||a.rects[0].y-b.rects[0].y),st=R.annots.filter(a=>a.type==='sticky'&&a.text).sort((a,b)=>a.page-b.page||a.y-b.y);
       const inkPages=[...new Set(R.annots.filter(a=>a.type==='ink').map(a=>a.page))].sort((a,b)=>a-b);
       sh.body.innerHTML=seg+(hl.length||inkPages.length?`<div class="nrow"><button class="txtbtn" data-export>Export</button></div>`:'')+
         (hl.length?hl.map(a=>`<div class="li" data-p="${a.page}" data-y="${a.rects[0].y}"><span class="vbar c-${a.color}"></span><div class="grow"><div class="q">${esc(a.text)}</div>${a.note?`<div class="nn">${esc(a.note)}</div>`:''}<div class="pgl">Page ${a.page+1}</div></div><button class="act" data-hmore="${a.id}" aria-label="More">${I.more}</button></div>`).join('')
         :`<div class="empty-s">No highlights or notes yet.<br>Press and hold on text to select it, then pick a highlight color.</div>`)+
+        (st.length?`<div class="sres-h">Sticky notes</div>${st.map(a=>`<div class="li" data-p="${a.page}" data-y="${a.y}"><span class="vbar" style="background:${stickyHex(a.color)}"></span><div class="grow"><div class="nn" style="margin:0">${esc(a.text)}</div><div class="pgl">Page ${a.page+1}</div></div></div>`).join('')}`:'')+
         (inkPages.length?`<div class="sres-h">Pages with markup</div>${inkPages.map(p=>`<div class="li" data-p="${p}"><div class="grow">Page ${p+1}</div></div>`).join('')}`:'');
     }
   };
@@ -2306,6 +2372,7 @@ function onReaderUIClick(e){
   const mic=t.closest('[data-mic]');if(mic){Marks.setPen('c',mic.dataset.mic);return;}
   const mpt=t.closest('[data-mpt]');if(mpt){Marks.setPen('t',mpt.dataset.mpt);return;}
   const msz=t.closest('[data-msz]');if(msz){Marks.setPen('s',+msz.dataset.msz);return;}
+  const nc=t.closest('[data-nc]');if(nc){SET.stickyColor=nc.dataset.nc;saveSettings();if(Marks.on&&Marks.tool==='note')Marks.bar();else drawNoteBar();return;}
   const tool=t.closest('[data-tool]');if(tool){const k=tool.dataset.tool;R.inkPop=k===SET.inkTool&&k!=='eraser'?!R.inkPop:false;SET.inkTool=k;saveSettings();drawInkBar();return;}
   const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;R.inkPop=false;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
   const rh=t.closest('[data-h]');if(rh){jumpHit(+rh.dataset.h);return;}
@@ -2314,7 +2381,9 @@ function onReaderUIClick(e){
     case'close':closeReader();break;
     case'toc':openContents();break;
     case'ink':toggleInk();break;
-    case'mark':Marks.toggle();break;
+    case'mark':if(Marks.tool==='note'){Marks.tool='hl';if(Marks.on){Marks.bar();break;}}Marks.toggle();break;
+    case'notes':if(in3d()){if(Marks.on&&Marks.tool==='note')Marks.toggle(false);else{Marks.tool='note';if(Marks.on)Marks.bar();else Marks.toggle(true);}}else toggleNotes(!R.noteMode);break;
+    case'notesdone':toggleNotes(false);break;
     case'markdone':Marks.toggle(false);break;
     case'inkdone':toggleInk(false);break;
     case'inkundo':inkUndo();break;
@@ -2400,7 +2469,7 @@ function closeReaderUI(){$('#reader').hidden=true;$('#view').hidden=false;$('#ta
 async function closeReader(){
   if(!R.open)return;if(reflowing)await reflowP;if(!R.open)return;
   R.tok++;saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
-  if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);
+  if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);if(R.noteMode)toggleNotes(false);
   stopFireside();
   R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
@@ -2468,7 +2537,8 @@ function fsInit(){
     Fireside.init($('#reader'),{
       pageCanvas:(p,w,o)=>pageCanvasFor(p,w,o),
       onPage:p=>{R.fsSync=true;goTo(p);R.fsSync=false;},
-      isEar:p=>bookmarked(p),   // (Dec 30: dog-eared pages, folded in 3D by fireside.js)
+      isEar:p=>bookmarked(p),
+      pins:p=>pinsFor3D(p),onPin:id=>openPin(id),   // (v97: sticky notes and notes on highlights, as squares at the page edge)   // (Dec 30: dog-eared pages, folded in 3D by fireside.js)
       onTap:()=>setChrome(!R.chrome),
       onEnd:()=>{if(R.book.finished){setChrome(true);return;}R.atEnd=true;R.finOff=false;updateFin();},
       onMark:(...a)=>Marks.touch(...a),
