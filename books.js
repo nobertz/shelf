@@ -761,7 +761,7 @@
   function tokens(blk, fs, family, base) {
     const out = []; let off = base;
     for (const r of blk.runs) {
-      if (r.br) { out.push({ br: true, cs: off, ce: off }); continue; }
+      if (r.br) { out.push({ br: true, cs: off, ce: off, ind: r.ind || 0 }); continue; }
       let s = r.caps ? r.s.toUpperCase() : r.s;
       const f = fontFor(r, fs, family, blk);
       const parts = blk.pre ? s.split(/( )/) : s.split(/(\s+)/);
@@ -820,7 +820,7 @@
       }
       // a paragraph
       const sz = b.sz || 1, bfs = fs * sz, lineH = bfs * lh * (b.head ? 1.05 : 1);
-      const ml = (b.ml || 0) * fs, width = CW - ml;
+      const ml = (b.ml || 0) * fs, width = CW - ml - (b.mr || 0) * fs;
       const ind = b.head || b.bullet || b.al === 'c' ? 0 : b.ind != null ? b.ind * fs : b.gap != null ? 0 : (prevType === 'p' ? fs * 1.2 : 0);
       const { toks, end } = tokens(b, bfs, family, off);
       if (b.head) {
@@ -828,12 +828,12 @@
       } else if (b.gap != null) { if (prevType !== 'pb' && !blank()) y += fs * b.gap; }
       else if (b.bullet || b.ml) y += fs * .15; else if (prevType !== 'p' && prevType !== 'pb' && prevType !== 'start') y += fs * .35;
       // break into lines
-      const lines = []; let cur = [], lw = 0, first = true;
-      const avail = () => width - (first ? ind : 0);
-      const pushLine = (last) => { lines.push({ toks: cur, last, first }); cur = []; lw = 0; first = false; };
+      const lines = []; let cur = [], lw = 0, first = true, lead = 0, hang = 0;   // (lead: how far a verse line is set in; hang: the rest of one too long for the page)
+      const inset = () => (first ? ind : lead) + hang, avail = () => width - inset();
+      const pushLine = (last) => { lines.push({ toks: cur, last, first, inset: inset() }); cur = []; lw = 0; if (b.verse && !last && !hang) { if (first) lead = ind; hang = fs * 1.4; } first = false; };
       for (let k = 0; k < toks.length; k++) {
         const t = toks[k];
-        if (t.br) { pushLine(true); continue; }
+        if (t.br) { pushLine(true); lead = (t.ind || 0) * fs; hang = 0; continue; }
         const gap = cur.length && cur[cur.length - 1].sp ? cur[cur.length - 1].spw : 0;
         if (lw + gap + t.w > avail()) {
           // try a soft hyphen
@@ -846,6 +846,8 @@
               toks.splice(k + 1, 0, { s: tail.replace(/\u00ad/g, ''), raw: tail, f: t.f, w: measure(t.f.css, tail.replace(/\u00ad/g, '')), cs: t.cs + hl, ce: t.ce, sp: t.sp, spw: t.spw }); continue;
             }
           }
+          // (Text View) a word that's part italic goes to the next line whole, with the comma or quote mark after it
+          if (model.whole && cur.length) { let q = cur.length; while (q > 0 && !cur[q - 1].sp && !/[-–—\/]$/.test(cur[q - 1].s)) q--; if (q > 0 && q < cur.length) { k -= cur.length - q; cur.length = q; } }
           if (cur.length) { pushLine(false); k--; continue; } // try this word again on a fresh line
         }
         if (!cur.length && t.w > avail()) { // one huge word: split it by characters
@@ -868,14 +870,14 @@
         // a page that starts mid-paragraph starts at its first word, not at the paragraph
         if (!page.lines.length && !page.imgs.length && L.toks.length) page.cs = Math.max(page.cs, L.toks[0].cs);
         const base = y + bfs * .95 + (lineH - bfs * lh) / 2 + (lineH - bfs) * .22;
-        const x0 = M_L + ml + (L.first ? ind : 0), av = width - (L.first ? ind : 0);
+        const x0 = M_L + ml + L.inset, av = width - L.inset;
         let natural = 0; L.toks.forEach((t, j) => { natural += t.w + (j < L.toks.length - 1 && t.sp ? t.spw : 0); });
         const gaps = L.toks.filter((t, j) => j < L.toks.length - 1 && t.sp).length;
         const al = b.al || (b.head ? 'l' : 'j');
         let x = x0, extra = 0;
         if (al === 'c') x = x0 + (av - natural) / 2; else if (al === 'r') x = x0 + av - natural;
         else if (al === 'j' && !L.last && gaps) { extra = (av - natural) / gaps; if (extra > bfs * 1.2) extra = 0; }
-        if (L.first && b.bullet) page.words.push({ s: b.bullet, x: x0 - fs * 1.1, y: base, w: measure(fontFor({}, bfs, family, b).css, b.bullet), f: fontFor({}, bfs, family, b), cs: L.toks[0] ? L.toks[0].cs : off, ce: L.toks[0] ? L.toks[0].cs : off, deco: true, top: y, h: lineH });
+        if (L.first && b.bullet) page.words.push({ s: b.bullet, x: x0 - Math.max(fs * 1.1, measure(fontFor({}, bfs, family, b).css, b.bullet) + fs * .35), y: base, w: measure(fontFor({}, bfs, family, b).css, b.bullet), f: fontFor({}, bfs, family, b), cs: L.toks[0] ? L.toks[0].cs : off, ce: L.toks[0] ? L.toks[0].cs : off, deco: true, top: y, h: lineH });
         const line = { top: y, h: lineH, words: [] };
         L.toks.forEach((t, j) => {
           const sp = j < L.toks.length - 1 && t.sp ? t.spw + extra : 0;
@@ -937,11 +939,15 @@
     const T = typeset(model, opt), pages = T.pages, imgs = makeImageCache(model.readImage || (async () => null));
     const key = layoutKey(opt);
     function pageOf(cs) { let lo = 0, hi = pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages[m].cs <= cs) lo = m; else hi = m - 1; } return lo; }
+    const pdfStart = i => (T.anchorOff.get(model.pageBlock[i]) || 0) + (model.pageOff ? model.pageOff[i] || 0 : 0);   // where PDF page i starts (Text View)
     const styleKey = f => f.fam === FONTS.mono ? 'mono' : f.fam === FONTS.sans ? 'sans' : 'serif';
+    let _chars = null;
     const doc = {
       numPages: pages.length, reflow: true, key, model,
-      pdfPageOff: model.pageBlock ? i => T.anchorOff.get(model.pageBlock[Math.max(0, Math.min(model.pageBlock.length - 1, i))]) || 0 : null,
-      pdfPageAt: model.pageBlock ? off => { const pb = model.pageBlock; let lo = 0, hi = pb.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if ((T.anchorOff.get(pb[m]) || 0) <= off) lo = m; else hi = m - 1; } return lo; } : null,
+      // all the words in one string, each at its own character position (to find a marked passage again)
+      chars() { if (_chars != null) return _chars; const out = []; let len = 0; model.blocks.forEach((b, bi) => { const o = T.anchorOff.get(bi) || 0; if (o > len) { out.push('\n'.repeat(o - len)); len = o; } if (b.runs) for (const r of b.runs) if (!r.br && r.s) { out.push(r.s); len += r.s.length; } }); return _chars = out.join(''); },
+      pdfPageOff: model.pageBlock ? i => { i = Math.max(0, Math.min(model.pageBlock.length - 1, i)); return pdfStart(i); } : null,
+      pdfPageAt: model.pageBlock ? off => { const pb = model.pageBlock; let lo = 0, hi = pb.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pdfStart(m) <= off) lo = m; else hi = m - 1; } return lo; } : null,
       async getPage(n) {
         const P = pages[n - 1]; if (!P) throw new Error('no page ' + n);
         return {
@@ -1078,80 +1084,408 @@
     throw new Error('unsupported format ' + fmt);
   }
 
-  // ---- Text View for PDFs (v99): the PDF's words, read with pdf.js and set again as a flowing book, so text size, font,
-  // line spacing and margins all work. Lines are joined into paragraphs (by gaps, indents and short last lines), words
-  // split across lines are mended, page numbers and running heads (the same line at the top or foot of many pages) are
-  // dropped, and big lines become headings. model.pageBlock[i] is the first block of PDF page i, to go between the two.
+  // ---- Text View for PDFs (v99, rebuilt in v101): the PDF's words, read with pdf.js and set again as a flowing book, so
+  // text size, font, line spacing and margins all work. A PDF only knows where each piece of text sits, so the book's shape
+  // is worked out from the layout, in this order:
+  //   1. read    every page's pieces: place, size, italic, bold, fixed-width (from the font's own name)
+  //   2. rows    pieces on one line, with drop caps and raised note numbers put back where they belong
+  //   3. edges   page numbers and running heads go (numbers that count up with the pages; words that come back at the same
+  //              height; anything else standing apart in that same strip)
+  //   4. shape   each line is plain, a quote or verse, centered, on the right, a list item, a heading or a footnote
+  //   5. join    lines into paragraphs: a line that stopped although the next word would have fitted is a real line end
+  // model.pageBlock[i] and pageOff[i] say where PDF page i starts (block, characters into it), to go between the two views.
+  const TV_VER = 3;   // (raise it whenever the result changes: the app keeps the finished model, and moves marks across)
+  const HEADWORD = /^(chapter|part|book|section|act|scene|canto|letter|volume|lesson|step|prologue|epilogue|introduction|preface|foreword|afterword|appendix|contents|table of contents|acknowledge?ments?|dedication|interlude|conclusion|author.s note|about the author|also by|index|glossary|bibliography|notes|the end)\b/i;
+  const ORDINAL = /^(?:[ivxlc]+|\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty)(?:[- ]\w+)?)[.:]?$/i;
+  const BULLET = /^[•◦▪●■□‣⁃➢➤✓✔★·o\uf0b7\uf0a7\uf076]$/, MARK = /^(?:\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])$/;
+  function fontStyle(f) {
+    const nm = String(f && (f.name || f.loadedName) || '').replace(/^[A-Z]{6}\+/, '');
+    return {
+      i: !!(f && f.italic) || /ital|obli|slant|kursiv|[-,]it\b|(?:bold|medium|light|semi|black|book)it\b|It$|^CM(?:TI|SL|BXTI|MI)\d|^SF(?:TI|SL|BI)/i.test(nm) && !/capital|digital|orbital/i.test(nm),
+      b: !!(f && (f.bold || f.black)) || /bold|black|heavy|demi|[-,]medi?\b|-bd\b|^CMBX|^SFBX/i.test(nm),
+      m: !!(f && f.isMonospace) || /mono|courier|consol|typewriter|menlo|1mn|fixed|sourcecode|firacode|inconsolata|andale|terminal|^CMTT|^SFTT|^LMTT/i.test(nm),
+    };
+  }
+  const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  // the commonest value, counting near misses as the same (scanned books wobble)
+  function peak(map, near) { let best = 0, at = 0; for (const k of map.keys()) { let s = 0; for (const [q, v] of map) if (Math.abs(q - k) <= near(k)) s += v; s += map.get(k) * .01; if (s > best) { best = s; at = k; } } return at; }
+  const ROMAN = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
+  function roman(s) { s = s.toLowerCase(); if (!/^m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$/.test(s) || !s) return 0; let n = 0; for (let i = 0; i < s.length; i++) { const a = ROMAN[s[i]], b = ROMAN[s[i + 1]] || 0; n += a < b ? -a : a; } return n; }
+  // a page number on its own ("12", "- 12 -", "Page 12 of 300", "xiv"), or at either end of a running head
+  function pageNums(t) {
+    const out = [], one = (s, alone) => {
+      let q = s.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''); if (/^[\dlIOoS]{1,4}$/.test(q) && /\d/.test(q)) q = q.replace(/[lI]/g, '1').replace(/[Oo]/g, '0').replace(/S/g, '5');
+      if (/^\d{1,4}$/.test(q)) out.push({ k: 'a', n: +q, alone }); else if (/^[ivxlc]+$/i.test(q) && roman(q)) out.push({ k: 'r', n: roman(q), alone });
+    };
+    const w = t.replace(/^(?:page|pg\.?|p\.)\s+/i, '').replace(/\s*(?:of|\/)\s*\d+\W*$/i, '').trim().split(/\s+/).filter(x => /[\p{L}\d]/u.test(x));
+    if (w.length === 1) one(w[0], true); else if (w.length > 1) { one(w[0], false); one(w[w.length - 1], false); }
+    return out;
+  }
+  const JOINS = /^(?:under|over|some|every|after|with|where|when|what|thing|things|body|time|times|self|selves|ship|less|ness|ward|wards|ever|fore|stand|stood|standing|here|there|hood|work|house|side|line|light|sight|come|back|down|town|land)$/;   // (words that make one word with another: understand, somewhere)
+  const headKey = t => t.toLowerCase().split(/\s+/).filter(w => !/\d/.test(w) && !(roman(w.replace(/\W/g, '')) && w.replace(/\W/g, '').length < 8)).join('').replace(/[^\p{L}]/gu, '');
+  function alike(a, b) { if (a === b) return true; const n = Math.max(a.length, b.length); if (n < 6 || Math.abs(a.length - b.length) > n * .25) return false; const g = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; }, A = g(a), B = g(b); let c = 0; for (const [k, v] of A) c += Math.min(v, B.get(k) || 0); return 2 * c / (a.length + b.length - 2) > .68; }
+  const bare = s => s.toLowerCase().replace(/[^\p{L}\d]/gu, '');
+
   async function pdfModel(pdf, opt = {}) {
-    const n = pdf.numPages, pages = new Array(n); let done = 0;
-    // (v100, user: italics didn't come across) each font's real name says whether it's italic or bold. Fonts are shared by
-    // the pages, so a page's drawing list is only read for fonts not seen before (that's what loads their names)
-    const fonts = new Map();
-    const styleOf = (pg, fn) => { if (!fonts.has(fn)) { let nm = ''; try { const f = pg.commonObjs.get(fn); nm = (f && (f.name || f.loadedName)) || ''; } catch (e) { return null; } fonts.set(fn, { i: /italic|oblique|-it\b|\bit$|ital/i.test(nm), b: /bold|black|heavy|semibold|demi/i.test(nm) }); } return fonts.get(fn); };
-    const one = async i => {
+    const n = pdf.numPages, pages = new Array(n), stop = () => opt.stop && opt.stop(); let done = 0;
+    /* ---- 1. read ---- */
+    // Fonts are shared by the pages, so a page's drawing list is only read when it has a font not seen before (that's what
+    // loads the fonts). They arrive a moment later than the list does, so wait for each one: v100 asked too early and lost italics
+    const fonts = new Map(), PLAIN = { i: false, b: false, m: false };
+    const fontOf = (pg, fn) => { if (!fonts.has(fn)) fonts.set(fn, new Promise(ok => { const t = setTimeout(() => ok(PLAIN), 5000); try { pg.commonObjs.get(fn, f => { clearTimeout(t); ok(fontStyle(f)); }); } catch (e) { clearTimeout(t); ok(PLAIN); } })); return fonts.get(fn); };
+    const read = async i => {
+      const P = pages[i] = { its: [], caps: [], W: 0, H: 0 };
       try {
-        const pg = await pdf.getPage(i + 1), tc = await pg.getTextContent(), its = [];
-        const fns = [...new Set(tc.items.map(it => it.fontName).filter(Boolean))];
-        if (fns.some(fn => !fonts.has(fn))) { try { await pg.getOperatorList(); } catch (e) { } }
-        for (const it of tc.items) { if (!it.str || !it.transform) continue; const t = it.transform, h = Math.hypot(t[2], t[3]) || it.height || 10; if (!it.str.trim() && !(it.width > h * .2)) continue; const st = (it.fontName && styleOf(pg, it.fontName)) || { i: false, b: false }; its.push({ s: it.str, x: t[4], y: t[5], w: it.width || 0, h, i: st.i || (Math.abs(t[2]) > h * .1 && Math.abs(t[1]) < h * .05), b: st.b }); }
-        its.sort((a, b) => b.y - a.y || a.x - b.x);
-        const lines = [];
-        for (const it of its) {
-          const L = lines.find(l => Math.abs(l.y - it.y) < Math.min(l.h, it.h) * .5);
-          if (L) L.its.push(it); else lines.push({ y: it.y, h: it.h, its: [it] });
+        const pg = await pdf.getPage(i + 1), vp = pg.getViewport({ scale: 1 }), V = vp.transform, tc = await pg.getTextContent(); P.W = vp.width; P.H = vp.height;
+        const fns = [...new Set(tc.items.filter(it => it.str && it.str.trim()).map(it => it.fontName).filter(Boolean))];
+        let drew = false; if (fns.some(fn => !fonts.has(fn))) { try { await pg.getOperatorList(); drew = true; } catch (e) { } }
+        const st = new Map(); for (const fn of fns) st.set(fn, await fontOf(pg, fn));
+        for (const it of tc.items) {
+          if (!it.str || !it.transform) continue; const t = it.transform;
+          const a = V[0] * t[0] + V[2] * t[1], b = V[1] * t[0] + V[3] * t[1], c = V[0] * t[2] + V[2] * t[3], d = V[1] * t[2] + V[3] * t[3], x = V[0] * t[4] + V[2] * t[5] + V[4], y = V[1] * t[4] + V[3] * t[5] + V[5];
+          if (Math.abs(b) > Math.abs(a) * .2 || a < 0) continue;   // sideways text (watermarks, spines) isn't part of the reading
+          const h = Math.hypot(c, d) || it.height || 10, s = it.str.replace(/[\u0000-\u0008\u000b-\u001f\ufffd]|[\uf000-\uf8ff](?<![\uf0b7\uf0a7\uf076])/g, '').replace(/\t/g, ' ');
+          if (!s.trim()) { if (it.width > 0 && s) P.its.push({ sp: true, x, y, w: it.width, h }); continue; }
+          const f = st.get(it.fontName) || PLAIN;
+          P.its.push({ s, x, y, w: it.width || 0, h, i: f.i || Math.abs(c) > h * .1, b: f.b, m: f.m });
         }
-        for (const L of lines) {
-          L.its.sort((a, b) => a.x - b.x); let t = '', end = null; const rs = [];
-          for (const it of L.its) { let piece = it.s; if (end != null && it.x - end > L.h * .12 && !/\s$/.test(t) && !/^\s/.test(it.s)) piece = ' ' + piece; t += piece; end = it.x + it.w; const last = rs[rs.length - 1]; if (last && last.i === it.i && last.b === it.b) last.s += piece; else rs.push({ s: piece, i: it.i, b: it.b }); }
-          L.t = t.replace(/\s+/g, ' ').trim(); L.rs = rs; L.x0 = L.its[0].x; L.x1 = end; L.h = Math.max(...L.its.map(q => q.h));
-        }
-        pages[i] = lines.filter(l => l.t).sort((a, b) => b.y - a.y);
-      } catch (e) { pages[i] = []; }
+        if (drew) try { pg.cleanup(); } catch (e) { }   // (its pictures came along with the drawing list)
+      } catch (e) { if (stop()) return; console.warn('Text View: page ' + (i + 1), e); }
       done++; opt.onProgress && opt.onProgress(done, n);
     };
-    for (let i = 0; i < n; i += 6) await Promise.all(Array.from({ length: Math.min(6, n - i) }, (_, k) => one(i + k)));
-    // running heads and page numbers
-    const norm = t => t.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim(), seen = new Map();
-    for (const ls of pages) for (const l of [ls[0], ls[1], ls[ls.length - 1], ls[ls.length - 2]]) if (l) { const k = norm(l.t); seen.set(k, (seen.get(k) || 0) + 1); }
-    const runningHead = t => { const k = norm(t); return /^[#ivxlc.\s\-–—]*$/i.test(k) || (n > 6 && (seen.get(k) || 0) > n * .25); };
-    for (let i = 0; i < n; i++) { const ls = pages[i]; while (ls.length && runningHead(ls[0].t) && ls[0].t.length < 90) ls.shift(); while (ls.length && runningHead(ls[ls.length - 1].t) && ls[ls.length - 1].t.length < 90) ls.pop(); }
-    // the body text size and line step: the commonest
-    const hs = new Map(), steps = new Map();
-    for (const ls of pages) ls.forEach((l, j) => { const k = Math.round(l.h * 2) / 2; hs.set(k, (hs.get(k) || 0) + l.t.length); if (j) { const d = Math.round((ls[j - 1].y - l.y) * 2) / 2; if (d > 0) steps.set(d, (steps.get(d) || 0) + 1); } });
-    const body = [...hs].sort((a, b) => b[1] - a[1])[0]?.[0] || 10, step = [...steps].filter(([d]) => d >= body * .9).sort((a, b) => b[1] - a[1])[0]?.[0] || body * 1.25;
-    const blocks = [], toc = [], anchors = new Map(), pageBlock = new Array(n).fill(0);
-    let para = null, pruns = null;
-    const flush = () => { if (para) { const rs = pruns.map(r => Object.assign(run(r.s.replace(/\s+/g, ' ')), r.i ? { i: true } : {}, r.b ? { b: true } : {})).filter(r => r.s); if (rs.length) { rs[0].s = rs[0].s.replace(/^\s+/, ''); rs[rs.length - 1].s = rs[rs.length - 1].s.replace(/\s+$/, ''); } blocks.push({ t: 'p', runs: rs }); para = null; pruns = null; } };
-    const addRuns = (rs, glue) => { rs.forEach((r, k) => { const s2 = (k === 0 ? glue : '') + r.s, last = pruns[pruns.length - 1]; if (last && last.i === r.i && last.b === r.b) last.s += s2; else pruns.push({ s: s2, i: r.i, b: r.b }); }); };
-    for (let i = 0; i < n; i++) {
-      const ls = pages[i]; pageBlock[i] = blocks.length + (para ? 0 : 0);
-      if (para) pageBlock[i] = blocks.length;   // (a paragraph running on from the last page starts with it)
-      const left = Math.min(...ls.filter(l => Math.abs(l.h - body) < body * .2).map(l => l.x0), Infinity), right = Math.max(...ls.map(l => l.x1), -Infinity);
-      ls.forEach((l, j) => {
-        const big = l.h >= body * 1.25 && l.t.length < 90;
-        if (big) {
-          flush(); const prev = blocks[blocks.length - 1];
-          if (prev && prev.head && prev.near === i) { prev.runs[0].s += ' ' + l.t; return; }
-          const id = 'tv' + toc.length, huge = l.h >= body * 1.6;
-          if (huge && blocks.length) blocks.push({ t: 'pb' });
-          toc.push({ title: l.t, href: '#' + id, d: huge ? 0 : 1 }); anchors.set('#' + id, null);
-          blocks.push({ t: 'p', head: huge ? 'h2' : 'h3', sz: huge ? 1.3 : 1.1, b: true, al: 'c', runs: [run(l.t)], ids: [id], near: i }); return;
+    for (let i = 0; i < n; i += 6) { if (stop()) throw Object.assign(new Error('stopped'), { stopped: true }); await Promise.all(Array.from({ length: Math.min(6, n - i) }, (_, k) => read(i + k))); }
+    // the body text's size; and if nearly all of the book is bold or slanted, that's just its look
+    const hs = new Map(); let chars = 0, bc = 0, ic = 0;
+    for (const P of pages) for (const t of P.its) if (!t.sp) { const k = Math.round(t.h * 4) / 4, l = t.s.length; hs.set(k, (hs.get(k) || 0) + l); chars += l; if (t.b) bc += l; if (t.i) ic += l; }
+    if (!chars) throw Object.assign(new Error('no text in this PDF'), { notext: true });
+    const body = peak(hs, k => k * .06) || 10, em = body, tight = [...hs].reduce((s, [k, v]) => s + (Math.abs(k - body) <= .26 ? v : 0), 0) / [...hs].reduce((s, [k, v]) => s + (Math.abs(k - body) < body * .12 ? v : 0), 0);
+    const noisy = tight < .75, allB = bc > chars * .7, allI = ic > chars * .7;
+
+    /* ---- 2. rows ---- */
+    const words = new Map(), learn = t => { for (const w of t.toLowerCase().match(/[\p{L}][\p{L}’'-]*/gu) || []) words.set(w, (words.get(w) || 0) + 1); };
+    const finish = L => {
+      L.its.sort((a, b) => a.x - b.x); let t = '', end = null, gapMax = 0, gapAt = 0; const rs = [], xs = [], big = median(L.its.filter(q => !q.sup).map(q => q.h)) || L.h;
+      const solo = L.its.length > 4 && L.its.filter(q => q.s.trim().length === 1).length > L.its.length * .8, gs = solo ? L.its.slice(1).map((q, k) => q.x - L.its[k].x - L.its[k].w).filter(g => g > 0) : [], wide = solo ? Math.max(big * .12, median(gs) * 1.7) : big * .12;
+      for (const it of L.its) {
+        const g = end == null ? 0 : it.x - end; if (g > gapMax) { gapMax = g; gapAt = t.length; }
+        let s = it.s; if (end != null && !/\s$/.test(t) && !/^\s/.test(s) && (g > wide || (it.sb && g > big * .02))) s = ' ' + s;
+        xs.push([t.length + (s.length - it.s.length), it.x, it.w / Math.max(1, it.s.length)]); t += s; end = Math.max(end == null ? -1e9 : end, it.x + it.w);
+        const r = { s, i: it.i && !allI, b: it.b && !allB, m: it.m, sup: !!it.sup }, z = rs[rs.length - 1];
+        if (z && z.i === r.i && z.b === r.b && z.m === r.m && z.sup === r.sup) z.s += s; else rs.push(r);
+      }
+      // s p a c e d   o u t capitals
+      if (/^(?:\S ){4,}\S$|^(?:\S )+ (?:\S )*/.test(t.trim()) && t.trim().split(/\s+/).every(w => w.length < 2)) { const q = t.trim().split(/\s{2,}/).map(w => w.replace(/\s/g, '')).join(' '); if (q.length > 3) { rs.splice(0, rs.length, { ...rs[0], s: q }); t = q; } }
+      Object.assign(L, { t: t.replace(/\s+/g, ' ').trim(), rs, xs, x0: L.its[0].x, x1: end, h: big, gapMax, gapAt });
+      const vis = L.its.filter(q => !q.sup), len = vis.reduce((s, q) => s + q.s.trim().length, 0) || 1; L.bold = !allB && vis.reduce((s, q) => s + (q.b ? q.s.trim().length : 0), 0) > len * .85; L.ital = !allI && vis.reduce((s, q) => s + (q.i ? q.s.trim().length : 0), 0) > len * .85; L.mono = vis.reduce((s, q) => s + (q.m ? q.s.trim().length : 0), 0) > len * .7;
+      return L;
+    };
+    const group = its => {   // pieces → lines, big pieces first so small raised ones join the line they stand in
+      const rows = [], main = its.filter(t => !t.sp && t.h > body * .82), small = its.filter(t => !t.sp && t.h <= body * .82).sort((a, b) => a.y - b.y || a.x - b.x);
+      main.sort((a, b) => a.y - b.y || a.x - b.x);
+      const put = (it, k) => { for (let j = rows.length - 1; j >= 0 && j > rows.length - 40; j--) { const L = rows[j]; if (Math.abs(L.y - it.y) < Math.min(L.h, it.h) * k) { L.its.push(it); return true; } } return false; };
+      for (const it of main) if (!put(it, .5)) rows.push({ y: it.y, h: it.h, its: [it] });
+      for (const it of small) {
+        const L = rows.find(l => l.h > it.h * 1.15 && it.y > l.y - l.h * .8 && it.y < l.y + l.h * .3 && l.its.some(q => Math.abs(it.x - q.x - q.w) < l.h * .5 || Math.abs(q.x - it.x - it.w) < l.h * .5));
+        if (L) { if (it.y < L.y - L.h * .15 && it.s.trim().length < 5) it.sup = true; L.its.push(it); } else if (!put(it, .5)) rows.push({ y: it.y, h: it.h, its: [it] });
+      }
+      for (const s of its) if (s.sp) { const L = rows.find(l => Math.abs(l.y - s.y) < l.h * .3); if (L) { const nx = L.its.filter(q => q.x >= s.x + s.w * .3).sort((a, b) => a.x - b.x)[0]; if (nx) nx.sb = true; } }
+      return rows.map(finish).filter(l => l.t).sort((a, b) => a.y - b.y);
+    };
+    for (const P of pages) {
+      // bold faked by printing a word twice
+      const at = new Map(); P.its = P.its.filter(t => { if (t.sp) return true; const k = t.s + '|' + Math.round(t.y); const o = at.get(k); if (o && Math.abs(o.x - t.x) < t.h * .12) { o.b = true; return false; } at.set(k, t); return true; });
+      // a drop cap: one big letter with ordinary lines beside it
+      const isCap = t => !t.sp && t.h > body * 1.65 && /^[“"‘'«]?\p{L}$/u.test(t.s.trim()), caps = P.its.filter(isCap), rest = P.its.filter(t => !caps.includes(t));
+      P.rows = group(rest);
+      for (const c of caps) {
+        const by = P.rows.filter(l => l.h < c.h * .7 && l.y > c.y - c.h * .95 && l.y < c.y + body * .4 && l.x0 > c.x + c.w * .5 && l.x0 < c.x + c.w + body * 1.6);
+        if (by.length) { by.forEach(l => { l.beside = true; l.x0 = Math.min(l.x0, c.x); }); by[0].cap = c.s.trim(); } else P.its.big = P.rows.push(finish({ y: c.y, h: c.h, its: [c] }));
+      }
+      P.rows.sort((a, b) => a.y - b.y); for (const l of P.rows) learn(l.t.replace(/[-\u00ad]$/, ' ').replace(/\S+\s*$/, m => /[-\u00ad]$/.test(l.t) ? '' : m));
+    }
+    for (const P of pages) for (const l of P.rows) if (l.cap) {
+      const w = (l.t.match(/^[\p{L}’']+/u) || [''])[0], L = l.cap.replace(/[^\p{L}]/gu, ''), joined = words.get((L + w).toLowerCase()) || 0, split = /^[AIO]$/.test(L) && (words.get(w.toLowerCase()) || 0) > 0 && !joined;
+      const pre = l.cap + (split ? ' ' : ''); l.t = pre + l.t; l.rs[0].s = pre + l.rs[0].s.replace(/^\s+/, ''); l.xs.forEach(q => { q[0] += pre.length; });
+    }
+    // the commonest step from line to line
+    const steps = new Map();
+    for (const P of pages) P.rows.forEach((l, j) => { const p = P.rows[j - 1]; if (p && Math.abs(l.h - body) < body * .12 && Math.abs(p.h - body) < body * .12) { const d = Math.round((l.y - p.y) * 4) / 4; if (d > body * .85 && d < body * 3.2) steps.set(d, (steps.get(d) || 0) + 1); } });
+    const step = peak(steps, () => noisy ? .9 : .3) || body * 1.25;
+
+    /* ---- 3. edges: page numbers and running heads ---- */
+    const votes = new Map(), zone = { top: [], foot: [] };
+    pages.forEach((P, i) => {
+      for (const z of ['top', 'foot']) {
+        const R = z === 'top' ? P.rows : [...P.rows].reverse(), seen = zone[z][i] = [];
+        for (let j = 0; j < Math.min(4, R.length); j++) {
+          const l = R[j], nx = R[j + 1], away = z === 'top' ? l.y : P.H - l.y; if (away > P.H * .24) break;
+          const c = { l, at: away, key: headKey(l.t), nums: l.t.length < 110 ? pageNums(l.t) : [], gap: nx ? Math.abs(nx.y - l.y) : 1e3 };
+          c.apart = c.gap > step * 1.3 || l.h < body * .93 || (l.t.length > 3 && l.t === l.t.toUpperCase() && /\p{L}{3}/u.test(l.t)); seen.push(c);
+          for (const q of c.nums) { const k = q.k + (q.n - i); votes.set(k, (votes.get(k) || 0) + 1); }
         }
-        const p = j ? ls[j - 1] : null, gap = p ? p.y - l.y : 0;
-        const indent = isFinite(left) && l.x0 > left + body * .9, after = p && (gap > step * 1.45 || (p.x1 < right - body * 2.5 && /[.!?:"”’)]$/.test(p.t)));
-        if (para && (indent || after)) flush();
-        if (!para) { para = l.t; pruns = []; addRuns(l.rs, ''); return; }
-        if (/[A-Za-z]-$/.test(para) && /^[a-z]/.test(l.t)) { para = para.slice(0, -1) + l.t; const last = pruns[pruns.length - 1]; last.s = last.s.replace(/-\s*$/, ''); addRuns(l.rs.map((r, k) => k ? r : { ...r, s: r.s.replace(/^\s+/, '') }), ''); }
-        else { para += ' ' + l.t; addRuns(l.rs, ' '); }
+      }
+    });
+    const need = n < 6 ? 2 : 3, counts = (c, i) => c.nums.some(q => (votes.get(q.k + (q.n - i)) || 0) >= need);
+    for (const z of ['top', 'foot']) {
+      const Z = zone[z], same = noisy ? em * .8 : em * .45, bands = [];
+      const keys = new Map(); Z.forEach((cs, i) => cs.forEach(c => { if (c.key.length > 2) { let a = keys.get(c.key); if (!a) keys.set(c.key, a = []); a.push([i, c]); } }));
+      // the same words, at the same height, on several pages (a misread letter doesn't matter)
+      const often = [...keys].filter(([, a]) => a.length >= need);
+      const kinM = new Map(), kin = k => { let r = kinM.get(k); if (!r) kinM.set(k, r = often.filter(([q]) => q !== k && alike(q, k)).map(q => q[1])); return r; };
+      const like = (c, i) => { let near = 0, far = 0; const add = a => { for (const [p, o] of a) if (p !== i && Math.abs(o.at - c.at) < same) { far++; if (Math.abs(p - i) <= 14) near++; } }; const own = keys.get(c.key); if (own) add(own); if (c.key.length > 5) for (const a of kin(c.key)) add(a); return { near, far }; };
+      Z.forEach((cs, i) => cs.forEach(c => {
+        const alone = c.nums.some(q => q.alone); c.num = counts(c, i) && (alone || c.apart);
+        // "Chapter II" at the same height in every chapter isn't a running head, unless the pages around it say the very same
+        if (HEADWORD.test(c.l.t) && ORDINAL.test(c.l.t.replace(/^\w+\s*/, '')) || HEADWORD.test(c.l.t) && c.l.h > body * 1.1) c.run = (keys.get(c.key) || []).filter(([p, o]) => p !== i && Math.abs(p - i) < 4 && o.l.t === c.l.t && Math.abs(o.at - c.at) < same).length >= (n < 6 ? 1 : 2), c.num = c.num && c.run;
+        else if (c.key.length > 2 && c.l.t.length < 110) { const q = like(c, i); c.run = c.apart ? q.near + q.far >= need : q.near >= 5; } else c.run = false;
+        if ((c.num || c.run) && (c.apart || c.run)) bands.push([c.at, i]);
+      }));
+      // the strip where they sit: a chapter's name that only comes up once or twice is a running head too
+      const strip = c => { const p = new Set(); for (const [a, i] of bands) if (Math.abs(a - c.at) < same) p.add(i); return p.size; }, memo = new Map(), inStrip = c => { const k = Math.round(c.at * 2); if (!memo.has(k)) memo.set(k, strip(c)); return memo.get(k) >= Math.max(3, n * .12); };
+      Z.forEach((cs, i) => {
+        for (const c of cs) {   // from the edge inwards, stopping at the first line of the text itself
+          const l = c.l, title = l.h > body * 1.3 && !c.run, own = (c.num && !title) || c.run || (!title && c.apart && l.t.length < 110 && inStrip(c) && (c.gap > step * 1.3 || l.h < body * .93));
+          const lostNum = !own && inStrip(c) && l.t.length < 7 && c.gap > step * 1.15 && !/\p{L}{3}/u.test(l.t);
+          if (!own && !lostNum) break; l.edge = z;
+        }
       });
-      // a paragraph only runs on to the next page if it hadn't finished a sentence
-      if (para && /[.!?"”’]$/.test(para)) { const nx = pages[i + 1] && pages[i + 1][0]; if (!nx || nx.x0 > left + body * .9 || !isFinite(left)) flush(); }
+    }
+    for (const P of pages) P.rows = P.rows.filter(l => !l.edge);
+
+    /* ---- 4. shape ---- */
+    // two columns: a clear gutter down the middle with full lines on both sides
+    const columns = P => {
+      const rows = P.rows.filter(l => l.h < body * 1.2), none = P.rows.map(l => Object.assign(l, { col: 0 })); if (rows.length < 14) return none;
+      const x0 = Math.min(...rows.map(l => l.x0)), x1 = Math.max(...rows.map(l => l.x1)), w = x1 - x0; let best = null;
+      for (let g = x0 + w * .35; g < x0 + w * .65; g += 2) {
+        let L = 0, R = 0, cross = 0, lw = 0, rw = 0, a = x0, b = x1;
+        for (const l of rows) { const li = l.its.filter(t => t.x + t.w <= g + 1), ri = l.its.filter(t => t.x >= g - 1); if (li.length + ri.length < l.its.length) { cross++; continue; } const le = li.length ? Math.max(...li.map(t => t.x + t.w)) : null, rs = ri.length ? Math.min(...ri.map(t => t.x)) : null; if (le != null && rs != null && rs - le < body * .7) { cross++; continue; } if (le != null) { L++; lw += le - li[0].x; } if (rs != null) { R++; rw += Math.max(...ri.map(t => t.x + t.w)) - rs; } }
+        if (L > 8 && R > 8 && cross < (L + R) * .12 && lw / L > w * .28 && rw / R > w * .28 && (!best || cross < best.cross)) best = { g, cross };
+      }
+      if (!best) return none;
+      const out = [], g = best.g; let l1 = [], r1 = []; const flush = () => { out.push(...l1, ...r1); l1 = []; r1 = []; };
+      for (const l of P.rows) {
+        const li = l.its.filter(t => t.x + t.w <= g + 1), ri = l.its.filter(t => t.x >= g - 1), le = li.length ? Math.max(...li.map(t => t.x + t.w)) : null, rs = ri.length ? Math.min(...ri.map(t => t.x)) : null;
+        if (li.length + ri.length < l.its.length || (le != null && rs != null && rs - le < body * .7)) { flush(); l.col = 0; l.wide = true; out.push(l); continue; }
+        if (li.length) l1.push(Object.assign(ri.length ? finish({ y: l.y, h: l.h, its: li }) : l, { col: 1 })); if (ri.length) r1.push(Object.assign(li.length ? finish({ y: l.y, h: l.h, its: ri }) : l, { col: 2 }));
+      }
+      flush(); return out;
+    };
+    for (const P of pages) P.rows = columns(P);
+    // each page's text edges, checked against the pages like it (left and right pages can differ)
+    const frames = [], fit = (P, i) => {
+      const F = {}; for (const c of [0, 1, 2]) {
+        const rs = P.rows.filter(l => l.col === c && Math.abs(l.h - body) < body * .15); if (!rs.length) continue;
+        const tol = noisy ? 2.5 : 1.5, sup = Math.max(2, rs.length * .08), xs = rs.map(l => l.x0).sort((a, b) => a - b), xe = rs.map(l => l.x1).sort((a, b) => b - a);
+        const L = xs.find(x => xs.filter(q => q >= x - .1 && q <= x + tol * 2).length >= sup), R = xe.find(x => xe.filter(q => q <= x + .1 && q >= x - tol * 2).length >= Math.min(3, sup));
+        F[c] = { L: L == null ? null : median(xs.filter(q => q >= L - .1 && q < L + em * .35)), R: R == null ? xe[0] : median(xe.filter(q => q <= R + .1 && q > R - em * .35)), n: rs.length, x0: xs[0] };
+      }
+      return F;
+    };
+    pages.forEach((P, i) => { frames[i] = fit(P, i); });
+    const usual = {}; for (const c of [0, 1, 2]) for (const side of [0, 1]) { const fs = frames.filter((F, i) => i % 2 === side && F[c] && F[c].L != null && F[c].n > 7).map(F => F[c]); usual[c + '' + side] = fs.length ? { L: median(fs.map(f => f.L)), W: median(fs.map(f => f.R - f.L)) } : null; }
+    pages.forEach((P, i) => { for (const c of [0, 1, 2]) { const u = usual[c + '' + i % 2] || usual[c + '' + (1 - i % 2)], F = frames[i][c]; if (!u) continue; if (!F) { frames[i][c] = { L: u.L, R: u.L + u.W, n: 0 }; continue; } const same = F.L != null && Math.abs(F.L - u.L) < em * .8, moved = F.L != null && F.n > 5 && Math.abs(F.R - F.L - u.W) < em; if (!same && !moved && !(F.L != null && F.x0 < u.L - em * 1.5)) F.L = u.L; if (F.L == null) F.L = u.L; if (F.R < F.L + u.W * .96 || F.n < 4) F.R = F.L + u.W; } });
+    for (const F of frames) for (const c of [0, 1, 2]) if (F[c] && F[c].L == null) F[c].L = F[c].R - 200;
+    frames.forEach((F, i) => { if (F[1] && F[2] && pages[i].rows.some(l => l.col === 2)) F[0] = { L: F[1].L, R: F[2].R, n: 9 }; });   // (a line across both columns)
+    // how this book marks a new paragraph: how far it indents, or how much space it leaves
+    const inds = new Map(), gapsM = new Map(); let full = 0, all = 0, blankN = 0, paraN = 0;
+    pages.forEach((P, i) => P.rows.forEach((l, j) => {
+      const F = l.F = frames[i][l.col] || frames[i][0] || { L: l.x0, R: l.x1 }; l.pg = i; l.d = l.beside ? 0 : l.x0 - F.L; const p = P.rows[j - 1]; l.up = p && p.col === l.col ? l.y - p.y : null;
+      if (Math.abs(l.h - body) > body * .12) return; all++; if (F.R - l.x1 < em * (noisy ? .5 : .25)) full++;
+      const nx = P.rows[j + 1]; if (l.d > em * .5 && l.d < em * 4.5 && nx && nx.col === l.col && !nx.beside && nx.y - l.y < step * 1.2 && Math.abs(nx.x0 - F.L) < em * .4) { const k = Math.round(l.d * 2) / 2; inds.set(k, (inds.get(k) || 0) + 1); }
+      if (l.up != null) { paraN++; if (l.up > step * 1.2 && l.up < step * 2.6) { blankN++; const k = Math.round(l.up * 2) / 2; gapsM.set(k, (gapsM.get(k) || 0) + 1); } }
+    }));
+    const indN = [...inds.values()].reduce((a, b) => a + b, 0), PI = indN > Math.max(3, all * .03) ? peak(inds, () => noisy ? 2 : 1) : 0, just = full > all * .5, spaced = blankN > paraN * .07 && blankN > indN * .5 ? peak(gapsM, () => 1) : 0;
+    const eq = noisy ? em * .45 : em * .22;
+    // the PDF's own contents list, when it has one: the surest way to know a chapter's name
+    const marks = []; try {
+      const dig = async (its, d) => { for (const it of its || []) { if (marks.length > 600) return; let p = null; try { const ds = typeof it.dest === 'string' ? await pdf.getDestination(it.dest) : it.dest; if (ds && ds[0]) p = typeof ds[0] === 'object' ? await pdf.getPageIndex(ds[0]) : ds[0]; } catch (e) { } const title = String(it.title || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim(); if (p != null && p >= 0 && p < n && title) marks.push({ title, p, d, k: bare(title) }); if (d < 2) await dig(it.items, d + 1); } };
+      await dig(await pdf.getOutline(), 0);
+    } catch (e) { }
+    const markAt = new Map(); for (const m of marks) { if (!markAt.has(m.p)) markAt.set(m.p, []); markAt.get(m.p).push(m); }
+    const wordW = (l, one) => { const w = (l.t.match(/^\S+/) || [''])[0].length; return (l.x1 - l.x0) / Math.max(1, l.t.length) * (w + 1); };
+    const ends = (a, c, R) => R - a.x1 > wordW(c) + (just ? em * .55 : Math.max(em * 1.4, (R - a.F.L) * .1));   // it stopped although the next word would have fitted
+    const dots = /(?:\s?[.·…_]){4,}\s*(?:\d+|[ivxlc]+)?\s*$/i;
+    // a size of heading that nearly always comes first on its page is the chapters', however small
+    const hc = new Map(); for (const P of pages) P.rows.forEach((l, j) => { if (l.h > body * 1.18 && l.t.length < 130 && !noisy) { const k = Math.round(l.h * 2), a = hc.get(k) || [0, 0]; a[0]++; if (!j || P.rows[j - 1].h > body * 1.18) a[1]++; hc.set(k, a); } });
+    const chapH = new Set([...hc].filter(([, a]) => a[0] > 2 && a[1] > a[0] * .75).map(([k]) => k));
+    pages.forEach((P, i) => {
+      const rows = P.rows, tops = rows[0] ? rows[0].y : 0, here = markAt.get(i) || [];
+      // footnotes: small lines at the bottom, starting with a mark
+      let k = rows.length; while (k > 0 && rows[k - 1].h < body * .93 && !rows[k - 1].mono) k--;
+      if (k > 0 && k < rows.length && !noisy) { while (k < rows.length && !/^(?:[*†‡§¶]|\d{1,3}\b|[a-z]\b)/.test(rows[k].t)) k++; if (k < rows.length && rows[k].y > P.H * .4) for (let j = k; j < rows.length; j++) { rows[j].note = true; rows[j].noteNew = j === k || /^(?:[*†‡§¶]|\d{1,3}[^\d,])/.test(rows[j].t) && (rows[j].rs[0].sup || rows[j].its[0].h < rows[j].h * .85 || /^[*†‡§¶]/.test(rows[j].t) || /^\d/.test(rows[j].t) && rows[j].x0 > rows[k].x0 - 1); } }
+      // a printed contents page: its page numbers mean nothing here, so only the names stay
+      const lead = rows.filter(l => !l.note && (dots.test(l.t) || (/\s(?:\d+|[ivxlc]+)$/.test(l.t) && l.gapMax > em * 2.2 && l.F.R - l.x1 < em)));
+      if (lead.length >= 4 || (lead.length >= 2 && rows.length <= lead.length + 3)) for (const l of lead) { l.entry = true; const cut = l.t.replace(dots, '').replace(l.gapMax > em * 2.2 && !dots.test(l.t) ? /\s+(?:\d+|[ivxlc]+)$/ : /$^/, '').trim(); if (cut) { const nm = cut.match(/^([IVXL]+|\d+)(?=\p{Lu}\p{Ll}|A )/u); if (nm && l.rs[0].s.startsWith(nm[1])) l.rs[0].s = nm[1] + ' ' + l.rs[0].s.slice(nm[1].length); let left = cut.replace(/\s/g, '').length; const rs = []; for (const r of l.rs) { let o = ''; for (const ch of r.s) { if (left <= 0) break; o += ch; if (!/\s/.test(ch)) left--; } if (o) rs.push({ ...r, s: o }); } l.rs = rs; l.t = cut; } }
+      // headings
+      rows.forEach((l, j) => {
+        if (l.note || l.entry || l.mono || l.cap) return; const p = rows[j - 1], q = rows[j + 1], up = l.up == null ? 1e3 : l.up, dn = q && q.col === l.col ? q.y - l.y : 1e3, len = l.t.length, sep = !/[\p{L}\d]/u.test(l.t); if (sep) return;
+        const mid = Math.abs((l.x0 - l.F.L) - (l.F.R - l.x1)) < em * 1.1 && l.d > em * 1.5, air = up > step * 1.25, airy = air && dn > step * 1.25, first = !p || (p.head && up < step * 5);
+        const k = bare(l.t), named = here.find(m => m.k === k || (k.length > 3 && m.k.includes(k) && (l.h > body * 1.08 || l.bold || air || mid) && k.length > m.k.length * .3) || (m.k.length > 5 && k.includes(m.k) && k.length < m.k.length + 14));
+        const big = l.h > body * (noisy ? 1.4 : 1.18) && len < 130 && (l.h > body * 1.35 || air || first || p.head), word = HEADWORD.test(l.t) && len < 70 && !/[,;]$/.test(l.t) && (mid || first || airy) && (l.t.split(' ').length < 9) && (l.F.R - l.x1 > em * 2) && (ORDINAL.test(l.t.replace(/^\w+[\s.:–—-]*/, '').split(/[\s:.–—-]/)[0] || '') || l.t.split(' ').length < 4 || l.bold || l.t === l.t.toUpperCase());
+        const strong = l.bold && len < 90 && l.gapMax < em * 2.5 && (air || first) && !/[,;]$/.test(l.t) && (l.F.R - l.x1 > em * 1.5) && !(q && Math.abs(q.h - l.h) < .5 && q.bold !== l.bold && dn <= step * 1.05 && !PI && !spaced);
+        const named2 = p && p.head && up < step * 3.5 && (ORDINAL.test(p.t) || (HEADWORD.test(p.t) && ORDINAL.test(p.t.split(' ').pop()))) && len < 80 && dn > step * 1.25 && (mid || Math.abs(l.x0 - p.x0) < em) && l.F.R - l.x1 > em * 1.5;   // (the chapter's name under its number)
+        const lone = ORDINAL.test(l.t) && mid && (first || airy) && l.t.length < 16, capsLine = len > 3 && len < 60 && l.t === l.t.toUpperCase() && /\p{Lu}{3}/u.test(l.t) && mid && (first || airy);
+        if (!(named || big || word || strong || lone || capsLine || named2)) return;
+        if (/^[*•\s]+$/.test(l.t)) return;
+        l.head = true; l.lvl = (named && named.d === 0) || l.h > body * 1.55 || word || named2 && p.lvl === 0 || big && chapH.has(Math.round(l.h * 2)) || ((lone || capsLine) && first) ? 0 : 1; l.mark = named || null; l.first = first && (j === 0 || rows[0].head);
+      });
+      void tops;
+      // lists
+      rows.forEach((l, j) => {
+        if (l.head || l.note || l.entry || l.mono) return; const m = l.t.match(/^(\S{1,5})\s+\S/); if (!m) return;
+        const dot = BULLET.test(m[1]) && m[1] !== 'o' || (m[1] === 'o' && l.gapMax > em * .5 && l.gapAt < 3), num = MARK.test(m[1]); if (!dot && !num) return;
+        const at = l.t.indexOf(' ') + 1, g = [...l.xs].reverse().find(q => q[0] <= at) || l.xs[0], tx = g[1] + (at - g[0]) * g[2], q = rows[j + 1], p = rows[j - 1];
+        const hang = q && q.col === l.col && !q.head && q.x0 > l.x0 + em * .55 && Math.abs(q.x0 - tx) < em * .8, sib = x => x && x.col === l.col && Math.abs(x.x0 - l.x0) < em * .9 && (BULLET.test(x.t.split(' ')[0]) || MARK.test(x.t.split(' ')[0]));
+        if (dot || hang || sib(q) || sib(p) || (p && p.itemX && Math.abs(p.itemX - tx) < em * .8)) { l.item = dot ? '•' : m[1]; l.itemX = tx; l.cutN = m[1].length; l.kind = null; }
+      });
+      // the last item of a numbered list has nothing after it to go by
+      let li = null; rows.forEach(l => { if (l.item) li = l; else if (li && !l.head && l.col === li.col && Math.abs(l.x0 - li.x0) < em * .9) { const a = (li.t.match(/^\(?(\d+)[.)]/) || [])[1], m = l.t.match(/^(\(?(\d+)[.)])\s+\S/); if (a && m && +m[2] === +a + 1) { l.item = m[1]; l.itemX = li.itemX; l.cutN = m[1].length; l.kind = null; li = l; } } });
+      let ix = null; rows.forEach(l => { if (l.item) { ix = l; l.its0 = l; } else if (ix && !l.head && !l.note && Math.abs(l.x0 - ix.itemX) < em * .8 && l.up != null && l.up < step * 1.35) { l.kind = null; l.under = ix; } else ix = null; });
+      // runs of lines set in from the edge: a quote, verse, or something centered or on the right
+      for (let j = 0; j < rows.length;) {
+        const l = rows[j], F = l.F, plain = x => !x.head && !x.note && !x.entry && !x.mono && !x.item && !x.under; if (!plain(l) || l.d < em * .75) { j++; continue; }
+        let e = j + 1; while (e < rows.length && plain(rows[e]) && rows[e].col === l.col && rows[e].d >= em * .75 && rows[e].up < step * 1.35) e++;
+        const run = rows.slice(j, e), W = F.R - F.L, off = x => (x.x0 - F.L) - (F.R - x.x1), x0s = run.map(x => x.x0), spread = Math.max(...x0s) - Math.min(...x0s), xR = Math.max(...run.map(x => x.x1)), dmin = Math.min(...run.map(x => x.d));
+        const midAll = run.every(x => Math.abs(off(x)) < em * .7 + (noisy ? 2 : 0)), deep = PI ? Math.abs(dmin - PI) > Math.max(eq, em * .3) : true;
+        if (midAll && (run.length > 1 ? spread > em * .4 || run.every(x => x.x1 - x.x0 < W * .5) && dmin > em * 4 : (l.d > Math.max(PI + em * 1.8, em * 3) || !/[\p{L}\d]/u.test(l.t) || (l.d > Math.max(PI + em * .6, em * 2) && Math.abs(off(l)) < em * .3 && j > 0 && j < rows.length - 1)))) run.forEach(x => { x.kind = 'c'; });
+        else if (run.every(x => F.R - x.x1 < em * .4 && x.d > W * .35)) run.forEach(x => { x.kind = 'r'; });
+        else {
+          // the same indent as any paragraph, reaching the right edge: just short paragraphs one after another (talk)
+          const ruled = run.filter(x => xR - x.x1 < eq).length, narrow = F.R - xR > em * .75, apart = (run[0].up == null || run[0].up > step * 1.12) && (e >= rows.length || rows[e].up == null || rows[e].up > step * 1.12);
+          let brk = 0; for (let q = 1; q < run.length; q++) if (ends(run[q - 1], run[q], F.R)) brk++;
+          const talk = run.filter(x => /[.!?”’"')\]]$/.test(x.t)).length > run.length * .6;
+          const caps = run.filter(x => /^[^\p{L}\d]*\p{Lu}/u.test(x.t)).length, turned = (x, k) => k > 0 && /^\p{Ll}/u.test(x.t) && xR - run[k - 1].x1 < em * 1.6 && x.x1 - x.x0 < W * .45, sung = run.length > 2 && run.every((x, k) => /^[^\p{L}\d]*\p{Lu}/u.test(x.t) || turned(x, k)) && caps > run.length * .6 && !talk && brk >= Math.max(1, (run.length - 1) * .3) && (deep || apart);
+          const verse = sung || run.length > 2 && brk >= (run.length - 1) * .75 && (deep || (apart && !talk)) && run.every(x => x.x1 - x.x0 < W * .88);
+          // one odd line set in between plain ones isn't a quote
+          const quote = run.length > 1 && (verse || (narrow && (deep || (ruled > 1 && !talk)) && (ruled > 1 || apart || !just) && (deep || apart)) || (deep && dmin > em * .9 && run.filter(x => Math.abs(x.d - dmin) < eq).length >= Math.max(2, run.length * .4) && !(PI && run.every(x => x.d > PI - eq && x.d < PI + eq))));
+          if (quote || (run.length === 1 && l.d > Math.max(em * 2.6, PI + em * 1.2))) run.forEach(x => { x.kind = 'q'; x.QL = F.L + dmin; x.QR = narrow ? Math.max(xR, F.R - dmin * 1.05) : F.R; x.verse = verse; x.turned = verse && turned(x, run.indexOf(x)); });
+        }
+        j = e;
+      }
+    });
+
+    // a line of verse or a quote cut off from the rest by the page's edge; and a line of code that's just the end of a sentence
+    const qd = new Map(); for (const P of pages) for (const l of P.rows) if (l.kind === 'q') { const k = Math.round(l.d * 2) / 2; qd.set(k, (qd.get(k) || 0) + 1); }
+    const QI = qd.size ? peak(qd, () => 1) : 0;
+    pages.forEach((P, i) => P.rows.forEach((l, j) => {
+      const p = P.rows[j - 1], q = P.rows[j + 1];
+      if (l.mono && p && !p.mono && !p.head && l.up != null && l.up < step * 1.2 && l.d < em * .4 && !ends(p, l, l.F.R) && !(q && q.mono && q.up < step * 1.2)) l.mono = false;
+      if (l.kind || l.head || l.note || l.item || l.under || l.entry || l.mono || !QI || Math.abs(l.d - QI) > eq * 1.5 || Math.abs(QI - PI) < em * .3) return;
+      const o = !p ? (pages[i - 1] || { rows: [] }).rows.filter(x => !x.note).pop() : !q || q.note ? (pages[i + 1] || { rows: [] }).rows[0] : null; if (!o || (o.kind !== 'q' && Math.abs(o.d - QI) > eq * 1.5)) return;
+      l.kind = 'q'; l.QL = l.F.L + QI; l.QR = o.QR ? o.QR - o.F.R + l.F.R : l.F.R; l.verse = !!o.verse || l.F.R - l.x1 > em * 2;
+    }));
+
+    /* ---- 5. join ---- */
+    const blocks = [], toc = [], anchors = new Map(), pageBlock = new Array(n).fill(0), pageOff = new Array(n).fill(0), started = new Array(n).fill(null); let cur = null, notes = [], after = false;
+    const put = (b, pg) => { if (started[pg] == null) started[pg] = blocks.length; b.pg = pg; blocks.push(b); };
+    const clean = rs => {
+      const out = []; for (const r of rs) { if (r.br) { while (out.length && !out[out.length - 1].br && !(out[out.length - 1].s = out[out.length - 1].s.replace(/\s+$/, ''))) out.pop(); out.push({ br: true, s: '', ...(r.ind ? { ind: r.ind } : {}) }); continue; } let s = r.s.replace(/\s+/g, ' '); const z = out[out.length - 1]; if ((!z || z.br || /\s$/.test(z.s)) && /^\s/.test(s)) s = s.slice(1); if (!s) continue; const o = run(s); if (r.i) o.i = true; if (r.b) o.b = true; if (r.m) o.m = true; if (r.sup) o.sup = true; if (r.sz) o.sz = r.sz; out.push(o); }
+      // a space beside fixed-width words belongs to the ordinary ones (its own is too wide)
+      for (let k = 0; k < out.length; k++) if (out[k].m) { const p = out[k - 1], q = out[k + 1]; if (p && !p.br && !p.m && /^\s/.test(out[k].s)) { out[k].s = out[k].s.slice(1); if (!/\s$/.test(p.s)) p.s += ' '; } if (q && !q.br && !q.m && /\s$/.test(out[k].s)) { out[k].s = out[k].s.replace(/\s+$/, ''); if (!/^\s/.test(q.s)) q.s = ' ' + q.s; } }
+      while (out.length && (out[out.length - 1].br || !out[out.length - 1].s.trim())) out.pop(); if (out.length) { const z = out[out.length - 1]; z.s = z.s.replace(/\s+$/, ''); } return out;
+    };
+    const flush = () => {
+      if (cur) { const { rs, pg, last, ...b } = cur; b.t = 'p'; b.runs = clean(rs); void last; if (b.runs.length) put(b, pg); cur = null; }
+      if (notes.length) { const ns = notes; notes = []; ns.forEach((x, k) => { const r = clean(x.rs); if (r.length) put({ t: 'p', sz: .82, ml: .9, ind: 0, gap: k ? .2 : .55, note: true, runs: r }, x.pg); }); after = true; }
+    };
+    const strip = (rs, k) => rs.map(r => { if (k <= 0) return r; const c = Math.min(k, r.s.length); k -= c; return { ...r, s: r.s.slice(c) }; }).filter(r => r.s);
+    // words split at a line's end: "won-/derful" is mended, "well-/known" keeps its hyphen if the book writes it that way elsewhere
+    const glue = (rs, l, src) => {
+      const z = rs[rs.length - 1], more = (src || l.rs).map(r => ({ ...r })); if (!z || z.br) { rs.push(...more); return; } more[0].s = more[0].s.replace(/^\s+/, '');
+      const tail = rs.map(r => r.br ? ' ' : r.s).join('').slice(-60), a = tail.match(/([\p{L}’']+(?:-[\p{L}’']+)*)([-\u00ad‐])\s*$/u), b = more.map(r => r.s).join('').match(/^[\p{L}’']+/u);
+      if (a && b) {
+        const w1 = a[1].toLowerCase(), w2 = b[0].toLowerCase(), one = words.get((w1 + w2)) || 0, two = words.get(w1 + '-' + w2) || 0, name = /^\p{Lu}/u.test(b[0]) && !/^\p{Lu}+$/u.test(a[1]);
+        const keep = a[2] !== '\u00ad' && (two > one || name || (!one && !two && (a[1].includes('-') && (words.get(w2) || 0) > 1 || (Math.min(w1.length, w2.length) > 2 && w1.length + w2.length > 7 && (words.get(w1) || 0) > 1 && (words.get(w2) || 0) > 1 && !JOINS.test(w1) && !JOINS.test(w2))))); z.s = z.s.replace(/[-\u00ad‐]\s*$/, keep ? '-' : '');
+      } else if (!/[—–\/]\s*$/.test(z.s) || !/^\p{Ll}/u.test(more[0].s)) more[0].s = ' ' + more[0].s;
+      const f = more[0]; if (z.i === f.i && z.b === f.b && z.m === f.m && z.sup === f.sup) { z.s += f.s; more.shift(); } rs.push(...more);
+    };
+    const sizeOf = l => { const k = l.h / body; return noisy || Math.abs(k - 1) < .07 ? 1 : k < 1 ? Math.max(.8, Math.round(k * 20) / 20) : Math.min(1.12, Math.round(k * 20) / 20); };
+    let lastHead = null;
+    for (let i = 0; i < n; i++) {
+      pageBlock[i] = blocks.length; pageOff[i] = cur ? clean(cur.rs).reduce((s, r) => s + (r.s || '').length, 0) + 1 : 0;
+      const rows = pages[i].rows; let prev = null;
+      for (let j = 0; j < rows.length; j++) {
+        const l = rows[j], up = l.up;
+        if (l.note) { const z = notes[notes.length - 1]; if (l.noteNew || !z || z.pg !== i) { const rs = l.rs.map(r => ({ ...r })); if (rs[0].sup && rs[1]) rs[1].s = ' ' + rs[1].s; notes.push({ rs, pg: i }); } else glue(z.rs, l); continue; }
+        if (l.head) {
+          const near = lastHead && lastHead.pg === i && prev === lastHead.l && (up == null || up < Math.max(step, l.h * 1.3) * 3.4);
+          if (near && lastHead.b.runs.length < 9 && !(ORDINAL.test(l.t) && !HEADWORD.test(lastHead.title)) && !(lastHead.lvl === 1 && l.lvl === 0)) {   // a title over two lines, or a number and then a name
+            const H = lastHead, wrap = Math.abs(l.h - H.l.h) < H.l.h * .06 && l.bold === H.l.bold && l.ital === H.l.ital && !ORDINAL.test(H.l.t) && !(HEADWORD.test(H.l.t) && ORDINAL.test(H.l.t.split(' ').pop()));
+            const top = Math.max(H.h, l.h); if (wrap) glue(H.rs, l); else H.rs.push({ br: true }, ...l.rs.map(r => ({ ...r })));
+            H.parts.push([l.h, wrap]); H.h = top; H.title += (wrap ? (/-$/.test(H.title) ? '' : ' ') : ORDINAL.test(H.title) || /\b(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[.:]?$/i.test(H.title) ? ': ' : ' ') + l.t; H.title = H.title.replace(/[.:]:/, ':'); H.l = l; H.lvl = Math.min(H.lvl, l.lvl);
+            // smaller lines of a title stay smaller
+            if (H.b.b && !l.bold && (H.l0.bold || l.h > H.h0 * 1.15 && l.h > body * 1.25)) delete H.b.b;   // (as bold as its main line)
+            let m = 0; const sizes = H.lineH = (H.lineH || [H.h0]); if (!wrap) sizes.push(l.h); const rr = H.rs.map(r => { if (r.br) { m++; return r; } return { ...r, sz: Math.max(.66, Math.min(1, (sizes[m] || top) / top)) }; }); H.b.runs = clean(rr); H.b.sz = H.lvl ? 1.12 : top > body * 1.3 ? 1.36 : 1.2; if (H.t) H.t.title = H.title; prev = l; continue;
+          }
+          flush(); const H = { l, l0: l, pg: i, h: l.h, h0: l.h, lvl: l.lvl, rs: l.rs.map(r => ({ ...r })), title: l.t, parts: [[l.h]] };
+          if (l.first && blocks.length && l.lvl === 0 && blocks[blocks.length - 1].t !== 'pb') put({ t: 'pb' }, i);
+          const mid = l.d > em * 1.2 && Math.abs((l.x0 - l.F.L) - (l.F.R - l.x1)) < em * 1.6, right = !mid && l.d > em * 4 && l.F.R - l.x1 < em;
+          const id = 'tv' + blocks.length; H.b = { t: 'p', head: l.lvl ? 'h3' : 'h2', sz: l.lvl ? 1.12 : l.h > body * 1.3 ? 1.36 : 1.2, al: mid ? 'c' : right ? 'r' : 'l', runs: clean(H.rs), ids: [id] }; if (l.bold || (!l.ital && l.h < body * 1.25) || l.lvl) H.b.b = true;
+          put(H.b, i); H.t = { title: l.t, href: '#' + id, d: l.lvl ? 1 : 0, p: i }; toc.push(H.t); lastHead = H; prev = l; after = true; continue;
+        }
+        lastHead = null;
+        const gap = up != null && prev ? up : null, blank = gap != null && gap > (spaced ? Math.min(spaced * .93, step * 1.4) : step * 1.4), sz = sizeOf(l), a = cur && cur.last, kind = l.item ? 'li' : l.under ? 'li' : l.kind || (l.mono ? 'm' : l.entry ? 'e' : 'p');
+        const room = (x, R) => a && ends(x, l, R);
+        if (cur) {
+          let same = cur.k === kind && !l.item && (!blank || (kind === 'm' && gap < step * 2.6)) && !l.cap && Math.abs(cur.z - sz) < .08, brk = false;
+          if (same) {
+            if (kind === 'p') {
+              const ind = l.d > (PI ? Math.min(PI * .6, em * .9) : em * .8) && !(a.beside && !l.beside), short = room(a, a.F.R);
+              if (ind) same = false; else if (short) { if (PI || spaced) { if (/[.!?:;"”’»…)]$/.test(a.t) && !(cur.lines > 0)) same = false; else { brk = true; cur.lines = (cur.lines || 0) + 1; } } else same = false; }
+              if (same && a.bold !== l.bold && a.bold && short) same = false;
+              if (same && (a.gapMax > em * 2.5 && l.gapMax > em * 2.5)) brk = true;
+            } else if (kind === 'q') {
+              if (Math.abs(cur.QL - l.QL + a.F.L - l.F.L) > em * .9 && a.pg === l.pg) same = false;
+              else if (l.verse || cur.vs) brk = !l.turned; else if (l.x0 - l.QL > em * .8) same = false; else if (room(a, a.QR)) brk = true;
+            } else if (kind === 'c' || kind === 'r') { if (a.pg !== l.pg) same = false; else brk = !(a.x1 - a.x0 > (a.F.R - a.F.L) * .86); }
+            else if (kind === 'm') brk = true; else if (kind === 'e') same = false; else if (kind === 'li') same = !!l.under && l.under === cur.item;
+          }
+          // a paragraph that runs on over the page
+          if (!same && !blank && cur.k === 'li' && !l.item && prev == null && Math.abs(l.x0 - l.F.L - cur.ix) < em * .8 && !room(a, a.F.R)) same = true;
+          if (same) { const lead = kind === 'q' ? l.x0 - l.QL : kind === 'm' ? l.x0 - cur.mx : 0; if (brk) { cur.rs.push({ br: true, ind: lead > em * .3 ? Math.min(8, Math.round(lead / em * 10) / 10) : 0 }, ...l.rs.map(r => ({ ...r }))); if (kind === 'p') cur.al = 'l'; } else glue(cur.rs, l); cur.last = l; prev = l; continue; }
+        }
+        const was = cur && cur.k, block = kind !== was; flush();
+        const more = gap != null && gap > (spaced || step) * 1.55, ind = kind === 'p' && !l.cap && l.d > em * .45;
+        cur = { k: kind, pg: i, last: l, rs: l.rs.map(r => ({ ...r })), z: sz }; if (sz !== 1) cur.sz = sz;
+        if (kind === 'p') { cur.ind = ind ? 1.3 : 0; if (spaced && !ind) cur.gap = more ? 1.2 : .6; else if (more) cur.gap = 1.1; else if (after === 'set') cur.gap = .55; }
+        else if (kind === 'q') { cur.QL = l.QL; cur.vs = l.verse; cur.ml = Math.max(1, Math.min(3.2, (l.QL - l.F.L) / em)); cur.ind = l.x0 - l.QL > em * .4 && !l.verse ? 1.2 : 0; cur.gap = was === 'q' && !blank ? 0 : .6; if (l.verse) { cur.al = 'l'; cur.verse = true; if (l.x0 - l.QL > em * .3) cur.ind = Math.min(6, (l.x0 - l.QL) / em); } else cur.mr = l.F.R - l.QR > em * .7 ? Math.min(2.4, (l.F.R - l.QR) / em) : 0; }
+        else if (kind === 'c' || kind === 'r') { cur.al = kind; cur.gap = !/[\p{L}\d]/u.test(l.t) ? .8 : was === kind && !blank ? 0 : .6; cur.ind = 0; }
+        else if (kind === 'm') { cur.al = 'l'; cur.gap = .6; cur.ind = 0; cur.mx = Math.min(l.x0, ...rows.slice(j, j + 12).filter(x => x.mono).map(x => x.x0)); cur.verse = true; const ld = l.x0 - cur.mx; if (ld > em * .3) cur.ind = Math.min(8, ld / em); cur.sz = .86; }
+        else if (kind === 'e') { cur.al = 'l'; cur.gap = .25; cur.ind = 0; if (l.d > em * .6) cur.ml = Math.min(4, l.d / em); }
+        else if (l.item) { cur.item = l; cur.ix = l.itemX - l.F.L; cur.bullet = l.item; cur.ml = Math.max(1.7, Math.min(5, (l.itemX - l.F.L) / em)) + (l.item.length > 3 ? .5 : 0); cur.gap = was === 'li' ? .25 : .5; cur.rs = strip(cur.rs.map((r, q) => q ? r : { ...r, s: r.s.replace(/^\s+/, '') }), l.cutN); }
+        else { cur.ind = 0; cur.gap = .3; }
+        if (!cur.al && (!just || (cur.ml || 0) + (cur.mr || 0) > 3)) cur.al = 'l';   // (an even right edge only if the book has one, and not in narrow quotes)
+        after = kind === 'p' ? false : 'set'; void block; prev = l;
+      }
+      // over the page: does the paragraph run on?
+      if (cur) {
+        const a = cur.last; let q = null; for (let k = i + 1; k < n && !q; k++) q = pages[k].rows.find(x => !x.note); if (!q || q.head || q.item || q.cap || q.entry) flush();
+        else if (cur.k === 'p') { const ind = q.d > (PI ? Math.min(PI * .6, em * .9) : em * .8); const stop = /[.!?…]["”’')\]]*$/.test(a.t), fresh = stop && /^[\p{Lu}\d“"‘']/u.test(q.t) && (a.F.R - a.x1 > wordW(q) + em * .3 || (!PI && spaced && /^[“"‘]/.test(q.t))); if (ind || q.kind || q.mono || fresh || ends(a, q, a.F.R)) { if (cur && !(notes.length && !1)) flush(); } }
+      }
     }
     flush();
-    for (const b of blocks) delete b.near;
-    for (let i = 0; i < n; i++) pageBlock[i] = Math.min(pageBlock[i], Math.max(0, blocks.length - 1));
+    // the contents list: the PDF's own if it has one, otherwise the headings
+    let list = toc.filter((t, k) => !(t.p === 0 && bare(t.title) === bare(opt.title || '')));
+    if (marks.length > 1) {
+      list = marks.map((m, k) => { const from = started[m.p] != null ? started[m.p] : pageBlock[m.p]; let at = -1; for (let b = from; b < blocks.length && blocks[b].pg <= m.p; b++) { const B = blocks[b]; if (!B.head) continue; const t = bare(B.runs.map(r => r.s || '').join('')); if (t && (t === m.k || t.includes(m.k) || m.k.includes(t) && t.length > m.k.length * .3)) { at = b; break; } } if (at < 0) at = Math.min(from, blocks.length - 1); const B = blocks[at], id = 'tm' + k; (B.ids = B.ids || []).push(id); return { title: m.title, href: '#' + id, d: m.d }; });
+    }
+    for (const b of blocks) { for (const k of ['k', 'z', 'QL', 'vs', 'item', 'ix', 'lines', 'mx', 'pg', 'note']) delete b[k]; if (b.ids) b.ids.forEach(id => anchors.set('#' + id, null)); }
+    for (let i = 0; i < n; i++) if (pageBlock[i] > blocks.length - 1) { pageBlock[i] = Math.max(0, blocks.length - 1); pageOff[i] = 0; }
     if (!blocks.some(b => b.runs && b.runs.some(r => /\S/.test(r.s)))) throw Object.assign(new Error('no text in this PDF'), { notext: true });
-    return { title: opt.title || 'Untitled', author: opt.author || '', blocks, toc, anchors, images: new Map(), pageBlock };
+    return { title: opt.title || 'Untitled', author: opt.author || '', blocks, toc: list.map(t => ({ title: t.title, href: t.href, d: t.d })), anchors, images: new Map(), pageBlock, pageOff, whole: true, ver: TV_VER };
+  }
+  // finds a passage again in other text, going by letters and digits only (line breaks, hyphens and spaces differ between a
+  // PDF page and Text View). Returns [start, end] in `text`, the place nearest to `near`; a long one is found by its two ends
+  const LET = /[\p{L}\d]/u, squash = s => { const out = [], at = []; s = s.toLowerCase(); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if ((c > 96 && c < 123) || (c > 47 && c < 58) || (c > 127 && LET.test(s[i]))) { out.push(s[i]); at.push(i); } } return { s: out.join(''), at }; };
+  let sqT = null, sqV = null;
+  function find(text, what, near = 0) {
+    const q = squash(what || '').s; if (q.length < 2) return null; if (sqT !== text) { sqV = squash(text); sqT = text; } const S = sqV;
+    let lo = 0, hi = S.at.length; while (lo < hi) { const m = (lo + hi) >> 1; if (S.at[m] < near) lo = m + 1; else hi = m; }
+    const close = (w, from) => { const a = S.s.indexOf(w, from), b = S.s.lastIndexOf(w, from); return a < 0 ? b : b < 0 ? a : a - from <= from - b ? a : b; };
+    let a = close(q, lo), z = a + q.length - 1;
+    if (a < 0) { if (q.length < 24) return null; a = close(q.slice(0, 16), lo); if (a < 0) return null; const e = S.s.indexOf(q.slice(-16), a); if (e < 0 || e - a > q.length * 1.6 + 60) return null; z = e + 15; }
+    return [S.at[a], S.at[z] + 1];
   }
   function fromModel(model, opt) { return reflowDoc(model, opt); }
   async function open(buf, fmt, opt = {}) {
@@ -1162,5 +1496,5 @@
   // A second layout of the same book with older settings, to carry positions across a text-size change
   function relayout(doc, opt) { return reflowDoc(doc.model, opt); }
 
-  window.Books = { formatOf, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
+  window.Books = { TV_VER, find, formatOf, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
 })();

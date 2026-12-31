@@ -3,7 +3,7 @@
 const Repair=(()=>{
   const NAME='Cornelius';
   /* ---------- what's wrong with it ---------- */
-  const tornN=b=>Object.keys(b.damage?.torn||{}).length;
+  const tornN=b=>Object.keys(b.damage?.torn||{}).length+Object.keys(b.damage?.tvTorn||{}).length;   // (pages torn out in Text View count too)
   function kinds(b){
     const d=b.damage||{},o=[];
     if(isAshes(b))return[['ash',1]];if(isEaten(b))return[['eaten',1]];

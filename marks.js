@@ -104,7 +104,7 @@ const Marks={
   // the highlight you've just made: the bar under it works on that one for a few seconds
   showLast(a){this.last=a;const b=$('#selbar');b.classList.add('last');b.querySelectorAll('[data-hc]').forEach(d=>d.classList.toggle('on',d.dataset.hc===a.color));b.hidden=false;$('#markbar').hidden=true;clearTimeout(this.lt);this.lt=setTimeout(()=>this.unlast(),5000);updateFin();},
   unlast(){clearTimeout(this.lt);if(!this.last)return;this.last=null;const b=$('#selbar');b.classList.remove('last');b.hidden=true;$('#markbar').hidden=!this.on;updateFin();},
-  async recolor(c){const a=this.last;if(!a)return;a.color=c;await DB.put('annots',a);redrawMarks(a);SET.hlColor=c;saveSettings();this.showLast(a);},
+  async recolor(c){const a=this.last;if(!a)return;a.color=c;await putAnnot(a);redrawMarks(a);SET.hlColor=c;saveSettings();this.showLast(a);},
   async unmark(){const a=this.last;if(!a)return;this.unlast();await delAnnot(a);redrawMarks(a);toast('Highlight removed',{ms:1400});},
   touch(kind,p,u,v){
     if(this.tool==='note'&&this.on)return;   // (placing notes: only taps count)
@@ -157,7 +157,7 @@ const Marks={
   async undo(){
     const u=R.undo.pop();if(!u)return toast('Nothing to undo',{ms:1000});
     if(u.add){await delAnnot(u.add);Fireside.refreshPages([u.add.page]);}
-    if(u.del){R.annots.push(u.del);await DB.put('annots',u.del);Fireside.refreshPages([u.del.page]);}
+    if(u.del){R.annots.push(u.del);await putAnnot(u.del);Fireside.refreshPages([u.del.page]);}
   },
   // a tap on the page. True if it was for a highlight
   tap(p,u,v,x,y){

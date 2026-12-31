@@ -118,7 +118,7 @@ const Stats=(()=>{
   // how long the rest of this book should take, from your own pace in it (once there's enough to go on)
   function timeLeft(b){
     let s=0,p=0;for(const x of S)if(x.bookId===b.id&&x.pages!=null){s+=x.seconds||0;p+=x.pages;}
-    if(p<10||!b.pages)return'';const left=(b.pages-(b.lastPage||0)-1)*s/p;return left>60?minT(Math.max(60,left)):'';
+    if(p<10||!b.pages)return'';const left=(b.tv&&b.tvPages?b.tvPages-(b.tvPage||0)-1:b.pages-(b.lastPage||0)-1)*s/p;return left>60?minT(Math.max(60,left)):'';
   }
   function rangeData(){
     const t=key(),d=day(t);let bars,prev,name,a,b;

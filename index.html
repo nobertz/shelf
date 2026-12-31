@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=100">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=101">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -714,16 +714,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=100"></script>
-<script src="voice.js?v=100"></script>
-<script src="books.js?v=100"></script>
-<script src="stats.js?v=100"></script>
-<script src="repair.js?v=100"></script>
-<script src="arrange.js?v=100"></script>
-<script src="margins.js?v=100"></script>
-<script src="marks.js?v=100"></script>
-<script src="backup.js?v=100"></script>
-<script src="lib3d.js?v=100" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=101"></script>
+<script src="voice.js?v=101"></script>
+<script src="books.js?v=101"></script>
+<script src="stats.js?v=101"></script>
+<script src="repair.js?v=101"></script>
+<script src="arrange.js?v=101"></script>
+<script src="margins.js?v=101"></script>
+<script src="marks.js?v=101"></script>
+<script src="backup.js?v=101"></script>
+<script src="lib3d.js?v=101" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1171,12 +1171,13 @@ async function sharePdf(b){
   if(navigator.canShare&&navigator.canShare({files:[file]}))doShare({files:[file],title:b.title},()=>download(file,file.name));
   else download(file,file.name);
 }
+const markPage=a=>a.tv?a.pdfPage||0:a.page;   // (marks made in Text View are listed under their PDF page)
 async function notesText(b){
   const an=await DB.byBook('annots',b.id);
-  const hl=an.filter(a=>a.type==='hl').sort((x,y)=>x.page-y.page||(x.rects[0]?.y||0)-(y.rects[0]?.y||0));
+  const hl=an.filter(a=>a.type==='hl').sort((x,y)=>markPage(x)-markPage(y)||(x.rects[0]?.y||0)-(y.rects[0]?.y||0));
   const bms=an.filter(a=>a.type==='bookmark').sort((x,y)=>x.page-y.page);
   let s=`${b.title}\n${b.author}\n\n`;
-  if(hl.length){s+='HIGHLIGHTS & NOTES\n\n';for(const h of hl){s+=`p. ${h.page+1}\n“${h.text}”\n`;if(h.note)s+=`Note: ${h.note}\n`;s+='\n';}}
+  if(hl.length){s+='HIGHLIGHTS & NOTES\n\n';for(const h of hl){s+=`p. ${markPage(h)+1}\n“${h.text}”\n`;if(h.note)s+=`Note: ${h.note}\n`;s+='\n';}}
   if(bms.length)s+='BOOKMARKS\n'+bms.map(x=>`p. ${x.page+1}`).join(', ')+'\n';
   if(!hl.length&&!bms.length)s+='No highlights, notes or bookmarks yet.\n';
   return s;
@@ -1307,7 +1308,7 @@ async function runLibSearch(){
   const an=(await DB.all('annots')).filter(a=>a.type==='hl'&&((a.text||'')+' '+(a.note||'')).toLowerCase().includes(q)&&book(a.bookId));
   if(S.q.trim().toLowerCase()!==q)return;
   box.innerHTML=(bs.length?`<div class="sres-h">Books</div><div class="list">${bs.map(b=>`<div class="row" data-id="${b.id}"><div class="cover">${coverImg(b)}</div><div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div><div class="foot"><span class="prog">${progLabel(b)}</span></div></div></div>`).join('')}</div>`:'')+
-   (an.length?`<div class="sres-h">Highlights & Notes</div>${an.slice(0,100).map(a=>`<button class="ares" data-open="${a.bookId}" data-page="${a.page}"><div class="q">${esc(a.text)}</div>${a.note?`<div class="m" style="color:#fff">📝 ${esc(a.note)}</div>`:''}<div class="m">${esc(book(a.bookId).title)} · p. ${a.page+1}</div></button>`).join('')}`:'')+
+   (an.length?`<div class="sres-h">Highlights & Notes</div>${an.slice(0,100).map(a=>`<button class="ares" data-open="${a.bookId}" data-page="${a.page}" data-tv="${a.tv?1:''}" data-pp="${a.pdfPage||0}"><div class="q">${esc(a.text)}</div>${a.note?`<div class="m" style="color:#fff">📝 ${esc(a.note)}</div>`:''}<div class="m">${esc(book(a.bookId).title)} · p. ${markPage(a)+1}</div></button>`).join('')}`:'')+
    (!bs.length&&!an.length?`<div class="empty-s">No results for “${esc(S.q.trim())}”</div>`:'');
 }
 
@@ -1326,7 +1327,7 @@ function onViewClick(e){
   if(coll){pressChip(coll.dataset.coll);return;}
   const gt=t.closest('[data-gotab]');if(gt){goTab(gt.dataset.gotab);return;}
   const gc=t.closest('[data-gocoll]');if(gc){SET.tab='library';pressChip(gc.dataset.gocoll);$('#view').scrollTop=0;return;}
-  const ao=t.closest('[data-open]');if(ao){openBook(ao.dataset.open,+ao.dataset.page);return;}
+  const ao=t.closest('[data-open]');if(ao){openBook(ao.dataset.open,{page:+ao.dataset.page,tv:!!ao.dataset.tv,pdfPage:+ao.dataset.pp});return;}
   const act=t.closest('[data-a]')?.dataset.a;
   const card=t.closest('[data-id]');
   if(act){
@@ -1544,7 +1545,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=100)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=101)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1655,6 +1656,7 @@ async function openBook(id,page){
 }
 async function openBookNow(id,page){
   const b=book(id);if(!b)return;
+  const at=page!=null&&typeof page==='object'?page:null;if(at)page=!at.tv===!b.tv?at.page:at.tv?at.pdfPage||0:null;   // (a mark made in the other view)
   if(isAshes(b)){ashesPrompt(b);return;}
   if(isEaten(b)){eatenPrompt(b);return;}
   const fmt=bookFmt(b),fname=FMT_NAME[fmt]||'file';
@@ -1674,14 +1676,15 @@ async function openBookNow(id,page){
   try{const buf=await rec.blob.arrayBuffer();let got=left()?null:await openDocument(buf,fmt,readOpts(b));
     if(left()){got&&got.destroy();return;}
     // (v99) Text View: the PDF's words set again as a flowing book
+    if(fmt==='pdf'&&b.lay)await mendMarks(b);
     if(fmt==='pdf'&&b.tv){const tv=await tvDoc(b,got,left);if(left()){got.destroy();return;}if(tv){R.tv=true;R.pdf=got;got=tv;}}
     R.doc=fmt==='pdf'&&!R.tv?Margins.wrap(got):got;
     // the text size changed since this book was last laid out: carry everything over to the new pages
     if(R.doc.reflow&&!R.tv&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
-    if(R.tv&&b.tvLay&&b.tvLay!==R.doc.key)await migrateTV(b,R.doc);
-    if(left())return;if(got.reflow)R.tv?b.tvLay=got.key:b.lay=got.key;p1=await got.getPage(1);if(left())return;}
+    if(R.tv&&b.tvLay&&(b.tvLay!==R.doc.key||(b.tvVer||2)!==Books.TV_VER))await migrateTV(b,R.doc,R.tvWas);R.tvWas=null;
+    if(left())return;if(got.reflow){if(R.tv){b.tvLay=got.key;b.tvVer=Books.TV_VER;}else b.lay=got.key;}p1=await got.getPage(1);if(left())return;}
   catch(e){if(left())return;console.error(e);R.open=false;closeReaderUI();render();toast(openErr(e,fname));return;}
-  const doc=R.doc;R.num=doc.numPages;let v1=p1.getViewport({scale:1});
+  const doc=R.doc;R.num=doc.numPages;if(R.tv&&at&&!at.tv)page=pdfToTv(at.page);let v1=p1.getViewport({scale:1});
   // the book's page size is what most pages are, not page 1 (a smaller cover used to lay out all 1,300 pages at its shape, then fix them in the background).
   // Known from the last time it was opened (b.psz), or from a few pages
   const pz=fmt==='pdf'&&!R.tv&&b.psz&&b.psz.n===R.num?b.psz:null,own=new Map();
@@ -1707,8 +1710,8 @@ async function openBookNow(id,page){
   setLoading(false);buildScrubber();updateUI();
   applyDmgReader();if(SET.scene)startFireside();
   for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
-  b.lastOpenedAt=Date.now();if(b.pages!==R.num)b.pages=R.num;saveBook(b);
-  loadSizes(doc);
+  b.lastOpenedAt=Date.now();countPages(b);saveBook(b);
+  loadSizes(doc);if(!R.tv)borrowMarks(an);
   R.hideT=setTimeout(()=>{if(R.open&&!R.panel)setChrome(false);},2500);
 }
 // every page's real size, checked once per book (b.psz keeps the ones that differ). It only lays the book out again right away for a page near the one you're on;
@@ -1819,9 +1822,11 @@ function updateUI(){
   const bm=R.annots.some(a=>a.type==='bookmark'&&a.page===R.cur);const b=$('#bmbtn');b.innerHTML=bm?I.bmf:I.bm;b.classList.toggle('on',bm);
   if(!R.scrubbing)updateScrub();
 }
+// a PDF is counted in its own pages, also in Text View (v101: it took Text View's count, so progress and pages left were wrong)
+function countPages(b){if(R.tv){b.pages=R.pdf.numPages;b.tvPages=R.num;}else b.pages=R.num;}
 const saveProgress=debounce(()=>{
   if(!R.open||!R.doc||!R.num||R.cur<0)return;const b=R.book,pos=getPos();   // (still loading: there's no page to remember yet)
-  if(R.tv){b.tvPage=pos.p;b.lastPage=R.doc.pdfPageAt(R.doc.pageStart(pos.p));b.lastOffset=0;b.progress=b.pages?(b.lastPage+1)/b.pages:(pos.p+1)/R.num;b.lastOpenedAt=Date.now();saveBook(b);return;}
+  if(R.tv){b.tvPage=pos.p;b.lastPage=R.doc.pdfPageAt(R.doc.pageStart(pos.p));b.lastOffset=0;b.progress=pos.p>=R.num-1||!b.pages?(pos.p+1)/R.num:Math.min(.995,(b.lastPage+1)/b.pages);b.lastOpenedAt=Date.now();saveBook(b);return;}
   b.lastPage=pos.p;b.lastOffset=clamp(pos.f,-1,1);b.progress=R.num?(pos.p+1)/R.num:0;b.lastOpenedAt=Date.now();saveBook(b);
 },700);
 function setChrome(v){R.chrome=v;$('#reader').classList.toggle('nochrome',!v);clearTimeout(R.hideT);updateFin();}
@@ -1911,6 +1916,7 @@ function pinList(p){
     else if(a.type==='hl'&&a.note&&a.rects[0].p===p)out.push({id:a.id,a,y:a.rects[0].y+a.rects[0].h/2,edge:'r',color:HL_HEX[a.color]||STICKY.yellow,hl:true});
   }
   out.sort((x,y)=>x.y-y.y);const gap=.065;for(let i=1;i<out.length;i++)if(out[i].y-out[i-1].y<gap)out[i].y=out[i-1].y+gap;   // (never on top of each other)
+  for(let i=out.length-1,lim=.96;i>=0&&out[i].y>lim;i--,lim-=gap)out[i].y=lim;   // (nor off the bottom)
   return out;
 }
 function pinsFor3D(p){return pinList(p).map(q=>({id:q.id,y:Math.min(.97,Math.max(.03,Marks.toPaper(p,.5,q.y)[1])),color:q.color}));}
@@ -1928,14 +1934,14 @@ function stickySheet(a,fresh){
    <div class="pgl" style="margin-top:8px">Page ${a.page+1}</div><button class="sbtn" data-peel style="margin-top:14px;color:var(--red)">Peel Off</button></div>`;
   const ta=$('#stickytxt',sh.body);ta.value=a.text||'';setTimeout(()=>ta.focus(),300);
   sh.body.onclick=async e=>{
-    const c=e.target.closest('[data-sc]');if(c){a.color=c.dataset.sc;SET.stickyColor=a.color;saveSettings();ta.style.background=stickyHex(a.color);ta.focus();sh.body.querySelectorAll('[data-sc]').forEach(b=>b.classList.toggle('on',b===c));await DB.put('annots',a);drawHL(a.page);return;}
+    const c=e.target.closest('[data-sc]');if(c){a.color=c.dataset.sc;SET.stickyColor=a.color;saveSettings();ta.style.background=stickyHex(a.color);ta.focus();sh.body.querySelectorAll('[data-sc]').forEach(b=>b.classList.toggle('on',b===c));await putAnnot(a);drawHL(a.page);return;}
     if(e.target.closest('[data-peel]')){gone=true;await delAnnot(a);drawHL(a.page);try{Hearth.tap();}catch(x){}toast('Note peeled off',{ms:1400});sh.close();}
   };
-  async function save(){a.text=ta.value.trim();if(!a.text&&fresh){await delAnnot(a);drawHL(a.page);return;}await DB.put('annots',a);drawHL(a.page);}
+  async function save(){a.text=ta.value.trim();if(!a.text&&fresh){await delAnnot(a);drawHL(a.page);return;}await putAnnot(a);drawHL(a.page);}
 }
 // the normal reader: a strip of its own while placing notes; tap the page to stick one there
 function toggleNotes(on){
-  R.noteMode=on;$('#notebar').hidden=!on;$('[data-r=notes]').classList.toggle('on',on);
+  R.noteMode=on;$('#notebar').hidden=!on;$('[data-r=notes]')?.classList.toggle('on',on);
   if(on){if(R.inkMode)toggleInk(false);drawNoteBar();setChrome(true);}
 }
 function drawNoteBar(){const c=SET.stickyColor||'yellow';$('#notebar').innerHTML=`<span class="nbhint">Tap the page to stick a note</span>${Object.keys(STICKY).map(k=>`<button class="cdot${c===k?' on':''}" data-nc="${k}" style="background:${STICKY[k]}" aria-label="${k} note"></button>`).join('')}<button class="done" data-r="notesdone">Done</button>`;}
@@ -1944,9 +1950,9 @@ function stickyEls(pg,i){
   for(const q of pinList(i)){
     const b=el(`<button class="sticky ${q.edge==='l'?'l':'r'}" data-pin="${q.id}" style="top:calc(${shownY(i,q.y)*100}% - 3.5%);--sc:${q.color}" aria-label="${q.hl?'Note on a highlight':'Sticky note'}"></button>`);
     // drag a sticky up or down its edge; a tap opens it
-    b.addEventListener('pointerdown',e=>{e.stopPropagation();if(q.hl)return;const r=pg.getBoundingClientRect(),y0=e.clientY,t0=q.a.y;let moved=false;b.setPointerCapture(e.pointerId);
+    b.addEventListener('pointerdown',e=>{e.stopPropagation();if(q.hl)return;const r=pg.getBoundingClientRect(),y0=e.clientY,t0=q.y;let moved=false;b.setPointerCapture(e.pointerId);
       b.onpointermove=ev=>{const d=(ev.clientY-y0)/r.height;if(Math.abs(ev.clientY-y0)>6)moved=true;if(moved){q.a.y=Math.min(.96,Math.max(.04,t0+d));b.style.top=`calc(${shownY(i,q.a.y)*100}% - 3.5%)`;}};
-      b.onpointerup=async()=>{b.onpointermove=b.onpointerup=null;if(moved){R.noTapUntil=Date.now()+400;await DB.put('annots',q.a);drawHL(i);}};});
+      b.onpointerup=b.onpointercancel=async()=>{b.onpointermove=b.onpointerup=b.onpointercancel=null;if(moved){R.noTapUntil=Date.now()+400;if(q.a.home){delete q.a.home;if(R.tv){q.a.tv=true;q.a.pdfPage=tvToPdf(q.a.page);}else delete q.a.tv;}await putAnnot(q.a);drawHL(i);}};});
     b.addEventListener('click',e=>{e.stopPropagation();if(Date.now()<(R.noTapUntil||0))return;openPin(q.id);});
     pg.append(b);
   }
@@ -1955,7 +1961,9 @@ function redrawMarks(a){const ps=[...new Set(a.rects.map(r=>r.p))];ps.forEach(dr
 // (Dec 30, user: bookmarks are dog-ears now, a folded top corner you can see while flipping; tap the fold to unfold it)
 function drawRibbon(i){const pg=R.pgs[i];if(!pg)return;pg.querySelector('.dogear')?.remove();if(R.annots.some(a=>a.type==='bookmark'&&a.page===i)){const d=el('<button class="dogear" aria-label="Unfold the corner (remove bookmark)"></button>');d.addEventListener('pointerdown',e=>e.stopPropagation());d.addEventListener('click',e=>{e.stopPropagation();toggleBookmark(i);});pg.append(d);}}
 function bookmarked(p){return !!(R.annots||[]).some(a=>a.type==='bookmark'&&a.page===p);}
-async function addAnnot(a){if(R.tv&&a.type!=='bookmark')a.tv=true;a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await DB.put('annots',a);return a;}
+async function addAnnot(a){if(R.tv&&a.type!=='bookmark'){a.tv=true;a.pdfPage=tvToPdf(a.page);}a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await putAnnot(a);return a;}
+// (v101) a mark made in the other view (Text View or the PDF) is shown here as a copy that knows its own place there (`home`), and that's what is saved
+function putAnnot(a){const {home,...x}=a;return DB.put('annots',home?Object.assign(x,home):x);}
 async function delAnnot(a){R.annots=R.annots.filter(x=>x.id!==a.id);await DB.del('annots',a.id);}
 function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
 function collectRects(range){
@@ -2018,7 +2026,7 @@ function highlightMenu(a,x,y){
     {label:'Copy',icon:I.copy,on:()=>copyText(a.text)},
     {label:'Remove Highlight',icon:I.trash,danger:true,on:async()=>{await delAnnot(a);redrawMarks(a);}},
   ],{top,title:`“${a.text.slice(0,60)}${a.text.length>60?'…':''}”`});
-  top.onclick=async e=>{const c=e.target.closest('[data-c]');if(!c)return;a.color=c.dataset.c;await DB.put('annots',a);redrawMarks(a);m.close();};
+  top.onclick=async e=>{const c=e.target.closest('[data-c]');if(!c)return;a.color=c.dataset.c;await putAnnot(a);redrawMarks(a);m.close();};
 }
 function editNote(a,after){
   R.panel=true;
@@ -2027,12 +2035,12 @@ function editNote(a,after){
   $('.quote',sh.body).style.borderColor=HL_HEX[a.color]||'#ffd60a';
   $('.quote span',sh.body).textContent=a.text;
   const ta=$('#notetxt',sh.body);ta.value=a.note||'';setTimeout(()=>ta.focus(),300);
-  sh.body.onclick=async e=>{if(e.target.closest('[data-del]')){a.note='';await DB.put('annots',a);redrawMarks(a);sh.close();after&&after();}};
-  async function save(){a.note=ta.value.trim();await DB.put('annots',a);redrawMarks(a);after&&after();}
+  sh.body.onclick=async e=>{if(e.target.closest('[data-del]')){a.note='';await putAnnot(a);redrawMarks(a);sh.close();after&&after();}};
+  async function save(){a.note=ta.value.trim();await putAnnot(a);redrawMarks(a);after&&after();}
 }
 async function toggleBookmark(p=R.cur){
-  const ex=R.annots.find(a=>a.type==='bookmark'&&a.page===p);
-  if(ex)await delAnnot(ex);else if(R.tv){const a=await addAnnot({type:'bookmark',page:tvToPdf(p)});a.pdfPage=a.page;a.page=p;}else await addAnnot({type:'bookmark',page:p});
+  const all=R.annots.filter(a=>a.type==='bookmark'&&a.page===p),ex=all.length>0;   // (two PDF pages can start on one Text View page)
+  if(ex)for(const a of all)await delAnnot(a);else if(R.tv){const q=tvToPdf(p),a=await addAnnot({type:'bookmark',page:q,off:R.doc.pageStart(p),ver:R.doc.model.ver});a.home={page:q};a.page=p;}else await addAnnot({type:'bookmark',page:p});
   try{Hearth.unlock();ex?Hearth.tap():Hearth.fold();}catch(x){}
   drawRibbon(p);updateUI();toast(ex?'Corner unfolded':`Page ${p+1} dog-eared`,{ms:1400});
 }
@@ -2346,7 +2354,7 @@ function redrawInk(i){
 function inkPt(e,r){return[+((e.clientX-r.left)/r.width).toFixed(4),+((e.clientY-r.top)/r.height).toFixed(4)];}
 function inkDown(e){
   if(!R.inkMode)return;R.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(R.ptrs.size===2){if(R.stroke){const i=R.stroke.i;R.stroke=null;redrawInk(i);}R.erasing=null;const v=[...R.ptrs.values()];R.pan={x:(v[0].x+v[1].x)/2,y:(v[0].y+v[1].y)/2};return;}
+  if(R.ptrs.size===2){R.noteDown=null;if(R.stroke){const i=R.stroke.i;R.stroke=null;redrawInk(i);}R.erasing=null;const v=[...R.ptrs.values()];R.pan={x:(v[0].x+v[1].x)/2,y:(v[0].y+v[1].y)/2};return;}
   if(R.ptrs.size>1)return;
   const pg=e.target.closest('.pg');if(!pg)return;e.preventDefault();
   try{e.target.setPointerCapture(e.pointerId);}catch(err){}
@@ -2382,7 +2390,7 @@ function eraseAt(i,pt,r){
 async function inkUndo(){
   const u=R.undo.pop();if(!u)return toast('Nothing to undo',{ms:1000});
   if(u.add){await delAnnot(u.add);redrawInk(u.add.page);}
-  if(u.del){R.annots.push(u.del);await DB.put('annots',u.del);sizeInk(u.del.page);}
+  if(u.del){R.annots.push(u.del);await putAnnot(u.del);sizeInk(u.del.page);}
 }
 
 /* reader UI clicks */
@@ -2449,7 +2457,7 @@ async function reflowNow(){
   // the character at the top of the screen, so the same words stay in view
   const p=clamp(pos.p,0,old.numPages-1),a=old.pageStart(p),z=p+1<old.numPages?old.pageStart(p+1):a,cs=a+Math.round(clamp(pos.f||0,0,1)*(z-a));
   saveProgress.now();
-  await migrateLayout(b,doc);
+  if(R.tv)await migrateTV(b,doc);else await migrateLayout(b,doc);
   for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   R.io&&R.io.disconnect();
   const keep=$$('#pages .pg canvas');
@@ -2464,7 +2472,7 @@ async function reflowNow(){
   R.slots.forEach(s=>R.io.observe(s));
   buildScrubber();updateUI();applyDmgReader();
   for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
-  if(b.pages!==R.num){b.pages=R.num;saveBook(b);}
+  countPages(b);saveBook(b);
   try{old.destroy();}catch(e){}
   // the 3D rooms build their book from the page count, so rebuild it there
   if(SET.scene&&window.Fireside&&Fireside.active()){stopFireside();startFireside();}
@@ -2473,37 +2481,89 @@ async function reflowNow(){
 const TVM=new Map();
 async function tvDoc(b,pdf,left){
   let m=TVM.get(b.id);
-  if(!m){const r=await DB.get('kv','tv:'+b.id).catch(()=>null);if(r&&r.v&&r.v.n===pdf.numPages&&r.v.ver===2)m=r.v;}
+  if(!m){const r=await DB.get('kv','tv:'+b.id).catch(()=>null);if(r&&r.v&&r.v.n===pdf.numPages){if(r.v.ver===Books.TV_VER)m=r.v;else if(b.tvLay)R.tvWas=tvLayout(b,r.v,Books.parseKey(b.tvLay));}}
   if(!m){
     const pill=$('#pagepill');pill.textContent='Preparing Text View…';
-    try{const x=await Books.pdfModel(pdf,{title:b.title,author:b.author,onProgress:(d,n)=>{if(!left())pill.textContent=`Preparing Text View… ${Math.round(d/n*100)}%`;}});
-      m={title:x.title,author:x.author,blocks:x.blocks,toc:x.toc,pageBlock:x.pageBlock,n:pdf.numPages,ver:2};DB.put('kv',{k:'tv:'+b.id,v:m}).catch(()=>{});}
-    catch(e){console.error(e);if(left())return null;toast(e&&e.notext?'This PDF has no text to show (its pages may be pictures)':'Couldn’t make a Text View of this PDF');b.tv=false;saveBook(b);return null;}
+    try{const x=await Books.pdfModel(pdf,{title:b.title,author:b.author,stop:left,onProgress:(d,n)=>{if(!left())pill.textContent=`Preparing Text View… ${Math.round(d/n*100)}%`;}});
+      m={title:x.title,author:x.author,blocks:x.blocks,toc:x.toc,pageBlock:x.pageBlock,pageOff:x.pageOff,whole:true,n:pdf.numPages,ver:x.ver};DB.put('kv',{k:'tv:'+b.id,v:m}).catch(()=>{});}
+    catch(e){if(left())return null;console.error(e);toast(e&&e.notext?'This PDF has no text to show (its pages may be pictures)':'Couldn’t make a Text View of this PDF');b.tv=false;saveBook(b);return null;}
     pill.textContent='';
   }
   TVM.set(b.id,m);
-  return Books.fromModel({...m,anchors:new Map(m.toc.map(t=>[t.href,null])),images:new Map()},readOpts(b));
+  return tvLayout(b,m,readOpts(b),await coverSize(b));
+}
+// the first page is the book's own cover, when it has one
+const coverSize=b=>b.cover?new Promise(ok=>{const i=new Image();i.onload=()=>ok({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>ok(null);i.src=b.cover;}):null;
+function tvLayout(b,m,opt,cv){
+  const x={...m,anchors:new Map(m.toc.map(t=>[t.href,null])),images:new Map()};
+  if(cv&&cv.w){x.blocks=[{t:'img',key:'cover.jpg',full:true},...m.blocks];x.pageBlock=m.pageBlock.map(i=>i+1);x.images.set('cover.jpg',cv);const src=b.cover;x.readImage=async()=>new Uint8Array(await (await fetch(src)).arrayBuffer());}
+  return Books.fromModel(x,opt);
 }
 // (v100, user: bookmarks should be the same in both views) Bookmarks are kept on PDF pages; in Text View each one shows on
 // the Text View page where its PDF page starts, and one made there is saved on the PDF page that page starts in
 const pdfToTv=p=>R.doc.pageOf(R.doc.pdfPageOff(p)),tvToPdf=q=>R.doc.pdfPageAt(R.doc.pageStart(q));
+// (v101) Highlights and sticky notes are shared too: a highlight is found again by its words, a note by how far down its page it is.
+// Drawings stay in the view they were made in, since the words under them move
+const tvSpot=off=>{const p=R.doc.pageOf(off),a=R.doc.pageStart(p),z=p+1<R.num?R.doc.pageStart(p+1):a+1;return{p,y:clamp((off-a)/Math.max(1,z-a),.04,.96)};};
 function viewAnnots(an){
-  if(!R.tv)return an.filter(a=>!a.tv);
-  return an.filter(a=>a.type!=='bookmark'&&a.tv).concat(an.filter(a=>a.type==='bookmark'&&!a.tv).map(a=>({...a,page:pdfToTv(a.page),pdfPage:a.page})));
+  if(!R.tv)return an.filter(a=>!a.tv&&!a.lost);
+  const d=R.doc,out=[];
+  for(const a of an){
+    if(a.tv){out.push(a);continue;}
+    if(a.type==='bookmark')out.push({...a,page:a.off!=null&&a.ver===d.model.ver?d.pageOf(a.off):pdfToTv(a.page),home:{page:a.page}});
+    else if(a.type==='hl'){const r=Books.find(d.chars(),a.text,d.pdfPageOff(a.page)),rs=r?d.rectsFor(r[0],r[1]):[];if(rs.length)out.push({...a,rects:rs,page:rs[0].p,home:{page:a.page,rects:a.rects}});}
+    else if(a.type==='sticky'){const o=d.pdfPageOff(a.page),z=a.page+1<R.pdf.numPages?d.pdfPageOff(a.page+1):o,s=tvSpot(o+Math.round((z-o)*a.y));out.push({...a,page:s.p,y:s.y,home:{page:a.page,y:a.y}});}
+  }
+  return out;
 }
-function tvStart(b){const d=R.doc;if(b.tvPage!=null&&b.tvLay===d.key)return clamp(b.tvPage,0,R.num-1);return clamp(d.pageOf(d.pdfPageOff(b.lastPage||0)),0,R.num-1);}
-async function migrateTV(b,doc){
-  const old=Books.relayout(doc,Books.parseKey(b.tvLay)),mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
-  if(b.tvPage!=null)b.tvPage=mapPage(b.tvPage);
+// the other way: marks made in Text View, shown on the PDF's pages. The words' places have to be measured, so they come in a moment later
+async function borrowMarks(an){
+  const doc=R.doc,b=R.book,gone=()=>R.doc!==doc||R.book!==b;
+  for(const a of an){
+    if(!(a.tv||a.lost)||(a.type!=='hl'&&a.type!=='sticky'))continue;const p=clamp(markPage(a),0,R.num-1);
+    if(a.type==='sticky'){const c={...a,page:p,home:{page:a.page,y:a.y}};R.annots.push(c);drawHL(p);if(in3d())Fireside.refreshPages([p]);continue;}
+    const rs=await pdfRects(a.text,p);if(gone())return;if(!rs.length){if(a.lost){delete a.lost;await DB.put('annots',a);if(gone())return;R.annots.push(a);redrawMarks(a);}continue;}
+    if(a.lost){delete a.lost;a.rects=rs;a.page=rs[0].p;await DB.put('annots',a);if(gone())return;R.annots.push(a);}else R.annots.push({...a,rects:rs,page:rs[0].p,home:{page:a.page,rects:a.rects}});
+    redrawMarks({rects:rs});
+  }
+}
+async function pdfRects(text,p){
+  const ws=[];for(const i of [p-1,p,p+1])if(i>=0&&i<R.num){try{ws.push(...await Marks.words(i)||[]);}catch(e){}}
+  let s='',near=0;const at=ws.map(w=>{if(w.p===p&&!near)near=s.length;const a=s.length;s+=w.t+(w.gap?' ':'');return a;}),r=Books.find(s,text,near);if(!r)return[];
+  const out=[];ws.forEach((w,k)=>{if(at[k]+w.t.length<=r[0]||at[k]>=r[1])return;const l=out[out.length-1];if(l&&l.p===w.p&&Math.abs(l.y-w.y)<w.h*.5&&w.x>=l.x){l.w=w.x+w.w-l.x;}else out.push({p:w.p,x:w.x,y:w.y,w:w.w,h:w.h});});
+  return out;
+}
+// v99 and v100 moved a PDF's own highlights when the text size changed in Text View (such a PDF has `lay`). Their words were kept, so they can be found again
+async function mendMarks(b){
+  const r=await DB.get('kv','tv:'+b.id).catch(()=>null);if(!r||!r.v)return;
+  const d=tvLayout(b,r.v,{}),t=d.chars();let n=0;
+  for(const a of await DB.byBook('annots',b.id))if(a.type==='hl'&&!a.tv&&a.text){const f=Books.find(t,a.text,d.pdfPageOff(clamp(a.page,0,r.v.n-1)));if(f){a.page=d.pdfPageAt(f[0]);a.lost=true;await DB.put('annots',a);n++;}}
+  delete b.lay;b.tvPage=null;await saveBook(b);d.destroy();   // (its Text View page was saved for another layout; its PDF page is right)
+  if(n)console.info('Text View: put back',n,'highlights');
+}
+// back to the exact page you left, unless you've read on in the PDF since
+function tvStart(b){const d=R.doc;if(b.tvPage!=null&&b.tvLay===d.key){const p=clamp(b.tvPage,0,R.num-1);if(d.pdfPageAt(d.pageStart(p))===(b.lastPage||0))return p;}return clamp(d.pageOf(d.pdfPageOff(b.lastPage||0)),0,R.num-1);}
+// a new text size, or a better reading of the PDF (`was`, laid out as before): everything made in Text View moves with its words
+async function migrateTV(b,doc,was){
+  const same=!was,old=was||Books.relayout(doc,Books.parseKey(b.tvLay)),T0=same?null:old.chars(),T1=same?null:doc.chars();
+  if(!same||(b.tvVer||2)===Books.TV_VER){
+  const mapOff=o=>{if(same)return o;const f=Books.find(T1,T0.slice(o,o+60),o/Math.max(1,T0.length)*T1.length);return f?f[0]:doc.pdfPageOff(old.pdfPageAt(o));};
+  const start=p=>old.pageStart(clamp(p|0,0,old.numPages-1)),mapPage=p=>doc.pageOf(mapOff(start(p)));
+  if(b.tvPage!=null){b.tvPage=mapPage(b.tvPage);b.lastPage=doc.pdfPageAt(doc.pageStart(b.tvPage));}
   for(const a of await DB.byBook('annots',b.id)){if(!a.tv)continue;
-    if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(r[0],r[1]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}else a.page=mapPage(a.page);
-    await DB.put('annots',a);}
+    let r=null;if(a.type==='hl'&&a.rects&&a.rects.length){r=old.rangeOfRects(a.rects);if(r&&!same)r=Books.find(T1,a.text||T0.slice(r[0],r[1]),mapOff(r[0]));}
+    const nr=r?doc.rectsFor(r[0],r[1]):[];
+    if(nr.length){a.rects=nr;a.page=nr[0].p;}
+    else if(a.type==='sticky'){const o=start(a.page),z=start(a.page+1),q=mapOff(o+Math.round((z-o)*a.y)),p=doc.pageOf(q),s=doc.pageStart(p),e=p+1<doc.numPages?doc.pageStart(p+1):s+1;a.page=p;a.y=clamp((q-s)/Math.max(1,e-s),.04,.96);}
+    else a.page=mapPage(a.page);
+    a.pdfPage=doc.pdfPageAt(doc.pageStart(a.page));await DB.put('annots',a);}
   const d=b.damage;if(d&&d.tvTorn){const nt={};for(const [k,t] of Object.entries(d.tvTorn)){const np=mapPage(+k);nt[np]={...t,leaf:(t.leaf||[+k]).map(mapPage)};}d.tvTorn=nt;}
-  b.tvLay=doc.key;await saveBook(b);
+  }else b.tvPage=null;
+  b.tvLay=doc.key;b.tvVer=Books.TV_VER;await saveBook(b);if(was)try{was.destroy();}catch(e){}
 }
 async function setTextView(on){
   const b=R.book;if(!b||bookFmt(b)!=='pdf'||!!b.tv===on)return;
-  saveProgress.now();b.tv=on;if(on)b.tvPage=null;await saveBook(b);const id=b.id;
+  saveProgress.now();b.tv=on;await saveBook(b);const id=b.id;
   await closeReader();openBook(id);
 }
 async function migrateLayout(b,doc){
@@ -2541,7 +2601,7 @@ window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){Marks.fram
 
 
 /* ================= fireplace scene + book damage ================= */
-const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||(b.damage.chew||0)>0||(b.damage.bites||[]).length||(b.damage.slob||0)>0||Object.keys(b.damage.torn||{}).length));
+const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||(b.damage.chew||0)>0||(b.damage.bites||[]).length||(b.damage.slob||0)>0||Object.keys(b.damage.torn||{}).length||Object.keys(b.damage.tvTorn||{}).length));
 function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
 // the damaged cover shown on the shelf. It's a picture, so it's drawn again as a wet or slobbery copy dries out
 async function redoCover(b){
