@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=98">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=99">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -219,6 +219,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .sticky{position:absolute;width:7%;min-width:22px;max-width:34px;aspect-ratio:1;padding:0;border:0;z-index:5;background:linear-gradient(135deg,var(--sc) 70%,color-mix(in srgb,var(--sc) 70%,#000) 100%);box-shadow:0 1px 3px rgba(0,0,0,.35);touch-action:none;clip-path:polygon(0 0,100% 0,100% 74%,74% 100%,0 100%)}
 .sticky.r{right:0}.sticky.l{left:0}
 .sticky:after{content:'';position:absolute;right:0;bottom:0;width:26%;height:26%;background:linear-gradient(135deg,color-mix(in srgb,var(--sc) 55%,#fff),color-mix(in srgb,var(--sc) 80%,#000))}
+.dsub{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:1px}
 .mhint{position:absolute;top:14px;left:0;right:0;text-align:center;color:var(--sub);font-size:14px}
 .notebar{bottom:calc(var(--sb) + 10px);width:min(420px,calc(100% - 24px));box-sizing:border-box;display:flex;align-items:center;gap:2px;padding:6px 8px 6px 14px!important}
 .notebar .nbhint{flex:1;color:var(--sub);font-size:13px;line-height:1.2;margin-right:6px}
@@ -713,16 +714,16 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=98"></script>
-<script src="voice.js?v=98"></script>
-<script src="books.js?v=98"></script>
-<script src="stats.js?v=98"></script>
-<script src="repair.js?v=98"></script>
-<script src="arrange.js?v=98"></script>
-<script src="margins.js?v=98"></script>
-<script src="marks.js?v=98"></script>
-<script src="backup.js?v=98"></script>
-<script src="lib3d.js?v=98" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=99"></script>
+<script src="voice.js?v=99"></script>
+<script src="books.js?v=99"></script>
+<script src="stats.js?v=99"></script>
+<script src="repair.js?v=99"></script>
+<script src="arrange.js?v=99"></script>
+<script src="margins.js?v=99"></script>
+<script src="marks.js?v=99"></script>
+<script src="backup.js?v=99"></script>
+<script src="lib3d.js?v=99" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1030,7 +1031,7 @@ async function removeBooks(ids){
   const one=ids.length===1&&book(ids[0]);
   const ok=await confirmDanger(one?`Remove “${one.title}”?`:`Remove ${ids.length} books?`,`This deletes the book${one?'':'s'}, highlights, notes and bookmarks from this device.`);
   if(!ok)return false;
-  for(const id of ids){const b=book(id);if(b&&b.finished&&b.finishedAt){(SET.gone=SET.gone||[]).push({title:b.title,finishedAt:b.finishedAt});saveSettings();}await DB.del('books',id);await DB.del('files',id);for(const a of await DB.byBook('annots',id))await DB.del('annots',a.id);}
+  for(const id of ids){const b=book(id);if(b&&b.finished&&b.finishedAt){(SET.gone=SET.gone||[]).push({title:b.title,finishedAt:b.finishedAt});saveSettings();}await DB.del('books',id);await DB.del('files',id);DB.del('kv','tv:'+id).catch(()=>{});TVM.delete(id);for(const a of await DB.byBook('annots',id))await DB.del('annots',a.id);}
   await reloadBooks();if(S.select)ids.forEach(i=>S.select.delete(i));render();toast(ids.length>1?`Removed ${ids.length} books`:'Removed');return true;
 }
 async function newCollection(){
@@ -1542,7 +1543,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=98)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=99)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1664,22 +1665,26 @@ async function openBookNow(id,page){
   const tok=R.tok=(R.tok||0)+1,left=()=>R.tok!==tok||!R.open;
   Object.assign(R,{open:true,opening:false,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
-    trim:fmt==='pdf'&&b.trim||null,trimSeen:new Set(),pageSize:null,words:new Map(),fit:new Map(),atEnd:false,finOff:false,hit:null,openedAt:Date.now(),chrome:true,pendingSel:null,loopRunning:false,gen:0});
+    trim:fmt==='pdf'&&!b.tv&&b.trim||null,tv:false,pdf:null,trimSeen:new Set(),pageSize:null,words:new Map(),fit:new Map(),atEnd:false,finOff:false,hit:null,openedAt:Date.now(),chrome:true,pendingSel:null,loopRunning:false,gen:0});
   const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();if(toastEl&&!toastEl._sticky)toastEl.remove();
   if(window.Lib3D&&L3.ok&&!document.body.classList.contains('opening3d')){Lib3D.setActive(false);$('#stage').classList.remove('on');}
   applyBrightness();setChrome(true);setLoading(true);$('#pages').innerHTML='';$('#pagepill').textContent='';
   let p1;
-  try{const buf=await rec.blob.arrayBuffer(),got=left()?null:await openDocument(buf,fmt,readOpts(b));
-    if(left()){got&&got.destroy();return;}R.doc=fmt==='pdf'?Margins.wrap(got):got;
+  try{const buf=await rec.blob.arrayBuffer();let got=left()?null:await openDocument(buf,fmt,readOpts(b));
+    if(left()){got&&got.destroy();return;}
+    // (v99) Text View: the PDF's words set again as a flowing book
+    if(fmt==='pdf'&&b.tv){const tv=await tvDoc(b,got,left);if(left()){got.destroy();return;}if(tv){R.tv=true;R.pdf=got;got=tv;}}
+    R.doc=fmt==='pdf'&&!R.tv?Margins.wrap(got):got;
     // the text size changed since this book was last laid out: carry everything over to the new pages
-    if(R.doc.reflow&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
-    if(left())return;if(got.reflow)b.lay=got.key;p1=await got.getPage(1);if(left())return;}
+    if(R.doc.reflow&&!R.tv&&b.lay&&b.lay!==R.doc.key)await migrateLayout(b,R.doc);
+    if(R.tv&&b.tvLay&&b.tvLay!==R.doc.key)await migrateTV(b,R.doc);
+    if(left())return;if(got.reflow)R.tv?b.tvLay=got.key:b.lay=got.key;p1=await got.getPage(1);if(left())return;}
   catch(e){if(left())return;console.error(e);R.open=false;closeReaderUI();render();toast(openErr(e,fname));return;}
   const doc=R.doc;R.num=doc.numPages;let v1=p1.getViewport({scale:1});
   // the book's page size is what most pages are, not page 1 (a smaller cover used to lay out all 1,300 pages at its shape, then fix them in the background).
   // Known from the last time it was opened (b.psz), or from a few pages
-  const pz=fmt==='pdf'&&b.psz&&b.psz.n===R.num?b.psz:null,own=new Map();
-  if(!pz&&!R.trim&&fmt==='pdf'&&R.num>2){
+  const pz=fmt==='pdf'&&!R.tv&&b.psz&&b.psz.n===R.num?b.psz:null,own=new Map();
+  if(!pz&&!R.trim&&fmt==='pdf'&&!R.tv&&R.num>2){
     const seen=new Map([[1,v1]]),key=v=>Math.round(v.width)+'x'+Math.round(v.height),cnt=new Map();
     for(const n of [2,Math.ceil(R.num/2),clamp((page!=null?page:b.lastPage||0)+1,1,R.num)])if(!seen.has(n)){try{seen.set(n,(await doc.getPage(n)).getViewport({scale:1}));}catch(e){}if(left())return;}
     for(const v of seen.values())cnt.set(key(v),(cnt.get(key(v))||0)+1);
@@ -1690,11 +1695,12 @@ async function openBookNow(id,page){
   R.sizes=Array.from({length:R.num},(_,i)=>Margins.size(i));
   if(pz&&!R.trim)for(const k in pz.x)R.sizes[+k]={w:pz.x[k][0],h:pz.x[k][1]};
   for(const [i,v] of own)if(Math.abs(v.width-R.sizes[i].w)>1||Math.abs(v.height-R.sizes[i].h)>1)R.sizes[i]={w:v.width,h:v.height};
-  const an=await DB.byBook('annots',id);if(left())return;R.annots=an;
-  Stats.begin(b,page!=null?clamp(page,0,R.num-1):clamp(b.lastPage||0,0,R.num-1));
+  const an=await DB.byBook('annots',id);if(left())return;R.annots=an.filter(a=>!!a.tv===R.tv);   // (Text View keeps its own highlights and notes)
+  const home=R.tv?tvStart(b):clamp(b.lastPage||0,0,R.num-1);
+  Stats.begin(b,page!=null?clamp(page,0,R.num-1):home);
   buildPages();layout();
-  const start=page!=null?clamp(page,0,R.num-1):clamp(b.lastPage||0,0,R.num-1);
-  goTo(start,page!=null?0:(b.lastOffset||0));
+  const start=page!=null?clamp(page,0,R.num-1):home;
+  goTo(start,page!=null||R.tv?0:(b.lastOffset||0));
   R.io=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.i;if(e.isIntersecting)R.vis.add(i);else R.vis.delete(i);}schedule();},{root:$('#scroller'),rootMargin:'100% 60%'});
   R.slots.forEach(s=>R.io.observe(s));
   setLoading(false);buildScrubber();updateUI();
@@ -1707,7 +1713,7 @@ async function openBookNow(id,page){
 // every page's real size, checked once per book (b.psz keeps the ones that differ). It only lays the book out again right away for a page near the one you're on;
 // the rest wait (at most every 3 s), because laying out 1,300 pages 45 times made big books crawl
 async function loadSizes(doc){
-  const b=R.book,keep=!R.trim&&bookFmt(b)==='pdf';
+  const b=R.book,keep=!R.trim&&!R.tv&&bookFmt(b)==='pdf';
   if(keep&&b.psz&&b.psz.n===R.num){   // known: just put every page back to its own size (after Trim Margins is switched off)
     const z=b.psz;let ch=false;
     for(let i=0;i<R.num;i++){const v=z.x[i]||z.d,s=R.sizes[i];if(Math.abs(v[0]-s.w)>1||Math.abs(v[1]-s.h)>1){R.sizes[i]={w:v[0],h:v[1]};ch=true;}}
@@ -1814,6 +1820,7 @@ function updateUI(){
 }
 const saveProgress=debounce(()=>{
   if(!R.open||!R.doc||!R.num||R.cur<0)return;const b=R.book,pos=getPos();   // (still loading: there's no page to remember yet)
+  if(R.tv){b.tvPage=pos.p;b.lastPage=R.doc.pdfPageAt(R.doc.pageStart(pos.p));b.lastOffset=0;b.progress=b.pages?(b.lastPage+1)/b.pages:(pos.p+1)/R.num;b.lastOpenedAt=Date.now();saveBook(b);return;}
   b.lastPage=pos.p;b.lastOffset=clamp(pos.f,-1,1);b.progress=R.num?(pos.p+1)/R.num:0;b.lastOpenedAt=Date.now();saveBook(b);
 },700);
 function setChrome(v){R.chrome=v;$('#reader').classList.toggle('nochrome',!v);clearTimeout(R.hideT);updateFin();}
@@ -1947,7 +1954,7 @@ function redrawMarks(a){const ps=[...new Set(a.rects.map(r=>r.p))];ps.forEach(dr
 // (Dec 30, user: bookmarks are dog-ears now, a folded top corner you can see while flipping; tap the fold to unfold it)
 function drawRibbon(i){const pg=R.pgs[i];if(!pg)return;pg.querySelector('.dogear')?.remove();if(R.annots.some(a=>a.type==='bookmark'&&a.page===i)){const d=el('<button class="dogear" aria-label="Unfold the corner (remove bookmark)"></button>');d.addEventListener('pointerdown',e=>e.stopPropagation());d.addEventListener('click',e=>{e.stopPropagation();toggleBookmark(i);});pg.append(d);}}
 function bookmarked(p){return !!(R.annots||[]).some(a=>a.type==='bookmark'&&a.page===p);}
-async function addAnnot(a){a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await DB.put('annots',a);return a;}
+async function addAnnot(a){if(R.tv)a.tv=true;a.id=uid();a.bookId=R.book.id;a.created=Date.now();R.annots.push(a);await DB.put('annots',a);return a;}
 async function delAnnot(a){R.annots=R.annots.filter(x=>x.id!==a.id);await DB.del('annots',a.id);}
 function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
 function collectRects(range){
@@ -2151,7 +2158,8 @@ function openDisplay(anchor){
     <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row"><span>Line Spacing</span><div class="seg">${LH_OPTS.map(([v,l])=>`<button class="${(SET.rlh||1.42)===v?'on':''}" data-lh="${v}" aria-label="${l} line spacing">${lhIcon(v)}</button>`).join('')}</div></div>
     <div class="d-row"><span>Margins</span><div class="seg">${MG_OPTS.map(([v,l])=>`<button class="${(SET.rmg||1)===v?'on':''}" data-mg="${v}" aria-label="${l} margins">${mgIcon(v)}</button>`).join('')}</div></div>`:''}
-    ${bookFmt(R.book)==='pdf'?`<div class="d-row"><span>Trim Margins</span><button class="sw${R.trim?' on':''}" data-d="trim" aria-label="Trim margins"></button></div>`:''}
+    ${bookFmt(R.book)==='pdf'?`<div class="d-row"><span>Text View<small class="dsub">Reflow the words to change their size</small></span><button class="sw${R.tv?' on':''}" data-d="tv" aria-label="Text View"></button></div>`:''}
+    ${bookFmt(R.book)==='pdf'&&!R.tv?`<div class="d-row"><span>Trim Margins</span><button class="sw${R.trim?' on':''}" data-d="trim" aria-label="Trim margins"></button></div>`:''}
     <div class="d-row flatonly"><span>Vertical Scrolling</span><button class="sw${SET.vertical?' on':''}" data-d="vert" aria-label="Vertical scrolling"></button></div>
     <div class="d-row themes flatonly">${THEMES.map(t=>`<button class="th th-${t.id}${SET.theme===t.id?' on':''}" data-th="${t.id}"><span class="dot"></span>${t.name}</button>`).join('')}</div>
     ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Take to Cornelius</button></div>':''}
@@ -2169,6 +2177,7 @@ function openDisplay(anchor){
     const fnb=t.closest('[data-font]');if(fnb){if(SET.rfont!==fnb.dataset.font){SET.rfont=fnb.dataset.font;saveSettings();$$('[data-font]',c).forEach(x=>x.classList.toggle('on',x===fnb));reflowSoon();}return;}
     const sc=t.closest('[data-sc]');if(sc){setScene(sc.dataset.sc);$$('[data-sc]',c).forEach(x=>x.classList.toggle('on',x===sc));$('#sndrow',c).hidden=!SET.scene;flat();}
     if(t.closest('[data-d=snd]')){SET.sceneSound=!SET.sceneSound;saveSettings();t.closest('.sw').classList.toggle('on',SET.sceneSound);Hearth.setSound(SET.sceneSound);}
+    const tvb=t.closest('[data-d=tv]');if(tvb){tvb.classList.toggle('on',!R.tv);closeOverlays();setTextView(!R.tv);return;}
     const tr=t.closest('[data-d=trim]');if(tr&&!tr._busy){tr._busy=true;const on=!R.trim;tr.classList.toggle('on',on);Margins.set(on).then(v=>tr.classList.toggle('on',!!v)).catch(err=>{console.error(err);tr.classList.toggle('on',!!R.trim);}).finally(()=>{tr._busy=false;});}
     if(t.closest('[data-d=vert]')){const pos=getPos();SET.vertical=!SET.vertical;saveSettings();t.closest('.sw').classList.toggle('on',SET.vertical);R.zoom=1;$('.zoom span',c).textContent='100%';layout();goTo(pos.p,pos.f);buildScrubber();}
     const th=t.closest('[data-th]');if(th){SET.theme=th.dataset.th;saveSettings();const rc=$('#reader').classList;THEMES.forEach(x=>rc.remove('th-'+x.id));rc.add('th-'+SET.theme);$$('.th',c).forEach(x=>x.classList.toggle('on',x===th));}
@@ -2443,7 +2452,7 @@ async function reflowNow(){
   Object.assign(R,{doc,num:doc.numPages,slots:[],pgs:[],cssW:[],cssH:[],offsets:[],vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),words:new Map(),fit:new Map(),
     thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null});
   const v1=(await doc.getPage(1)).getViewport({scale:1});R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
-  R.annots=await DB.byBook('annots',b.id);
+  R.annots=(await DB.byBook('annots',b.id)).filter(a=>!!a.tv===R.tv);
   $('#pages').innerHTML='';keep.forEach(c=>{c.width=c.height=0;});
   buildPages();layout();
   const np=doc.pageOf(cs),ns=doc.pageStart(np),ne=np+1<doc.numPages?doc.pageStart(np+1):ns;
@@ -2456,11 +2465,41 @@ async function reflowNow(){
   // the 3D rooms build their book from the page count, so rebuild it there
   if(SET.scene&&window.Fireside&&Fireside.active()){stopFireside();startFireside();}
 }
+// (v99) Text View: its model is made once from the PDF (kept in kv 'tv:<id>'), its place, layout key and torn pages are its own
+const TVM=new Map();
+async function tvDoc(b,pdf,left){
+  let m=TVM.get(b.id);
+  if(!m){const r=await DB.get('kv','tv:'+b.id).catch(()=>null);if(r&&r.v&&r.v.n===pdf.numPages)m=r.v;}
+  if(!m){
+    const pill=$('#pagepill');pill.textContent='Preparing Text View…';
+    try{const x=await Books.pdfModel(pdf,{title:b.title,author:b.author,onProgress:(d,n)=>{if(!left())pill.textContent=`Preparing Text View… ${Math.round(d/n*100)}%`;}});
+      m={title:x.title,author:x.author,blocks:x.blocks,toc:x.toc,pageBlock:x.pageBlock,n:pdf.numPages};DB.put('kv',{k:'tv:'+b.id,v:m}).catch(()=>{});}
+    catch(e){console.error(e);if(left())return null;toast(e&&e.notext?'This PDF has no text to show (its pages may be pictures)':'Couldn’t make a Text View of this PDF');b.tv=false;saveBook(b);return null;}
+    pill.textContent='';
+  }
+  TVM.set(b.id,m);
+  return Books.fromModel({...m,anchors:new Map(m.toc.map(t=>[t.href,null])),images:new Map()},readOpts(b));
+}
+function tvStart(b){const d=R.doc;if(b.tvPage!=null&&b.tvLay===d.key)return clamp(b.tvPage,0,R.num-1);return clamp(d.pageOf(d.pdfPageOff(b.lastPage||0)),0,R.num-1);}
+async function migrateTV(b,doc){
+  const old=Books.relayout(doc,Books.parseKey(b.tvLay)),mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
+  if(b.tvPage!=null)b.tvPage=mapPage(b.tvPage);
+  for(const a of await DB.byBook('annots',b.id)){if(!a.tv)continue;
+    if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(r[0],r[1]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}else a.page=mapPage(a.page);
+    await DB.put('annots',a);}
+  const d=b.damage;if(d&&d.tvTorn){const nt={};for(const [k,t] of Object.entries(d.tvTorn)){const np=mapPage(+k);nt[np]={...t,leaf:(t.leaf||[+k]).map(mapPage)};}d.tvTorn=nt;}
+  b.tvLay=doc.key;await saveBook(b);
+}
+async function setTextView(on){
+  const b=R.book;if(!b||bookFmt(b)!=='pdf'||!!b.tv===on)return;
+  saveProgress.now();b.tv=on;if(on)b.tvPage=null;await saveBook(b);const id=b.id;
+  await closeReader();openBook(id);
+}
 async function migrateLayout(b,doc){
   const old=Books.relayout(doc,Books.parseKey(b.lay));
   const mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
   b.lastPage=mapPage(b.lastPage||0);b.lastOffset=0;b.progress=doc.numPages?(b.lastPage+1)/doc.numPages:0;b.pages=doc.numPages;
-  for(const a of await DB.byBook('annots',b.id)){
+  for(const a of await DB.byBook('annots',b.id)){if(a.tv)continue;
     if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(r[0],r[1]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}
     else a.page=mapPage(a.page);
     await DB.put('annots',a);
@@ -2482,7 +2521,7 @@ async function closeReader(){
   R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
-  const d=R.doc;R.doc=null;try{d&&await d.destroy();}catch(e){}
+  const d=R.doc,pd=R.pdf;R.doc=null;R.pdf=null;try{d&&await d.destroy();}catch(e){}try{pd&&await pd.destroy();}catch(e){}
   R.thumbs=new Map();R.gthumbs=new Map();R.gq=[];R.textCache=[];
   if(keeping.size)await Promise.all([...keeping]);await reloadBooks();render();
   if(won.streak||won.goal){const n=Stats.streak().run;toast(won.goal?`Daily goal done · ${n}-day streak 🔥`:`${n}-day streak 🔥`,{ms:3400});}
@@ -2558,7 +2597,7 @@ function fsInit(){
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
       onNewCopy:()=>Repair.bring(R.book),
-      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:R.tv?(d.tvTorn||{}):d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
       chewCover:(c,bites,slob)=>Hearth.chewCover(c,bites,slob),
       chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all),
@@ -2572,8 +2611,8 @@ function fsInit(){
         await redoCover(b);
         await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
       // a leaf torn out in the room: both of its sides go with it
-      onTear:leaf=>{const b=R.book;if(!b)return;Stats.wreck('torn',leaf.length);const d=dmgOf(b),at=Date.now();for(const q of leaf)d.torn[q]={fate:'torn',taped:false,at,leaf:[...leaf]};saveBook(b);applyDmgReader();},
-      onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b);let ch=false;for(const q of leaf){const t=d.torn[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
+      onTear:leaf=>{const b=R.book;if(!b)return;Stats.wreck('torn',leaf.length);const d=dmgOf(b),at=Date.now(),TT=R.tv?(d.tvTorn=d.tvTorn||{}):d.torn;for(const q of leaf)TT[q]={fate:'torn',taped:false,at,leaf:[...leaf]};saveBook(b);applyDmgReader();},
+      onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b),TT=R.tv?(d.tvTorn||{}):d.torn;let ch=false;for(const q of leaf){const t=TT[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
       makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
       charPage:(c,p)=>charPage(c,p),
       sfx:(n,a,v)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a,v);}catch(e){}},

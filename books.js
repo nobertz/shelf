@@ -940,6 +940,8 @@
     const styleKey = f => f.fam === FONTS.mono ? 'mono' : f.fam === FONTS.sans ? 'sans' : 'serif';
     const doc = {
       numPages: pages.length, reflow: true, key, model,
+      pdfPageOff: model.pageBlock ? i => T.anchorOff.get(model.pageBlock[Math.max(0, Math.min(model.pageBlock.length - 1, i))]) || 0 : null,
+      pdfPageAt: model.pageBlock ? off => { const pb = model.pageBlock; let lo = 0, hi = pb.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if ((T.anchorOff.get(pb[m]) || 0) <= off) lo = m; else hi = m - 1; } return lo; } : null,
       async getPage(n) {
         const P = pages[n - 1]; if (!P) throw new Error('no page ' + n);
         return {
@@ -1075,6 +1077,75 @@
     if (fmt === 'fb2') return parseFB2(buf, name);
     throw new Error('unsupported format ' + fmt);
   }
+
+  // ---- Text View for PDFs (v99): the PDF's words, read with pdf.js and set again as a flowing book, so text size, font,
+  // line spacing and margins all work. Lines are joined into paragraphs (by gaps, indents and short last lines), words
+  // split across lines are mended, page numbers and running heads (the same line at the top or foot of many pages) are
+  // dropped, and big lines become headings. model.pageBlock[i] is the first block of PDF page i, to go between the two.
+  async function pdfModel(pdf, opt = {}) {
+    const n = pdf.numPages, pages = new Array(n); let done = 0;
+    const one = async i => {
+      try {
+        const pg = await pdf.getPage(i + 1), tc = await pg.getTextContent(), its = [];
+        for (const it of tc.items) { if (!it.str || !it.transform) continue; const t = it.transform, h = Math.hypot(t[2], t[3]) || it.height || 10; if (!it.str.trim() && !(it.width > h * .2)) continue; its.push({ s: it.str, x: t[4], y: t[5], w: it.width || 0, h }); }
+        its.sort((a, b) => b.y - a.y || a.x - b.x);
+        const lines = [];
+        for (const it of its) {
+          const L = lines.find(l => Math.abs(l.y - it.y) < Math.min(l.h, it.h) * .5);
+          if (L) L.its.push(it); else lines.push({ y: it.y, h: it.h, its: [it] });
+        }
+        for (const L of lines) {
+          L.its.sort((a, b) => a.x - b.x); let t = '', end = null;
+          for (const it of L.its) { if (end != null && it.x - end > L.h * .12 && !/\s$/.test(t) && !/^\s/.test(it.s)) t += ' '; t += it.s; end = it.x + it.w; }
+          L.t = t.replace(/\s+/g, ' ').trim(); L.x0 = L.its[0].x; L.x1 = end; L.h = Math.max(...L.its.map(q => q.h));
+        }
+        pages[i] = lines.filter(l => l.t).sort((a, b) => b.y - a.y);
+      } catch (e) { pages[i] = []; }
+      done++; opt.onProgress && opt.onProgress(done, n);
+    };
+    for (let i = 0; i < n; i += 6) await Promise.all(Array.from({ length: Math.min(6, n - i) }, (_, k) => one(i + k)));
+    // running heads and page numbers
+    const norm = t => t.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim(), seen = new Map();
+    for (const ls of pages) for (const l of [ls[0], ls[1], ls[ls.length - 1], ls[ls.length - 2]]) if (l) { const k = norm(l.t); seen.set(k, (seen.get(k) || 0) + 1); }
+    const runningHead = t => { const k = norm(t); return /^[#ivxlc.\s\-–—]*$/i.test(k) || (n > 6 && (seen.get(k) || 0) > n * .25); };
+    for (let i = 0; i < n; i++) { const ls = pages[i]; while (ls.length && runningHead(ls[0].t) && ls[0].t.length < 90) ls.shift(); while (ls.length && runningHead(ls[ls.length - 1].t) && ls[ls.length - 1].t.length < 90) ls.pop(); }
+    // the body text size and line step: the commonest
+    const hs = new Map(), steps = new Map();
+    for (const ls of pages) ls.forEach((l, j) => { const k = Math.round(l.h * 2) / 2; hs.set(k, (hs.get(k) || 0) + l.t.length); if (j) { const d = Math.round((ls[j - 1].y - l.y) * 2) / 2; if (d > 0) steps.set(d, (steps.get(d) || 0) + 1); } });
+    const body = [...hs].sort((a, b) => b[1] - a[1])[0]?.[0] || 10, step = [...steps].filter(([d]) => d >= body * .9).sort((a, b) => b[1] - a[1])[0]?.[0] || body * 1.25;
+    const blocks = [], toc = [], anchors = new Map(), pageBlock = new Array(n).fill(0);
+    let para = null;
+    const flush = () => { if (para) { blocks.push({ t: 'p', runs: [run(para)] }); para = null; } };
+    for (let i = 0; i < n; i++) {
+      const ls = pages[i]; pageBlock[i] = blocks.length + (para ? 0 : 0);
+      if (para) pageBlock[i] = blocks.length;   // (a paragraph running on from the last page starts with it)
+      const left = Math.min(...ls.filter(l => Math.abs(l.h - body) < body * .2).map(l => l.x0), Infinity), right = Math.max(...ls.map(l => l.x1), -Infinity);
+      ls.forEach((l, j) => {
+        const big = l.h >= body * 1.25 && l.t.length < 90;
+        if (big) {
+          flush(); const prev = blocks[blocks.length - 1];
+          if (prev && prev.head && prev.near === i) { prev.runs[0].s += ' ' + l.t; return; }
+          const id = 'tv' + toc.length, huge = l.h >= body * 1.6;
+          if (huge && blocks.length) blocks.push({ t: 'pb' });
+          toc.push({ title: l.t, href: '#' + id, d: huge ? 0 : 1 }); anchors.set('#' + id, null);
+          blocks.push({ t: 'p', head: huge ? 'h2' : 'h3', sz: huge ? 1.3 : 1.1, b: true, al: 'c', runs: [run(l.t)], ids: [id], near: i }); return;
+        }
+        const p = j ? ls[j - 1] : null, gap = p ? p.y - l.y : 0;
+        const indent = isFinite(left) && l.x0 > left + body * .9, after = p && (gap > step * 1.45 || (p.x1 < right - body * 2.5 && /[.!?:"”’)]$/.test(p.t)));
+        if (para && (indent || after)) flush();
+        if (!para) { para = l.t; return; }
+        if (/[A-Za-z]-$/.test(para) && /^[a-z]/.test(l.t)) para = para.slice(0, -1) + l.t; else para += ' ' + l.t;
+      });
+      // a paragraph only runs on to the next page if it hadn't finished a sentence
+      if (para && /[.!?"”’]$/.test(para)) { const nx = pages[i + 1] && pages[i + 1][0]; if (!nx || nx.x0 > left + body * .9 || !isFinite(left)) flush(); }
+    }
+    flush();
+    for (const b of blocks) delete b.near;
+    for (let i = 0; i < n; i++) pageBlock[i] = Math.min(pageBlock[i], Math.max(0, blocks.length - 1));
+    if (!blocks.some(b => b.runs && b.runs.some(r => /\S/.test(r.s)))) throw Object.assign(new Error('no text in this PDF'), { notext: true });
+    return { title: opt.title || 'Untitled', author: opt.author || '', blocks, toc, anchors, images: new Map(), pageBlock };
+  }
+  function fromModel(model, opt) { return reflowDoc(model, opt); }
   async function open(buf, fmt, opt = {}) {
     if (fmt === 'cbz' || fmt === 'cbr' || fmt === 'cbt') return cbzDoc(buf, opt.name, fmt);
     let model = models.get(buf); if (!model) { model = await parse(buf, fmt, opt.name); if (!model.blocks.some(b => b.t === 'img' || b.runs && b.runs.some(r => /\S/.test(r.s || '')))) throw Object.assign(new Error('nothing in it'), { empty: true }); headingsToc(model); models.set(buf, model); }
@@ -1083,5 +1154,5 @@
   // A second layout of the same book with older settings, to carry positions across a text-size change
   function relayout(doc, opt) { return reflowDoc(doc.model, opt); }
 
-  window.Books = { formatOf, MIME, FILE_EXT, open, relayout, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
+  window.Books = { formatOf, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
 })();
