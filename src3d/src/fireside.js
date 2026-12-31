@@ -732,7 +732,7 @@ function layoutRip() {
   R.mf.geometry.computeBoundingSphere(); R.mb.geometry.computeBoundingSphere();
 }
 function ripMove(x, y, t) {
-  const R = F.rip; if (!R) return; const L = bookLocal(x, y); if (L) R.Lc.copy(L); R.yc = y;
+  const R = F.rip; if (!R) return; const L = bookLocal(x, y); if (L) R.Lc.copy(L); R.yc = y; R.xc = x;
   if (R.phase === 'free' || R.phase === 'scrunch') {
     const a = scribble(R.scr || (R.scr = {}), x, y, t || performance.now()), k = clamp((a - SCRIB0) / (SCRIB1 - SCRIB0), 0, 1);
     if (R.phase === 'free' && k > 0 && R.free >= 1) {
@@ -787,14 +787,36 @@ function ripFree() {
   for (const q of R.leaf) F.tornNow.add(q);
   rebuildSeq(); if (R.side < 0) F.spread = Math.max(0, F.spread - 1);
   showSpread(F.spread); reportPage();
-  label('Flick it away · scribble to scrunch it up');
+  // (v95, user: all one motion. The torn page stays on your finger: move it anywhere, flick to throw it, or scribble for a
+  // couple of seconds to scrunch it into a ball, still on your finger. Let go without a flick and it drops.)
+  const x = R.xc != null ? R.xc : (F.ptr ? F.ptr.x0 : 0), y = R.yc, b = sheetFromRip(); startCarry(b, x, y);
+  if (F.ptr && F.ptr.mode === 'rip') F.ptr.mode = 'carry';
+  label('Move it about · flick to throw · scribble to scrunch it up');
+}
+// carrying a torn page (or the ball it became) on your finger, a little way in front of you
+const carryPoint = (x, y) => { setRay(x, y); const d = F.camera.position.distanceTo(bookMid()) * .62; return ray.ray.origin.clone().addScaledVector(ray.ray.direction, d); };
+function startCarry(b, x, y) {
+  const old = F.ballHeld; if (old && old !== b) { old.held = false; old.carry = false; old.v = new THREE.Vector3(.15, .4, .05); old.w.set(3, 1, 2); old.still = 0; old.thrown = false; }
+  F.carry = { b, x, y, scr: {}, snd: 0 }; b.held = true; b.carry = true; F.ballHeld = b;
+}
+function carryMove(x, y, t) {
+  const C = F.carry; if (!C) return; C.x = x; C.y = y; const b = C.b, S = b.sheet; if (!S) return;
+  const k = clamp((scribble(C.scr, x, y, t) - SCRIB0) / (SCRIB1 - SCRIB0), 0, 1); if (k <= (S.k || 0)) return;
+  S.k = k; if (C.snd === 0 || (C.snd === 1 && k > .5)) { C.snd++; F.hooks.sfx && F.hooks.sfx('crumple'); label(''); }
+}
+function carryRelease(vx, vy, fresh) {
+  const C = F.carry; if (!C) return; F.carry = null; const b = C.b; b.carry = false;
+  if (b.sheet && b.sheet.k > 0) scrunchSheet(b);   // (half scrunched is a ball)
+  if (vy < -.4 && fresh) { throwBall(vx, vy); return; }
+  // just let go: it drops from where it was (a page floats down, a ball falls)
+  b.held = false; if (F.ballHeld === b) F.ballHeld = null; b.v = new THREE.Vector3(0, .1, 0); b.w.set(2, 1, 1); b.still = 0; b.thrown = false; label('');
 }
 function stepRip(dt) {
   const R = F.rip; if (!R) return;
   if (R.phase === 'grab') {
     const H = F.canvas.clientHeight || innerHeight, k = clamp((R.yc - R.y0) / (H * .2), 0, 1);
     if (k > R.k) { R.k = k; if (R.k - R.kSnd > .07) { R.kSnd = R.k; F.hooks.sfx && F.hooks.sfx('tear', .5 + R.k * .6); } }
-    if (R.k >= 1) ripFree();
+    if (R.k >= 1) { ripFree(); if (!F.rip) return; }
   }
   if (R.phase === 'free') R.free = Math.min(1, R.free + dt / .18);
   if (R.phase === 'ret') { R.ret = Math.max(0, R.ret - dt / .22); R.k = Math.max(0, R.k - dt * 5); if (R.ret <= 0) { endRip(); return; } }
@@ -829,7 +851,7 @@ function ballGeom() {
 // balls still work), a thin collision radius, air that slows it, and a flutter as it comes down.
 function sheetGeom() {
   if (F.sheetGeo && F.sheetGeo.ph === BOOK.ph) return F.sheetGeo;
-  const w = BOOK.pw / R_BALL, h = BOOK.ph / R_BALL, g = new THREE.PlaneGeometry(w, h, 6, 8), pos = g.attributes.position;
+  const w = BOOK.pw / R_BALL, h = BOOK.ph / R_BALL, g = new THREE.PlaneGeometry(w, h, 10, 14), pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / w, y = pos.getY(i) / h; pos.setZ(i, .5 * x * x + .25 * Math.sin(y * 4 + x * 2)); }
   g.computeVertexNormals(); g.ph = BOOK.ph; return F.sheetGeo = g;
 }
@@ -841,26 +863,28 @@ function makeBall(map, p, leaf, sheet) {
   F.balls.push(b); return b;
 }
 function removeBall(b) {
-  F.balls = F.balls.filter(x => x !== b); if (F.ballHeld === b) F.ballHeld = null;
+  F.balls = F.balls.filter(x => x !== b); if (F.ballHeld === b) F.ballHeld = null; if (F.carry && F.carry.b === b) F.carry = null;
   F.scene.remove(b.m); b.m.material.dispose(); if (b.map) b.map.dispose();
   if (b.flame) { F.scene.remove(b.flame); b.flame.geometry.dispose(); b.flame.material.dispose(); }
 }
 function scrunchSheet(b) {
-  if (!b || !b.sheet) return; b.sheet = null; b.r = R_BALL; b.m.geometry = F.ballGeo; b.m.material.flatShading = true; b.m.material.side = THREE.FrontSide; b.m.material.emissiveIntensity = (F.look || LOOK.fire).ei * .6; b.m.material.needsUpdate = true;
+  if (!b || !b.sheet) return; b.sheet = null; b.r = R_BALL; b.m.geometry = F.ballGeo; if (b.sg) { b.sg.dispose(); b.sg = null; } b.m.material.flatShading = true; b.m.material.side = THREE.FrontSide; b.m.material.emissiveIntensity = (F.look || LOOK.fire).ei * .6; b.m.material.needsUpdate = true;
   b.m.scale.setScalar(R_BALL); b.pop = 0; F.hooks.sfx && F.hooks.sfx('crumple'); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'crumpled'); if (!F.burning) label('Flick to throw it');
 }
 // scribbling: how much a finger has been going round and round or back and forth lately (radians of turning, fading)
 function scribble(S, x, y, t) {
   if (S.lx == null) { S.lx = x; S.ly = y; S.amt = 0; return 0; }
-  const dx = x - S.lx, dy = y - S.ly, d = Math.hypot(dx, dy); if (d < 5) return S.amt;
+  const dx = x - S.lx, dy = y - S.ly, d = Math.hypot(dx, dy); if (d < 8) return S.amt;
   const a = Math.atan2(dy, dx);
-  if (S.a != null) { let da = a - S.a; da = ((da + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; const g = Math.max(0, (t - (S.t || t)) / 1000); S.amt = S.amt * Math.exp(-g / 1.3) + Math.abs(da); }
+  // (v95, user: it scrunched whatever they did. Turning now drains at 4.5 rad/s, so a gentle curve or a wobble while
+  // carrying never adds up; it takes a couple of seconds of real circles or back-and-forth)
+  if (S.a != null) { let da = a - S.a; da = ((da + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI; const g = clamp((t - (S.t || t)) / 1000, 0, 1); S.amt = Math.max(0, S.amt - 4.5 * g) + Math.abs(da); }
   S.a = a; S.t = t; S.lx = x; S.ly = y; return S.amt;
 }
-const SCRIB0 = 3, SCRIB1 = 11;   // it starts to scrunch after about half a circle, and is a ball after about two
+const SCRIB0 = 6, SCRIB1 = 20;   // it starts to scrunch after about half a circle, and is a ball after about two
 function clearBalls() { for (const b of [...F.balls]) removeBall(b); F.ballHeld = null; }
 function throwBall(vxPx, vyPx) {
-  const b = F.ballHeld; if (!b) return; F.ballHeld = null; b.held = false;
+  const b = F.ballHeld; if (!b) return; F.ballHeld = null; b.held = false; b.carry = false; if (!b.sheet) b.m.scale.setScalar(R_BALL);
   b.v = aimThrow(b.m.position, vxPx, vyPx, b.sheet ? .02 : b.r); if (b.sheet) b.v.multiplyScalar(.9); b.w.set(-4 - Math.random() * 6, (Math.random() - .5) * 6, (Math.random() - .5) * 6); b.still = 0; b.thrown = true;
   if (F.env === 'park' && F.dog && !F.dogQueue.includes(b)) { F.dogQueue.push(b); if (!F.dj) sfx('bark', .6); }
   if (!F.burning) label(''); F.hooks.sfx && F.hooks.sfx('swish');
@@ -942,10 +966,23 @@ function stepBalls(dt) {
   for (const b of [...F.balls]) {
     const m = b.m;
     if (b.pop != null) { b.pop = Math.min(1, b.pop + dt / .3); const k = b.pop; m.scale.setScalar(R_BALL * (1 + .35 * Math.sin(PI * k) * (1 - k))); if (k >= 1) b.pop = null; }
-    if (b.held && b.sheet) {
-      // a loose page in your hand, off to the side, nodding a little
-      m.position.copy(handPos()).add(new THREE.Vector3(.01, .02, -.02)); m.position.y += Math.sin(F.time * 2.2) * .002;
-      m.quaternion.copy(F.camera.quaternion); m.rotateX(-.55 + Math.sin(F.time * 1.7) * .04); m.rotateZ(-.35); m.scale.setScalar(R_BALL * .28);
+    if (b.held && b.carry && F.carry) {
+      // on your finger: it follows with a little lag, tipped back toward you; a page crumples as you scribble
+      const C = F.carry, to = carryPoint(C.x, C.y); m.position.lerp(to, Math.min(1, dt * 16));
+      const q = F.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.45, 0, -.12)));
+      if (b.sheet) {
+        const k = b.sheet.k || 0; m.quaternion.slerp(q, Math.min(1, dt * 9)); m.scale.setScalar(R_BALL * lerp(.6, .75, k));
+        if (k > 0) {
+          if (!b.sg) { b.sg = sheetGeom().clone(); b.base = Float32Array.from(b.sg.attributes.position.array); m.geometry = b.sg; m.material.flatShading = true; m.material.needsUpdate = true; }
+          const P = b.sg.attributes.position, uv = b.sg.attributes.uv, e = ease(k);
+          for (let i = 0; i < P.count; i++) {
+            const a = uv.getX(i), c = uv.getY(i), th = a * 7.5 + c * 3.1, ph = c * PI, n = 1 + .35 * Math.sin(a * 23 + c * 17) * Math.sin(c * 29 - a * 11);
+            P.setXYZ(i, lerp(b.base[i * 3], Math.sin(ph) * Math.cos(th) * n, e), lerp(b.base[i * 3 + 1], Math.cos(ph) * n, e), lerp(b.base[i * 3 + 2], Math.sin(ph) * Math.sin(th) * n, e));
+          }
+          P.needsUpdate = true; b.sg.computeVertexNormals();
+          if (k >= 1) scrunchSheet(b);
+        }
+      } else { m.rotateY(dt * .6); if (b.pop == null) m.scale.setScalar(R_BALL * .75); }
     }
     else if (b.held) { m.position.copy(handPos()); m.position.y += Math.sin(F.time * 2.2) * .002; m.rotateY(dt * .25); }
     else if (b.dog || b.toHand) { }
@@ -1931,6 +1968,7 @@ function onMove(e) {
   P.hist.push([e.clientX, e.clientY, e.timeStamp]); while (P.hist.length > 24) P.hist.shift();
   if (P.mode === 'pet') { if (petMove(e.clientX, e.clientY)) P.on = true; return; }
   if (P.mode === 'rip') { ripMove(e.clientX, e.clientY, e.timeStamp); return; }
+  if (P.mode === 'carry') { carryMove(e.clientX, e.clientY, e.timeStamp); return; }
   if (P.mode === 'ball' && F.ballHeld && F.ballHeld.sheet) { const a = scribble(P.scr || (P.scr = {}), e.clientX, e.clientY, e.timeStamp); if (a > SCRIB1 * .8) { scrunchSheet(F.ballHeld); P.mode = 'none'; } return; }
   if (P.mark && F.mark && P.mode === 'pending' && Math.hypot(dx, dy) > 6) { P.mode = 'mark'; F.hooks.onMark('start', P.mark.p, P.mark.u, P.mark.v); }
   if (P.mode === 'mark') { const h = onSamePage(P.mark, e.clientX, e.clientY); if (h) F.hooks.onMark('move', h.p, h.u, h.v); return; }
@@ -1984,6 +2022,7 @@ function onUp(e) {
   const all = P.hist, last = all[all.length - 1], h = last ? all.filter(q => last[2] - q[2] <= 100) : [], first = h[0], dtm = h.length > 1 ? Math.max(12, last[2] - first[2]) : 1;
   const vx = h.length > 1 ? (last[0] - first[0]) / dtm : 0, vy = h.length > 1 ? (last[1] - first[1]) / dtm : 0; // px per ms
   if (P.mode === 'rip') { ripRelease(vx, vy, !!last && e.timeStamp - last[2] < 220); return; }
+  if (P.mode === 'carry') { carryRelease(vx, vy, !!last && e.timeStamp - last[2] < 220); return; }
   if (P.mode === 'poke') { F.poking = false; return; }
   if (P.mode === 'ball') { if (vy < -.4 && e.timeStamp - last[2] < 220) throwBall(vx, vy); return; }
   if (P.mode === 'lift') {
