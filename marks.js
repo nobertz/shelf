@@ -73,15 +73,15 @@ const Marks={
   // (v97) the notes strip: its own, not a tab of the markup switch
   noteBar(){
     const c=SET.stickyColor||'yellow',bar=$('#markbar');bar.classList.add('tray');$('#markopts').hidden=true;$('#markstrip').classList.remove('tall');
-    $('#markstrip').innerHTML='<div class="mhint">Tap the page to stick a note</div>';
-    bar.innerHTML=Object.keys(STICKY).map(k=>`<button class="hdot${c===k?' on':''}" data-nc="${k}" style="background:${STICKY[k]}" aria-label="${k} note"></button>`).join('')+'<button class="done" data-r="markdone">Done</button>';
+    $('#markstrip').innerHTML=`<div class="mseg"><button data-mt="draw" aria-pressed="false">${I.markup}Draw</button><button data-mt="hl" aria-pressed="false"><span class="hla">A</span>Highlight</button><button data-mt="note" class="on" aria-pressed="true">${I.sticky}Note</button></div>`;
+    bar.innerHTML='<span class="trayhint">Tap the page to stick a note</span>'+Object.keys(STICKY).map(k=>`<button class="hdot${c===k?' on':''}" data-nc="${k}" style="background:${STICKY[k]}" aria-label="${k} note"></button>`).join('')+'<button class="done" data-r="markdone">Done</button>';
     this.frame();
   },
   inkColor(p=this.pen()){return p.t==='pen'?p.pc:HL_HEX[p.mc]||HL_HEX.yellow;},
   bar(){
     if(this.tool==='note')return this.noteBar();
     const p=this.pen(),k=this.kind(),hl=k==='hl',mc=HL_HEX[p.mc]||HL_HEX.yellow,cur={pen:p.pc,marker:mc}[k]||'#8e8e93';
-    $('#markstrip').innerHTML=`<div class="mseg"><button data-mt="draw" class="${hl?'':'on'}" aria-pressed="${!hl}">${I.markup}Draw</button><button data-mt="hl" class="${hl?'on':''}" aria-pressed="${hl}"><span class="hla">A</span>Highlight Text</button></div>`;
+    $('#markstrip').innerHTML=`<div class="mseg"><button data-mt="draw" class="${hl?'':'on'}" aria-pressed="${!hl}">${I.markup}Draw</button><button data-mt="hl" class="${hl?'on':''}" aria-pressed="${hl}"><span class="hla">A</span>Highlight</button><button data-mt="note" aria-pressed="false">${I.sticky}Note</button></div>`;
     const bar=$('#markbar');bar.classList.add('tray');const undo=`<button class="trayside" data-r="markundo" aria-label="Undo">${I.undo}</button>`,done='<button class="done" data-r="markdone">Done</button>';
     if(hl)bar.innerHTML=undo+HL_COLORS.map(c=>`<button class="hdot${SET.hlColor===c?' on':''}" data-mic="${c}" style="background:${HL_HEX[c]}" aria-label="${c}"></button>`).join('')+done;
     else{
@@ -107,7 +107,7 @@ const Marks={
   async recolor(c){const a=this.last;if(!a)return;a.color=c;await DB.put('annots',a);redrawMarks(a);SET.hlColor=c;saveSettings();this.showLast(a);},
   async unmark(){const a=this.last;if(!a)return;this.unlast();await delAnnot(a);redrawMarks(a);toast('Highlight removed',{ms:1400});},
   touch(kind,p,u,v){
-    if(this.tool==='note')return;   // (placing notes: only taps count)
+    if(this.tool==='note'&&this.on)return;   // (placing notes: only taps count)
     if(this.tool!=='hl')return this.ink(kind,p,u,v);
     if(kind==='cancel'){this.drop();return;}
     if(kind==='start'){
@@ -161,7 +161,7 @@ const Marks={
   },
   // a tap on the page. True if it was for a highlight
   tap(p,u,v,x,y){
-    if(this.tool==='note'){const q=this.toPage(p,u,v);placeSticky(p,q.x,q.y);return true;}
+    if(this.tool==='note'){if(!this.on)return false;const q=this.toPage(p,u,v);placeSticky(p,q.x,q.y);return true;}
     if(this.sel&&!this.sel.saved){this.drop();return true;}
     if(this.last){this.unlast();return true;}
     const q=this.toPage(p,u,v),a=[...R.annots].reverse().find(a=>a.type==='hl'&&a.rects.some(r=>r.p===p&&q.x>=r.x-.008&&q.x<=r.x+r.w+.008&&q.y>=r.y-.006&&q.y<=r.y+r.h+.006));

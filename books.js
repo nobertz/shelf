@@ -1084,10 +1084,16 @@
   // dropped, and big lines become headings. model.pageBlock[i] is the first block of PDF page i, to go between the two.
   async function pdfModel(pdf, opt = {}) {
     const n = pdf.numPages, pages = new Array(n); let done = 0;
+    // (v100, user: italics didn't come across) each font's real name says whether it's italic or bold. Fonts are shared by
+    // the pages, so a page's drawing list is only read for fonts not seen before (that's what loads their names)
+    const fonts = new Map();
+    const styleOf = (pg, fn) => { if (!fonts.has(fn)) { let nm = ''; try { const f = pg.commonObjs.get(fn); nm = (f && (f.name || f.loadedName)) || ''; } catch (e) { return null; } fonts.set(fn, { i: /italic|oblique|-it\b|\bit$|ital/i.test(nm), b: /bold|black|heavy|semibold|demi/i.test(nm) }); } return fonts.get(fn); };
     const one = async i => {
       try {
         const pg = await pdf.getPage(i + 1), tc = await pg.getTextContent(), its = [];
-        for (const it of tc.items) { if (!it.str || !it.transform) continue; const t = it.transform, h = Math.hypot(t[2], t[3]) || it.height || 10; if (!it.str.trim() && !(it.width > h * .2)) continue; its.push({ s: it.str, x: t[4], y: t[5], w: it.width || 0, h }); }
+        const fns = [...new Set(tc.items.map(it => it.fontName).filter(Boolean))];
+        if (fns.some(fn => !fonts.has(fn))) { try { await pg.getOperatorList(); } catch (e) { } }
+        for (const it of tc.items) { if (!it.str || !it.transform) continue; const t = it.transform, h = Math.hypot(t[2], t[3]) || it.height || 10; if (!it.str.trim() && !(it.width > h * .2)) continue; const st = (it.fontName && styleOf(pg, it.fontName)) || { i: false, b: false }; its.push({ s: it.str, x: t[4], y: t[5], w: it.width || 0, h, i: st.i || (Math.abs(t[2]) > h * .1 && Math.abs(t[1]) < h * .05), b: st.b }); }
         its.sort((a, b) => b.y - a.y || a.x - b.x);
         const lines = [];
         for (const it of its) {
@@ -1095,9 +1101,9 @@
           if (L) L.its.push(it); else lines.push({ y: it.y, h: it.h, its: [it] });
         }
         for (const L of lines) {
-          L.its.sort((a, b) => a.x - b.x); let t = '', end = null;
-          for (const it of L.its) { if (end != null && it.x - end > L.h * .12 && !/\s$/.test(t) && !/^\s/.test(it.s)) t += ' '; t += it.s; end = it.x + it.w; }
-          L.t = t.replace(/\s+/g, ' ').trim(); L.x0 = L.its[0].x; L.x1 = end; L.h = Math.max(...L.its.map(q => q.h));
+          L.its.sort((a, b) => a.x - b.x); let t = '', end = null; const rs = [];
+          for (const it of L.its) { let piece = it.s; if (end != null && it.x - end > L.h * .12 && !/\s$/.test(t) && !/^\s/.test(it.s)) piece = ' ' + piece; t += piece; end = it.x + it.w; const last = rs[rs.length - 1]; if (last && last.i === it.i && last.b === it.b) last.s += piece; else rs.push({ s: piece, i: it.i, b: it.b }); }
+          L.t = t.replace(/\s+/g, ' ').trim(); L.rs = rs; L.x0 = L.its[0].x; L.x1 = end; L.h = Math.max(...L.its.map(q => q.h));
         }
         pages[i] = lines.filter(l => l.t).sort((a, b) => b.y - a.y);
       } catch (e) { pages[i] = []; }
@@ -1114,8 +1120,9 @@
     for (const ls of pages) ls.forEach((l, j) => { const k = Math.round(l.h * 2) / 2; hs.set(k, (hs.get(k) || 0) + l.t.length); if (j) { const d = Math.round((ls[j - 1].y - l.y) * 2) / 2; if (d > 0) steps.set(d, (steps.get(d) || 0) + 1); } });
     const body = [...hs].sort((a, b) => b[1] - a[1])[0]?.[0] || 10, step = [...steps].filter(([d]) => d >= body * .9).sort((a, b) => b[1] - a[1])[0]?.[0] || body * 1.25;
     const blocks = [], toc = [], anchors = new Map(), pageBlock = new Array(n).fill(0);
-    let para = null;
-    const flush = () => { if (para) { blocks.push({ t: 'p', runs: [run(para)] }); para = null; } };
+    let para = null, pruns = null;
+    const flush = () => { if (para) { const rs = pruns.map(r => Object.assign(run(r.s.replace(/\s+/g, ' ')), r.i ? { i: true } : {}, r.b ? { b: true } : {})).filter(r => r.s); if (rs.length) { rs[0].s = rs[0].s.replace(/^\s+/, ''); rs[rs.length - 1].s = rs[rs.length - 1].s.replace(/\s+$/, ''); } blocks.push({ t: 'p', runs: rs }); para = null; pruns = null; } };
+    const addRuns = (rs, glue) => { rs.forEach((r, k) => { const s2 = (k === 0 ? glue : '') + r.s, last = pruns[pruns.length - 1]; if (last && last.i === r.i && last.b === r.b) last.s += s2; else pruns.push({ s: s2, i: r.i, b: r.b }); }); };
     for (let i = 0; i < n; i++) {
       const ls = pages[i]; pageBlock[i] = blocks.length + (para ? 0 : 0);
       if (para) pageBlock[i] = blocks.length;   // (a paragraph running on from the last page starts with it)
@@ -1133,8 +1140,9 @@
         const p = j ? ls[j - 1] : null, gap = p ? p.y - l.y : 0;
         const indent = isFinite(left) && l.x0 > left + body * .9, after = p && (gap > step * 1.45 || (p.x1 < right - body * 2.5 && /[.!?:"”’)]$/.test(p.t)));
         if (para && (indent || after)) flush();
-        if (!para) { para = l.t; return; }
-        if (/[A-Za-z]-$/.test(para) && /^[a-z]/.test(l.t)) para = para.slice(0, -1) + l.t; else para += ' ' + l.t;
+        if (!para) { para = l.t; pruns = []; addRuns(l.rs, ''); return; }
+        if (/[A-Za-z]-$/.test(para) && /^[a-z]/.test(l.t)) { para = para.slice(0, -1) + l.t; const last = pruns[pruns.length - 1]; last.s = last.s.replace(/-\s*$/, ''); addRuns(l.rs.map((r, k) => k ? r : { ...r, s: r.s.replace(/^\s+/, '') }), ''); }
+        else { para += ' ' + l.t; addRuns(l.rs, ' '); }
       });
       // a paragraph only runs on to the next page if it hadn't finished a sentence
       if (para && /[.!?"”’]$/.test(para)) { const nx = pages[i + 1] && pages[i + 1][0]; if (!nx || nx.x0 > left + body * .9 || !isFinite(left)) flush(); }
