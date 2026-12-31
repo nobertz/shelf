@@ -857,7 +857,7 @@ function sheetGeom() {
 }
 function makeBall(map, p, leaf, sheet) {
   F.ballGeo = F.ballGeo || ballGeom();
-  const L = F.look || LOOK.fire, mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: L.emi, emissiveIntensity: L.ei * (sheet ? .9 : .6), roughness: .95, flatShading: !sheet, color: L.paper, side: sheet ? THREE.DoubleSide : THREE.FrontSide });
+  const L = F.look || LOOK.fire, mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: L.emi, emissiveIntensity: sheet ? F.book.right.material.emissiveIntensity : L.ei * .6, roughness: .95, flatShading: !sheet, color: L.paper, side: sheet ? THREE.DoubleSide : THREE.FrontSide });
   const m = new THREE.Mesh(sheet ? sheetGeom() : F.ballGeo, mat); m.scale.setScalar(R_BALL); if (!sheet) m.rotation.set(Math.random() * 6, Math.random() * 6, 0); F.scene.add(m);
   const b = { m, map, p, leaf, r: sheet ? .006 : R_BALL, v: null, w: new THREE.Vector3(), held: false, burn: null, still: 0, thrown: false, sheet: sheet ? { seed: Math.random() * 9, yaw: Math.random() * 6, spin: (Math.random() - .5) * 2 } : null };
   F.balls.push(b); return b;
@@ -886,7 +886,15 @@ function clearBalls() { for (const b of [...F.balls]) removeBall(b); F.ballHeld 
 function throwBall(vxPx, vyPx) {
   const b = F.ballHeld; if (!b) return; F.ballHeld = null; b.held = false; b.carry = false; if (!b.sheet) b.m.scale.setScalar(R_BALL);
   b.v = aimThrow(b.m.position, vxPx, vyPx, b.sheet ? .02 : b.r); if (b.sheet) b.v.multiplyScalar(.9); b.w.set(-4 - Math.random() * 6, (Math.random() - .5) * 6, (Math.random() - .5) * 6); b.still = 0; b.thrown = true;
-  if (F.env === 'park' && F.dog && !F.dogQueue.includes(b)) { F.dogQueue.push(b); if (!F.dj) sfx('bark', .6); }
+  // (v96, user: the dogs only fetch balls and the book, never a flat page; and a dog's head is easily turned: a new throw
+  // mid-chase usually wins, and with lots lying about he fetches the newest and may not bother with the rest)
+  if (F.env === 'park' && F.dog && !b.sheet && !F.dogQueue.includes(b)) {
+    const j = F.dj;
+    if (j && j.kind === 'ball' && j.phase === 'chase' && j.b && j.b !== b && !j.b.dog && Math.random() < .75) {
+      if (Math.random() < .5) F.dogQueue.unshift(j.b);   // (he might remember the other one later)
+      j.b = b; j.t = 0; sfx('bark', .5);
+    } else { F.dogQueue.push(b); if (!F.dj) sfx('bark', .6); }
+  }
   if (!F.burning) label(''); F.hooks.sfx && F.hooks.sfx('swish');
   if (F.view.side) setSide(0); // sit back to watch it fly
 }
@@ -965,12 +973,16 @@ function stepBalls(dt) {
   F.ballFlare = 0;
   for (const b of [...F.balls]) {
     const m = b.m;
+    if (b.sheet && b.burn == null && b.sog == null) { const pm = F.book.right.material, mt = m.material; mt.emissiveIntensity += (pm.emissiveIntensity * (b.held ? 1 : .8) - mt.emissiveIntensity) * Math.min(1, dt * 3); mt.color.copy(pm.color); }
     if (b.pop != null) { b.pop = Math.min(1, b.pop + dt / .3); const k = b.pop; m.scale.setScalar(R_BALL * (1 + .35 * Math.sin(PI * k) * (1 - k))); if (k >= 1) b.pop = null; }
     if (b.held && b.carry && F.carry) {
       // on your finger: it follows with a little lag, tipped back toward you; a page crumples as you scribble
       const C = F.carry, to = carryPoint(C.x, C.y); m.position.lerp(to, Math.min(1, dt * 16));
       const q = F.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.45, 0, -.12)));
       if (b.sheet) {
+        // (v96, user: in the fireplace room a torn page went from white to yellow at once: facing the camera it faced the
+        // fire. It's held lying the way the book's pages lie, tipped a little toward you, so the light on it barely changes)
+        F.book.grp.getWorldQuaternion(q); q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.35, 0, -.08)));
         const k = b.sheet.k || 0; m.quaternion.slerp(q, Math.min(1, dt * 9)); m.scale.setScalar(R_BALL * lerp(.6, .75, k));
         if (k > 0) {
           if (!b.sg) { b.sg = sheetGeom().clone(); b.base = Float32Array.from(b.sg.attributes.position.array); m.geometry = b.sg; m.material.flatShading = true; m.material.needsUpdate = true; }
@@ -1461,7 +1473,7 @@ function lawnSpot(near, rad) {
 function idleDog(D, dt, ctl) {
   const A = D.ai; A.t += dt;
   // you're holding the book up, or a paper ball: he knows what that means
-  const ready = !!(F.lifting || (F.ballHeld && F.ballHeld.held && !F.dj));
+  const ready = !!(F.lifting || (F.ballHeld && F.ballHeld.held && !F.ballHeld.sheet && !F.dj));
   if (ready) {
     wake(20); if (!A.ready) { A.ready = true; bark(D, .7); }
     const k = F.dogs.indexOf(D); ctl.goal = new THREE.Vector3([.3, -.38, 1.0][k] || 0, 0, -2.3 - k * .12); ctl.speed = D.B.speed * .66; ctl.face = VIEWER; ctl.act = 'pant'; ctl.wag = 1; ctl.pose = 'stand'; ctl.arrive = .15; return;
@@ -1498,11 +1510,18 @@ function startJob(j) { F.dj = Object.assign({ t: 0 }, j); F.dog.ai.ready = false
 function stepDog(dt) {
   stepPack(dt); if (F.pet && (F.dj || F.lifting || F.toss || F.turn)) endPet();
   if (!F.petted && !F.petHint && F.time - F.openAt > 9 && !F.view.side && !F.dj && !F.closed && F.label.style.opacity !== '1') { F.petHint = true; tempLabel('Tap a dog to pet him'); }
-  if (!F.dj && F.dogQueue.length) { const b = F.dogQueue.shift(); if (F.balls.includes(b) && !b.held) { startJob({ kind: 'ball', b, phase: 'chase' }); onYourMarks(); } }
+  if (!F.dj && F.dogQueue.length) {
+    F.dogQueue = F.dogQueue.filter(q => F.balls.includes(q) && !q.held && !q.sheet);
+    const b = F.dogQueue.pop();   // the newest first
+    // the more there are, the likelier he can't be bothered with the rest (and after each fetch he may lose interest)
+    if (F.dogQueue.length && Math.random() < Math.min(.85, .2 + .17 * F.dogQueue.length + (F.fetchRun || 0) * .12)) F.dogQueue = [];
+    if (b) { F.fetchRun = (F.fetchRun || 0) + 1; startJob({ kind: 'ball', b, phase: 'chase' }); onYourMarks(); }
+  }
+  if (!F.dj && !F.dogQueue.length) F.fetchRun = 0;
   // a second ball in the air while the first is still being fetched: whoever's nearest and has nothing to do goes for it
   if (F.dj && F.dj.kind === 'ball' && !F.side && F.dogQueue.length && F.dogs.length > 1) {
-    F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b) && !b.held); const b = F.dogQueue[0], near = b && F.dogs.filter(D => D !== F.dog && free(D)).sort((p, q) => p.pos.distanceTo(b.m.position) - q.pos.distanceTo(b.m.position))[0];
-    if (near) { F.dogQueue.shift(); near.ai.lag = .12; near.ai.keen = 1.05; near.ai.ready = false; F.side = { dog: near, dj: { kind: 'ball', b, phase: 'chase', t: 0, off: -.72 } }; wake(); }
+    F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b) && !b.held && !b.sheet); const b = F.dogQueue[F.dogQueue.length - 1], near = b && F.dogs.filter(D => D !== F.dog && free(D)).sort((p, q) => p.pos.distanceTo(b.m.position) - q.pos.distanceTo(b.m.position))[0];
+    if (near) { F.dogQueue.pop(); near.ai.lag = .12; near.ai.keen = 1.05; near.ai.ready = false; F.side = { dog: near, dj: { kind: 'ball', b, phase: 'chase', t: 0, off: -.72 } }; wake(); }
   }
   if (F.side && !F.dogs.includes(F.side.dog)) dropSide();
   for (const D of [...F.dogs]) {
