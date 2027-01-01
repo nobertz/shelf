@@ -176,7 +176,9 @@ const Aloud=(()=>{
   // the lit sentence and word, following the page around in the rooms
   let shown='';
   function follow(){
-    raf=0;if(!on||!R.open)return;raf=requestAnimationFrame(follow);const k=cur;if(!k)return;const w=word>=0&&playing?k.ws[word]:null,room=in3d();
+    raf=0;if(!on||!R.open)return;
+    /* twenty looks a second are enough to follow the words; every frame only while the page itself is moving */
+    if(in3d()&&!Fireside.still())raf=requestAnimationFrame(follow);else raf=setTimeout(follow,playing?50:100);const k=cur;if(!k)return;const w=word>=0&&playing?k.ws[word]:null,room=in3d();
     if(!room){if(!$('#pages .aloud')&&R.pgs[k.p])light();for(const b of $$('#pages .aloud b')){const hit=w&&w.p===+b.dataset.p;b.hidden=!hit;if(hit)b.style.cssText=`left:${w.x*100-.4}%;top:${w.y*100}%;width:${w.w*100+.8}%;height:${w.h*100}%`;}if(shown){shown='';$('#aloudmk').innerHTML='';}return;}
     let h='';const poly=(p,r,c)=>{const n=6,top=[],low=[];for(let i=0;i<=n;i++){top.push(Marks.toPaper(p,r.x+r.w*i/n,r.y));low.unshift(Marks.toPaper(p,r.x+r.w*i/n,r.y+r.h));}const q=Fireside.pageToScreen(p,[...top,...low]);if(q)h+=`<polygon class="${c}" points="${q.map(z=>z[0].toFixed(1)+','+z[1].toFixed(1)).join(' ')}"/>`;};
     for(const p of new Set([k.p,k.pz]))for(const r of k.box&&k.box[p]||((k.box=k.box||{})[p]=boxes(k,p)))poly(p,r,'s');if(w)poly(w.p,w,'w');

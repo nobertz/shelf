@@ -14,7 +14,8 @@ import { buildCat } from './cat.js';
 import { buildNeighbor } from './neighbor.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
-import { governor } from './perf.js';
+import { governor, strain, pacer } from './perf.js';
+import { drawSoft, dots, mark, forget } from './soft.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -414,7 +415,7 @@ function animateTurn(dt) {
   shapeTurn(t.theta);
   if (Math.abs(t.target - t.theta) < .002) endTurn(t.target === (t.dir > 0 ? PI : 0));
 }
-function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded || F.fetch || F.out || F.eaten) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
+function turnPage(dir) { stir(); if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded || F.fetch || F.out || F.eaten) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
 function reportPage() {
   const k = F.spread, side = F.view.side;
   let p = side < 0 ? Lp(k) : Rp(k); if (p >= F.num) p = Lp(k); if (p < F.first) p = F.first;
@@ -1257,7 +1258,7 @@ function setEnv(env) {
   put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); put(F.city && F.city.grp, city); put(F.yard && F.yard.grp, yard); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
   F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; }
   const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : city ? 0xc78c80 : yard ? 0xedd6b2 : 0x070403;
-  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : city ? 13 : yard ? 15 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : city ? 70 : yard ? 62 : 11;
+  dots(F.scene); F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : city ? 13 : yard ? 15 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : city ? 70 : yard ? 62 : 11;
   F.renderer.toneMappingExposure = rain ? 1.05 : park ? 1.12 : 1.25; applyMood();
   const b = F.book, L = F.look = LOOK[env]; b.lamp.color.set(L.lamp[0]); b.glow.color.set(L.glow[0]);
   for (const m of F.mats) { m.color.copy(L.paper); m.emissive.copy(L.emi); m.emissiveIntensity = L.ei; }
@@ -2293,7 +2294,7 @@ export function pageToScreen(p, pts) {
   });
 }
 // highlighting: while it's on, dragging one finger across a page picks words instead of tearing, sliding or turning it
-export function setMark(on, top = 0, bottom = 0) { if (!F) return; F.mark = !!on; F.inset.gt = on ? top : 0; F.inset.gb = on ? bottom : 0; if (on && F.active && !F.view.side && canGrab()) setSide(sideFor(F.page) < 0 && F.spread > 0 ? -1 : hasRight(F.spread) ? 1 : -1); }
+export function setMark(on, top = 0, bottom = 0) { if (!F) return; stir(); F.mark = !!on; F.inset.gt = on ? top : 0; F.inset.gb = on ? bottom : 0; if (on && F.active && !F.view.side && canGrab()) setSide(sideFor(F.page) < 0 && F.spread > 0 ? -1 : hasRight(F.spread) ? 1 : -1); }
 // did a tap land on the book, or close enough to it to be meant for it?
 function hitBook(x, y, slack = 44) {
   setRay(x, y); if (ray.intersectObject(F.book.grp, true).length > 0) return true;
@@ -2323,6 +2324,7 @@ function stepGlide(dt) {
   aimCamera(true); if (stuck || Math.hypot(G.x, G.y) < .004) { F.glide = null; F.hooks.onZoom && F.hooks.onZoom(F.zoom, F.pan); }
 }
 function onDown(e) {
+  F.busyT = performance.now() + 500; F.pace.poke();
   F.glide = null;
   F.hooks.onInteract && F.hooks.onInteract();
   F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2509,22 +2511,43 @@ function isBusy(now) {
   const b = !!(F.ptr || F.touches.size || F.turn || F.rip || F.fly || F.toss || F.glide || F.lifting || F.fetch || F.out || F.watch || F.pet || F.catPet || (F.env === 'yard' && (['play', 'glare'].includes(F.cat.mode()) || F.cat.A.hop || F.yard.sashBusy())) || F.ballHeld || F.camT < 1 || F.cover.ang !== F.cover.target || F.balls.some(q => q.v || q.toHand || q.sog != null || q.burn != null));
   if (b) F.busyT = now + 500; return b || now < (F.busyT || 0);
 }
+/* How long to wait between drawings when nothing but the scenery moves (v109: her phone got hot just reading). Half the frames at first;
+   after three seconds the room rests, more so when you've leaned in and mostly see the page, and a little more while the phone is also
+   busy making speech, or is struggling. Flames look choppy sooner than leaves do, so the fire gets a few more. Touching anything,
+   turning a page or throwing something is back at full speed on the very next frame. */
+const REST_AFTER = 3000;
+function restful(now) {
+  if (now - (F.busyT || 0) < REST_AFTER || F.burning || F.soaking) return 33;   // (a burning or sinking book is worth watching)
+  const near = !!F.view.side, dogs = F.env === 'park' && !near && F.dogs && F.dogs.some(d => d.speed > .15);
+  let fps = F.env === 'fire' ? near ? 12 : 20 : near ? 10 : dogs ? 20 : 15;
+  if (F.hooks.talking && F.hooks.talking()) fps *= .75;
+  return 1000 / Math.max(6, fps * [1, .75, .55][F.strain.level]);
+}
+// draws the picture: all of it sharp, or (at rest) the words sharp and the scenery softer
+function paint(calm) {
+  const ok = calm && !F.closed && !F.burning && !F.soaking && !F.watch && !F.ash.visible && !F.ballHeld && F.cover.ang === F.cover.target;
+  const goal = ok ? (F.view.side ? .55 : .68) * [1, .85, .7][F.strain.level] : 1, was = F.soft || 1;
+  F.soft = goal >= was ? goal : Math.max(goal, was - .05);   // (eases off over a second or so, and sharpens at once)
+  if (F.soft > .97) { F.renderer.render(F.scene, F.camera); return; }
+  const front = [F.book.grp, F.lap]; if (was > .97) mark(F.scene, front); drawSoft(F.renderer, F.scene, F.camera, front, F.soft);
+}
 function frame(now) {
   if (!F || !F.active) return;
-  F.raf = requestAnimationFrame(safeFrame);
-  // reading, with only the scenery moving: half the frames are plenty, and the phone stays cool
-  const gap = now - (F.last || now - 34), busy = isBusy(now); if (!busy && gap < 30) return;
+  const gap = now - (F.last || now - 260), busy = isBusy(now), wait = busy ? 0 : restful(now), calm = wait > 34;
+  if (!busy && gap < wait * .88) { F.pace.next(wait - gap); return; }
+  F.pace.next(wait);
+  if (calm && !(F.strain.n++ % 4)) requestAnimationFrame(t => { if (F.active && !document.hidden) F.strain.note(t - now); });   // (how late is the next refresh?)
   F.gov.tick(gap, busy && F.wasBusy); F.wasBusy = busy;
-  const dt = Math.min(.05, gap / 1000); F.last = now; F.time += dt;
+  const dt = Math.min(calm ? .17 : .05, gap / 1000); F.last = now; F.time += dt;
   if (stepEars(dt)) F.busyT = now + 300;
   stepPins();
   const R = F.room, t = F.time, b = F.book;
   if (F.env === 'rain') {
-    F.garden.update(t, dt, F.camera, F.soaking ? F.soaking.to || (F.time - F.soaking.at > 2.2 ? F.book.grp.position : null) : null); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
+    for (let n = dt > .06 ? 2 : 1, i = n; i--;) F.garden.update(t - dt * i / n, dt / n, F.camera, F.soaking ? F.soaking.to || (F.time - F.soaking.at > 2.2 ? F.book.grp.position : null) : null); b.lamp.intensity = LOOK.rain.lamp[1]; b.glow.intensity = LOOK.rain.glow[1];
     pondLight();
   } else if (F.env === 'park') {
     b.lamp.intensity = LOOK.park.lamp[1]; b.glow.intensity = LOOK.park.glow[1];
-    stepDog(dt); F.park.update(t, dt, F.camera, F.dogs);
+    for (let n = Math.ceil(dt / .05), i = 0; i < n; i++) stepDog(dt / n); F.park.update(t, dt, F.camera, F.dogs);
   } else if (F.env === 'city') {
     b.lamp.intensity = LOOK.city.lamp[1]; b.glow.intensity = LOOK.city.glow[1]; stepStreet(t, dt);
   } else if (F.env === 'yard') {
@@ -2554,13 +2577,13 @@ function frame(now) {
   if (F.ash.visible) { F.ashGlow = Math.max(0, (F.ashGlow || 0) - dt / 9); F.ash.material.emissiveIntensity = F.ashGlow * F.ashGlow * (1.1 + .35 * Math.sin(t * 5.3) * Math.sin(t * 2.1)); }
   animateTurn(dt); stepGlide(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepSoak(dt); stepBurn(dt); stepInset(dt); stepCamera(dt);
   if (F.grounded) { if (F.time - F.grounded.t > .7) { F.grounded = null; label(''); F.watch = null; flyHome(.75, .4); } }
-  F.renderer.render(F.scene, F.camera);
+  paint(calm);
   if (!F.checked) {
     F.checked = true; const gl = F.renderer.getContext();
     if (gl.isContextLost && gl.isContextLost()) throw new Error('3D graphics are unavailable right now');
   }
 }
-function safeFrame(now) { try { frame(now); } catch (e) { if (F) { F.active = false; cancelAnimationFrame(F.raf); } F && F.hooks.onError && F.hooks.onError(e); } }
+function safeFrame(now) { try { frame(now); } catch (e) { if (F) { F.active = false; F.pace.stop(); } F && F.hooks.onError && F.hooks.onError(e); } }
 
 /* ---------------- public API ---------------- */
 export function init(container, hooks, opts = {}) {
@@ -2577,6 +2600,7 @@ export function init(container, hooks, opts = {}) {
   const camera = new THREE.PerspectiveCamera(60, 1, .02, 30);
   F = { canvas, label: lab, renderer, scene, camera, hooks, active: false, time: 0, num: 0, spread: 0, page: 0, view: { side: 0 }, cache: new Map(), mats: [], lift: { l: .002, r: .002, T: .01 }, first: 0, turn: null, ptr: null, touches: new Map(), pinch: null,
     cover: { ang: PI, target: PI }, ashes: false, bookFire: 0, bookVel: new THREE.Vector3(), bookSpin: 0, poking: false, fireSpot: new THREE.Vector3(), closed: false, closing: false, fly: null, burning: null, lifting: null, flare: 0, burnL: 0, watch: null, toss: null, grounded: null, zoom: 1, pan: { x: 0, y: 0 }, inset: { t: 0, b: 0, gt: 0, gb: 0 }, rip: null, balls: [], ballHeld: null, ballFlare: 0, stale: new Map(), soaking: null, wetL: 0, crinkle: 0, chewL: 0, bites: [], slobL: 0, fetch: null, dj: null, dogQueue: [], eaten: false, flap: BM.newFlaps() };
+  F.pace = pacer(safeFrame); F.strain = strain();
   F.pq = []; F.gov = governor(() => renderer.getPixelRatio(), v => { renderer.setPixelRatio(v); resize(true); if (F.park) F.park.thin(v / Math.min(devicePixelRatio || 1, 2)); }, Math.min(devicePixelRatio || 1, 1.5));
   F.blank = blankPage(''); F.endpaper = blankPage('Ex Libris'); F.loadingTex = blankPage('…');
   F.assetBase = opts.assetBase || 'assets/'; F.env = 'fire'; F.fireGrp = new THREE.Group(); scene.add(F.fireGrp);
@@ -2594,12 +2618,12 @@ export function init(container, hooks, opts = {}) {
   // iPhones sometimes take the graphics away from an app in the background and give them back later. The page pictures only
   // live on the graphics card, so they're drawn again; if the graphics don't come back, you get the plain page instead
   canvas.addEventListener('webglcontextrestored', () => {
-    clearTimeout(F.lostT); if (!F.active) return;
+    clearTimeout(F.lostT); forget(); F.soft = 1; if (!F.active) return;
     for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0; for (const [, t] of F.stale) t.dispose(); F.stale.clear();
-    for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p); F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame);
+    for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p); F.last = 0; F.pace.next(0);
   });
-  canvas.addEventListener('webglcontextlost', () => { clearTimeout(F.lostT); F.lostT = setTimeout(() => { if (!F.active || document.hidden || !F.renderer.getContext().isContextLost()) return; F.active = false; cancelAnimationFrame(F.raf); F.hooks.onError && F.hooks.onError(new Error('graphics lost')); }, 5000); });
-  document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { cancelAnimationFrame(F.raf); F.raf = 0; } else if (!F.opening) { F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame); } });
+  canvas.addEventListener('webglcontextlost', () => { clearTimeout(F.lostT); F.lostT = setTimeout(() => { if (!F.active || document.hidden || !F.renderer.getContext().isContextLost()) return; F.active = false; F.pace.stop(); F.hooks.onError && F.hooks.onError(new Error('graphics lost')); }, 5000); });
+  document.addEventListener('visibilitychange', () => { if (!F.active) return; if (document.hidden) { F.pace.stop(); } else if (!F.opening) { F.last = 0; F.pace.next(0); } });
 }
 function resize(keep) {
   if (!F) return; const w = F.canvas.clientWidth || innerWidth, h = F.canvas.clientHeight || innerHeight;
@@ -2635,8 +2659,8 @@ export function open(info) {
   F.view.side = info.close ? sideFor(info.page || 0) : 0; F.touches.clear(); F.pinch = null;
   loadCover();
   F.canvas.style.display = 'block'; F.active = true; F.inset = { t: 0, b: 0, gt: 0, gb: 0 }; resize(); if (!info.pan) { F.pan.y = panLimits().y; aimCamera(true); }
-  F.glide = null; stepCover(0); F.last = 0; F.checked = false; cancelAnimationFrame(F.raf);
-  const go = F.opening = {}, start = () => { if (!F || !F.active || F.opening !== go) return; F.opening = null; F.last = 0; cancelAnimationFrame(F.raf); F.raf = requestAnimationFrame(safeFrame); };
+  F.glide = null; stepCover(0); F.last = 0; F.checked = false; F.pace.stop();
+  const go = F.opening = {}, start = () => { if (!F || !F.active || F.opening !== go) return; F.opening = null; F.last = 0; F.busyT = performance.now() + 500; F.pace.next(0); };
   setTimeout(start, 1500); ready().then(start, start);
 }
 // build the shaders in the background, so nothing stalls while the room appears or the first page turns
@@ -2661,10 +2685,11 @@ export function close() {
   for (const b of F.balls) { const fate = b.burn != null ? 'burned' : b.sog != null ? 'soggy' : null; if (fate) F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, fate); }
   clearBalls();
   if (F.rip) { const R = F.rip; if (R.phase === 'free' || R.phase === 'crumple' || R.phase === 'scrunch') F.hooks.onPageFate && F.hooks.onPageFate(R.leaf, 'crumpled'); for (const t of R.own) t.dispose(); F.active = false; endRip(); }
-  F.active = false; cancelAnimationFrame(F.raf); F.raf = 0; F.canvas.style.display = 'none'; label(''); F.turn = null; F.ptr = null; F.touches.clear(); F.pinch = null; F.fly = null; F.lifting = null; F.toss = null; F.grounded = null;
+  F.active = false; F.pace.stop(); F.canvas.style.display = 'none'; label(''); F.turn = null; F.ptr = null; F.touches.clear(); F.pinch = null; F.fly = null; F.lifting = null; F.toss = null; F.grounded = null;
 }
-export function setPage(p) { if (!F || !F.active || F.turn || F.closed) return; p = clamp(p, F.first, F.num - 1); const k = spreadOf(p); if (k !== F.spread) showSpread(k); if (F.view.side && sideFor(p) !== F.view.side) { F.view.side = sideFor(p); aimCamera(); } F.page = p; }
+export function setPage(p) { if (!F || !F.active || F.turn || F.closed) return; stir(); p = clamp(p, F.first, F.num - 1); const k = spreadOf(p); if (k !== F.spread) showSpread(k); if (F.view.side && sideFor(p) !== F.view.side) { F.view.side = sideFor(p); aimCamera(); } F.page = p; }
 export function refreshPages(pages) {
+  if (F && F.active) stir();
   if (!F) return;
   for (const [k, v] of [...F.cache]) {
     if (pages && !pages.includes(k)) continue;
@@ -2675,7 +2700,14 @@ export function refreshPages(pages) {
   for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p);
   for (const [k, t] of [...F.stale]) if (!F.cache.has(k)) { t.dispose(); F.stale.delete(k); }
 }
-export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
+// something's about to change: full speed from the next frame
+function stir() { F.busyT = performance.now() + 500; F.pace.poke(); }
+// true when the picture isn't moving, apart from the scenery
+export function still() { return !(F && F.active && F.wasBusy); }
+export function _rest() { return F && { ms: restful(performance.now()), soft: F.soft || 1, strain: F.strain.level, on: F.pace.on }; }
+export function _strain(n) { if (F) F.strain.level = n; }
+export { stir as _stir };
+export function setView(side) { if (!F) return; stir(); F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
 export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, sheet: !!b.sheet, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, out: F.out && F.out.phase, flat: F.flatL || 0, tracks: F.tracks ? F.tracks.length : 0, label: F.label.textContent, goo: F.gooL || 0, leafs: F.leafs ? F.leafs.length : 0, sash: F.yard ? +YD.open.toFixed(2) : 0, pet: F.catPet ? { breed: 'cat', joy: +F.cat.A.joy.toFixed(2) } : F.pet && { breed: F.pet.D.breed, phase: F.pet.phase, joy: +F.pet.joy.toFixed(2), bliss: !!F.pet.bliss }, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
 export function active() { return !!(F && F.active); }

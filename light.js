@@ -79,5 +79,5 @@ const Light=(()=>{
     p.iv=setInterval(tick,40);tick();
   }
   setTimeout(look,1200);
-  return{PEOPLE,MB,able,look,get got(){return got;},get slow(){return slow.length>=4&&slow.reduce((a,b)=>a+b,0)/slow.length;},tries,has,clip,clear,wake,hush,rest,play,onGot:f=>{ends.got=f;},_:()=>({ctx,cur,clips,w,slow})};
+  return{PEOPLE,MB,able,look,get got(){return got;},/* still making speech */get working(){if(w)for(const c of clips.values())if(!c.done&&!c.bad)return true;return false;},get slow(){return slow.length>=4&&slow.reduce((a,b)=>a+b,0)/slow.length;},tries,has,clip,clear,wake,hush,rest,play,onGot:f=>{ends.got=f;},_:()=>({ctx,cur,clips,w,slow})};
 })();

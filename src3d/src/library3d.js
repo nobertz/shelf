@@ -12,7 +12,7 @@ import * as BM from './bookmodel.js';
 import * as Case from './bookcase.js';
 import * as Quake from './quake.js';
 import { reflections, flicker } from './room.js';
-import { governor } from './perf.js';
+import { governor, strain, pacer } from './perf.js';
 import * as Hall from './hall.js';
 import * as Things from './things.js';
 import * as Hammer from './hammer.js';
@@ -993,7 +993,7 @@ function resetAfterOpen(id) {
 
 /* ---------------- hoop corner ---------------- */
 // something changed: draw at full speed (and redraw the shadows) for a moment
-function wake(ms = 900) { if (R) R.wake = Math.max(R.wake || 0, performance.now() + ms); }
+function wake(ms = 900) { if (R) { R.wake = Math.max(R.wake || 0, performance.now() + ms); R.pace.poke(); } }
 function ensureHoop() {
   if (R.hoop) return R.hoop;
   R.hoop = Hoop.createHoop(R, { glowTex: R.tex.glow, dotTex: R.tex.dot });
@@ -1044,18 +1044,20 @@ function hoopEvt(ev) { R.cb.onHoop && R.cb.onHoop(ev, Hoop.hoopStats(R.hoop)); }
 const O3 = new THREE.Vector3();
 const tmpV = new THREE.Vector3(), qTmp = new THREE.Quaternion(), qYaw = new THREE.Quaternion(), eTmp = new THREE.Euler();
 function frame(now) {
-  if (!R.active) { R.raf = 0; return; }
-  R.raf = requestAnimationFrame(frame);
-  const wantView = VIEW[R.mode] || 'room', gap = now - (R.last || now - 34);
+  if (!R.active) { R.pace.stop(); return; }
+  const wantView = VIEW[R.mode] || 'room', gap = now - (R.last || now - 260);
   let awake = false; for (const b of R.books.values()) if (b.state === 'loose' && b.body && b.body.sleepState !== CANNON.Body.SLEEPING) { awake = true; break; }
   if (Things.awake(R)) awake = true; if (R.dash) awake = true;
   // when nothing's happening but candle flicker and dust, half the frames are plenty (and the phone stays cool)
   const quake = Quake.busy(R), moving = awake || quake || !!(R.drag || R.carry || R.opening || R.follow) || now < (R.wake || 0) || R.moved || (R.view === 'hoops' && R.hoop && Hoop.busy(R.hoop)) || (R.view === 'desk' && R.desk && Desk.busy(R.desk));
   const busy = moving || !!(R.ptr || R.sparks || R.show) || wantView !== R.view || R.xf > 0 || R.pan || Math.abs(R.scrollVel) > .02 || R.scroll < R.scrollMin || R.scroll > R.scrollMax;
-  if (!busy && gap < 30) return; if (!busy) warmUp(now);
+  // (v109) three seconds without a touch and the room rests: candles and dust at 15 a second (Cornelius breathes and blinks, so he gets a few more)
+  if (busy) R.busyT = Math.max(R.busyT || 0, R.view === 'desk' && !(awake || quake || R.ptr || R.carry || R.drag || R.moved || now < (R.wake || 0)) ? now - 2500 : now); const calm = !busy && now - (R.busyT || now) > 3000, wait = busy ? 0 : calm ? 1000 / ((R.w.desk > .5 ? 22 : 15) * [1, .75, .55][R.strain.level]) : 33;
+  if (!busy && gap < wait * .88) { R.pace.next(wait - gap); return; } R.pace.next(wait); if (!busy) warmUp(now);
+  if (calm && !(R.strain.n++ % 4)) requestAnimationFrame(t => { if (R.active && !document.hidden) R.strain.note(t - now); });
   R.gov.tick(gap, busy && R.wasBusy); R.wasBusy = busy; R.moved = false;
   if (moving && !R.pan) R.renderer.shadowMap.needsUpdate = true;   // (on the way, hall.js redraws them once)
-  const dt = R.dt = Math.max(0, Math.min(.05, gap / 1000)); R.last = now;
+  const dt = R.dt = Math.max(0, Math.min(calm ? .13 : .05, gap / 1000)); R.last = now;
   const cw = R.canvas.clientWidth, ch = R.canvas.clientHeight;
   if (cw && ch && (cw !== R.lastW || ch !== R.lastH)) { R.lastW = cw; R.lastH = ch; fitCamera(); }
   R.time += dt;
@@ -1183,6 +1185,7 @@ export function init(canvas, cb) {
   world.defaultContactMaterial.friction = .45; const paneMat = new CANNON.Material('pane'); world.addContactMaterial(new CANNON.ContactMaterial(physMat, paneMat, { friction: 0, restitution: .3 }));   // (you can't lean on the edge of the picture)
   R = { far: new Set(), canvas, renderer, scene, camera, world, physMat, paneMat, hitRack, cb: cb || {}, books: new Map(), order: [], cols: 3, rows: 0, caseBodies: [], knock: [], blows: [], struck, scroll: 0, scrollVel: 0, scrollMin: 0, scrollMax: 0,
     insetTop: 120, insetBot: 100, deskIn: [70, 240], fov: 44, hoopX: Hoop.HX, mode: 'library', view: 'room', w: Hall.only('room'), dt: 0, xf: 0, xfading: false, time: 0, active: false, dim: 0, fade: 0, dirty: true, settled: true };
+  R.pace = pacer(frame); R.strain = strain(); canvas.addEventListener('pointerdown', () => { R.busyT = performance.now(); R.pace.poke(); }, { capture: true, passive: true });
   R.gov = governor(() => R.renderer.getPixelRatio(), v => { R.renderer.setPixelRatio(v); fitCamera(); }, Math.min(devicePixelRatio || 1, 1.4));
   R.tex = { wood: loadTex(cb.assetBase + 'wood.jpg'), woodBump: loadTex(cb.assetBase + 'wood_bump.jpg', false), edge: BM.edgeTex(), leather: BM.leatherTex(), paper: paperTex(), dot: softDotTex(), glow: glowTex() };
   Things.watch(R); R.bookVisual = bookVisual; R.poseCovers = poseCovers;
@@ -1310,7 +1313,7 @@ export function gather() {
 export function setInsets(top, bot, hoop) { if (!R) return; if (R.mode === 'repair') R.deskIn = [top, bot]; else if (R.mode === 'hoops') R.insetHoop = hoop || 0; else if (R.mode === 'library') { R.insetTop = top; R.insetBot = bot; } fitCamera(); }
 // turn to another part of the room (in `ms`)
 export function setMode(m, instant, ms) {
-  if (!R) return; if (R.mode !== m) R.panMs = ms; R.mode = m;
+  if (!R) return; if (R.mode !== m) R.panMs = ms; R.mode = m; R.pace.poke();
   if (instant) goTo(VIEW[m] || 'room'); if (m === 'hoops') ensureHoop();
 }
 export function where() { return R ? { view: R.view, w: { ...R.w }, pan: !!R.pan, seen: { ...R.seen }, warmed: !!R.warmed } : null; }
@@ -1321,7 +1324,7 @@ export function setHoopBest(v) { if (!R) return; R.hoopBest = v; if (R.hoop) R.h
 export function _shoot(vx, vy) { if (R && R.hoop) { Hoop.ensureReady(R.hoop); R.hoop.ready.position.copy(R.camera.position).add(new THREE.Vector3(0, -.34, -.85).applyQuaternion(R.camera.quaternion)); Hoop.shoot(R.hoop, vx, vy, hoopEvt); } }
 export function setActive(on) {
   if (!R) return; R.active = on;
-  if (on) wake(); if (on && !R.raf) { R.last = 0; R.raf = requestAnimationFrame(frame); }
+  if (on) wake(); if (on && !R.pace.on) { R.last = 0; R.pace.next(0); } else if (!on) R.pace.stop();
 }
 export function open(id) { return startOpen(id); }
 export function afterOpen(id) { resetAfterOpen(id); }
