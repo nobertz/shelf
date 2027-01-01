@@ -45,7 +45,7 @@ const SPEC = {
 };
 // how high the top of it is, at a place along its length
 function heightAt(S, x) { const P = S.line; if (x < P[0][0] || x > P[P.length - 1][0]) return 0; for (let i = 1; i < P.length; i++) if (x <= P[i][0]) { const a = P[i - 1], b = P[i]; return lerp(a[1], b[1], (x - a[0]) / Math.max(1e-4, b[0] - a[0])); } return 0; }
-function buildCar(kind, seed = 1, taxi = false) {
+function buildCar(kind, seed = 1, taxi = false, empty = false) {
   const S = SPEC[kind], R = S.r, ax = S.wb / 2, r = rng(seed * 31 + 7), paint = [], trim = [], glass = [], lights = [], z1 = S.W / 2;
   const arch = [-ax, ax].map(x => ({ x, y: R, r: R + .065 })), bot = R * .72;
   paint.push(crease(slabOf({ bottom: bot, x0: -S.L / 2 + .06, x1: S.L / 2 - .06, top: [...S.top].reverse() }, S.W, .075, arch)));
@@ -63,9 +63,15 @@ function buildCar(kind, seed = 1, taxi = false) {
   trim.push(tint(box(a0[0] - a3[0] - .2, .03, zc * 1.9, (a0[0] + a3[0]) / 2, belt + .012, 0), 0x1f1c22)); for (const [x, z] of [[.12, -.38], [.12, .38], [-.82, -.36], [-.82, .36]]) trim.push(tint(box(.14, .5, .42, x - .28, belt + .08, z, .14), 0x3a3238));
   const yl = R + .36; for (const s of [-1, 1]) { const z = s * (z1 - .2); lights.push(tint(box(.1, .11, .3, S.L / 2 - .075, yl, z), 0xfff1cf), tint(box(.08, .12, .3, -S.L / 2 + .045, yl + .1, z), 0xff3a22), tint(box(.16, .05, .012, S.L / 2 - .2, yl - .01, s * (z1 - .012)), 0xffa63a), tint(box(.14, .09, .012, -S.L / 2 + .12, yl + .1, s * (z1 - .008)), 0xe0301c)); }
   if (taxi) { const g = slabOf({ bottom: yT + .04, x0: -.52, x1: .12, top: [[.1, yT + .13], [.02, yT + .23], [-.42, yT + .23], [-.5, yT + .13]] }, .2, .02); lights.push(tint(g, 0xfff0c0)); for (const s of [-1, 1]) for (let k = 0; k < 22; k++) trim.push(tint(box(.1, .05, .008, -1.14 + k * .1, yb - .03 - (k % 2) * .05, s * (z1 + .004)), 0x1b1a1e)); }
-  const SK = [0xe0ab85, 0xa87452, 0x6f4630, 0xd0a07c], skin = SK[r() * 4 | 0]; trim.push(...driver(.02, belt - .08, -.38, skin, [0x3c4a5e, 0x7a3434, 0x57614a, 0x8a7a5a][r() * 4 | 0], [0x2c1a14, 0x5a3418, 0x8a8078][r() * 3 | 0]));
+  const SK = [0xe0ab85, 0xa87452, 0x6f4630, 0xd0a07c], skin = SK[r() * 4 | 0]; if (!empty) trim.push(...driver(.02, belt - .08, -.38, skin, [0x3c4a5e, 0x7a3434, 0x57614a, 0x8a7a5a][r() * 4 | 0], [0x2c1a14, 0x5a3418, 0x8a8078][r() * 3 | 0]));
   S.line = [[-S.L / 2, .8], [a3[0], a3[1]], [a2[0], yT + .04], [a1[0], yT + .04], [a0[0], a0[1]], [S.L / 2, .7]]; S.ws = { a: a0, b: a1, w: zc * 1.75 };
   return { S, paint: mergeGeometries(paint.map(plain)), trim: mergeGeometries(trim), glass: mergeGeometries(glass), lights: mergeGeometries(lights), wheel: wheelPair(R, .2, z1 - .13, 0xbab6b4) };
+}
+// one with nobody in it, parked at the curb (for the yard). Forward is its own +x
+export function parkedCar(kind, hex, env) {
+  const K = buildCar(kind, 3, false, true), g = new THREE.Group(), std = o => new THREE.MeshStandardMaterial({ envMap: env, ...o });
+  g.add(new THREE.Mesh(K.paint, std({ color: hex, roughness: .3, envMapIntensity: .8 })), new THREE.Mesh(mergeGeometries([K.trim, tint(K.lights, 0xd8cdb8), K.wheel.clone().translate(-K.S.wb / 2, K.S.r, 0), K.wheel.clone().translate(K.S.wb / 2, K.S.r, 0)].map(plain)), std({ vertexColors: true, roughness: .6, envMapIntensity: .4 })), new THREE.Mesh(K.glass, std({ color: 0x1c2428, roughness: .08, envMapIntensity: 1.1 })));
+  return g;
 }
 function signTex(w, h, draw) { const c = cv(w, h); draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 function buildVan() {

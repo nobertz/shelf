@@ -144,6 +144,8 @@ export function damageLook(d, edge, leather, leatherBase) {
   if (W || C) { edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.9, .82, .64), C * .6).lerp(new THREE.Color(.62, .62, .58), W * .8)); leather.color.multiplyScalar(1 - .45 * W); }
   // run over: road grime ground into the edges and the leather, nearly black by the end
   const fl = d.flat || 0; if (fl) { edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.2, .19, .19), Math.pow(fl, .7))); leather.color.lerp(new THREE.Color(.02, .019, .02), fl * .88); }
+  // pumpkin: orange soaked into the page edges, brown and dull by the end
+  const go = d.goo || 0; if (go) { edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.86, .5, .2), Math.pow(go, .6)).lerp(new THREE.Color(.42, .34, .2), Math.max(0, go - .5) * 1.2)); leather.color.lerp(new THREE.Color(.22, .11, .03), go * .6); }
   leather.roughness = lerp(.7, .3, Math.max(d.slob || 0, W * .8));
 }
 export const coverRough = d => lerp(.55, .2, Math.max(d.slob || 0, (d.wet || 0) * .8));

@@ -11,7 +11,9 @@ const Repair=(()=>{
     if(d.crinkle>.01||d.wet>.01)o.push(['soak',.2+.6*Math.max(d.crinkle||0,d.wet||0)]);
     if((d.bites||[]).length||d.chew>.01)o.push(['chew',Math.min(.95,.25+(d.bites||[]).length*.03+(d.chew||0)*.6)]);
     if(d.flat>.01)o.push(['flat',.25+.7*d.flat]);
+    if(d.goo>.01)o.push(['goo',.25+.65*d.goo]);
     if(tornN(b))o.push(['torn',Math.min(.9,.15+tornN(b)*.05)]);
+    if(!o.length&&(d.leafs||[]).length)o.push(['leaf',.15]);
     if(!o.length&&d.slob>.01)o.push(['slob',.2]);
     return o.sort((a,b)=>b[1]-a[1]);
   }
@@ -19,7 +21,7 @@ const Repair=(()=>{
   const pct=v=>Math.max(1,Math.round(v*100));
   function label(b){
     const d=b.damage||{},k=kinds(b).map(x=>x[0]),n=tornN(b);
-    const L={ash:'Burned to ash',eaten:'Eaten by the dog',burn:`${pct(d.burn||0)}% burned`,soak:'Water damage',chew:'Chewed',flat:(d.flat||0)>=.999?'Flat as a pancake':`${pct(d.flat||0)}% flattened`,torn:`${n} page${n===1?'':'s'} torn out`,slob:'Slobbery'};
+    const L={ash:'Burned to ash',eaten:'Eaten by the dog',burn:`${pct(d.burn||0)}% burned`,soak:'Water damage',chew:'Chewed',flat:(d.flat||0)>=.999?'Flat as a pancake':`${pct(d.flat||0)}% flattened`,torn:`${n} page${n===1?'':'s'} torn out`,slob:'Slobbery',goo:(d.goo||0)>=.999?'More pumpkin than book':(d.goo||0)>.5?'Moldy pumpkin':'Full of pumpkin',leaf:'Full of leaves'};
     return L[k[0]]+(k.length>1?` +${k.length-1} more`:'');
   }
   /* ---------- what he says ---------- */
@@ -29,6 +31,8 @@ const Repair=(()=>{
     soak:[['shake','wail','It’s DRIPPING! Books aren’t supposed to DRIP!'],['side','wobble','It’s gone all… puffy. Why is it PUFFY?'],['sniff','puffed','(It smells like pond.)'],['open','nails','I turned a page and it SQUELCHED at me.'],['held','peek','I can’t look. I’m looking. Oh, I wish I hadn’t looked.'],['back','grimace','That’s fine. That’s only a tide line. On a BOOK.']],
     chew:[['side','nails','Those are TEETH marks. Something BIT it.'],['desk','hide','The thing that bit it. Is it here? Is it in the ROOM?'],['back','scream','It goes all the way THROUGH!'],['sniff','puffed','(It is still warm. And damp.)'],['held','wobble','There’s a corner missing. Corners are my FAVOURITE part!'],['open','peek','Somebody ate page twelve. Somebody ATE it.']],
     flat:[['side','scream','It’s FLAT! Books are not supposed to be FLAT!'],['held','nails','Those are TIRE tracks. Why are there TIRE tracks?'],['back','wobble','It went over the back as well. It went over ALL of it.'],['desk','swoon','I thought you’d handed me a place mat.'],['open','wail','The words are all SQUASHED together!'],['side','peek','Where did the middle go? It used to have a MIDDLE!'],['sniff','puffed','(It smells like a parking lot.)']],
+    goo:[['open','scream','There are SEEDS in it! There are SEEDS in chapter three!'],['held','nails','It’s dripping. Why is it dripping ORANGE?'],['side','wobble','Something in here is GROWING. Something is growing in the BOOK.'],['sniff','puffed','(It smells like a pie that gave up.)'],['shake','wail','It just keeps coming OUT! How much pumpkin IS there?!'],['back','grimace','That was a face. There was a FACE in there.'],['desk','hide','It moved. Tell me it didn’t move.']],
+    leaf:[['shake','wobble','Leaves! It’s full of LEAVES! Is it a book or a HEDGE?'],['open','nails','I turned the page and it CRUNCHED.'],['side','peek','There could be a spider. There’s always a spider.'],['held','grimace','Somebody raked these. Somebody raked these and then THIS.']],
     torn:[['open','scream','Where are the PAGES?!'],['shake','wail','{n}! Just… GONE!'],['side','wobble','What if one of them was the GOOD bit?'],['open','swoon','There’s only the edges left. The little ragged edges…'],['held','nails','It’s lighter. Why is it lighter? Why is it LIGHTER?']],
     slob:[['sniff','puffed','(He has touched it. He regrets it.)'],['held','grimace','It’s… moist.'],['side','wobble','It’s stuck to my hand. Why is it stuck to my HAND?']],
     ash:[['desk','grimace','That’s… that’s not a book. That’s a SPRINKLE.'],['desk','wail','It had a COVER! It had a little RIBBON!'],['desk','nails','Nobody sneeze. Nobody SNEEZE.'],['desk','swoon','I think I breathed some in. I think I breathed in chapter one.'],['desk','peek','Is that a bit of spine? Oh no. Oh, that IS a bit of spine.'],['desk','hide','What did it ever do to YOU?']],
@@ -40,6 +44,8 @@ const Repair=(()=>{
     soak:[['side','hmm','It’s had quite a lot to drink, hasn’t it?'],['open','study','The pages have gone wavy. They’ll press flat again.'],['shake','wince','Oh! There’s still some in there.'],['sniff','hmm','Pond. Definitely pond.'],['back','study','Only a tide line. Those lift right out.']],
     chew:[['side','hmm','Those are teeth. Good teeth, too. Healthy dog.'],['held','study','There’s a corner missing. I keep spare corners.'],['sniff','wince','He’s had this in his mouth for a while.'],['back','hmm','It goes a fair way in. I’ve patched deeper.'],['open','study','You can still read round the holes.']],
     flat:[['side','hmm','Well. It’ll fit on a thinner shelf.'],['held','study','Tire tracks. All-season, by the look of them.'],['open','study','Still readable. Just rather close together.'],['back','hmm','A bit of road on it. That brushes out.'],['side','wince','Oh, that’s very flat. I’ll get the bicycle pump.']],
+    goo:[['open','study','A few seeds in the gutter. I’ll save those. I’ve got a window box.'],['held','hmm','Pumpkin. Well, it’s the season for it.'],['side','study','It’s mostly round the edges. A damp cloth and some patience.'],['sniff','wince','That’s not fresh pumpkin, is it?'],['shake','wince','Oh! It’s still a bit runny.']],
+    leaf:[['shake','hmm','Look at that. It’s come out in autumn colors.'],['open','study','Somebody’s pressed a maple leaf in here. Rather nicely, too.'],['side','study','Just leaves. I’ll keep the red one.'],['held','hmm','My grandmother used to do this on purpose.']],
     torn:[['open','study','{n} missing. They turn up. They always turn up.'],['side','hmm','It’s a little thin. We’ll fill it out again.'],['shake','wince','Nothing else loose. That’s good.'],['held','hmm','Clean tears, mostly. Those sew up nicely.']],
     slob:[['held','hmm','Just a bit damp. A cloth will do it.'],['sniff','wince','Ah. That’s dog.'],['side','study','It’s only slobber. No harm done.']],
     ash:[['desk','wince','Oh, you poor thing.'],['desk','hmm','Well. It’s all here. It’s just… very small now.'],['desk','study','I’ll want the little brush. And the tweezers.'],['desk','hmm','I know this one by heart, luckily.']],
@@ -182,6 +188,11 @@ const Repair=(()=>{
     bike:['A cyclist came in. He asked where you live. I said I didn’t know.','You put a book in somebody’s SPOKES?! On PURPOSE?!'],
     person:['A gentleman was in earlier, holding his hat. Was that you?','You’re throwing them at PEOPLE now?!'],
     wind:['A taxi driver telephoned. He used some words I had to look up.','They’ve got WINDSHIELDS for a REASON! Not for BOOKS!'],
+    pile:['The gentleman with the rake was in. He’d like an apology. And his leaves.','He’d only just RAKED those! He was so PROUD of them!'],
+    pumpkin:['I found a pumpkin seed on my desk. I don’t own a pumpkin.','You threw a book at a PUMPKIN?! What did the PUMPKIN ever do?!'],
+    neighbor:['Somebody’s neighbor has a book-shaped bruise. I didn’t ask whose.','You’re throwing them at the NEIGHBORS?! We have to LIVE here!'],
+    revenge:['You’ve got a leaf in your hair. Just there. No, left a bit.','He’s got a LEAF BLOWER now?! What did you DO to that man?!'],
+    cat:['I hear the cat’s been helping you with your reading.','The CAT did it?! You’re blaming the CAT?!'],
     throw:['One went past me just now. They’re not really meant to fly.','They’re not BIRDS! Stop THROWING them!'],
     knock:['Somebody’s been knocking on the bookcase. It doesn’t like it.','Please stop HITTING it! It’s OLD!'],
     glass:['Mind the window, won’t you? It’s older than both of us.','The WINDOW! You nearly had the WINDOW!'],
@@ -213,7 +224,7 @@ const Repair=(()=>{
 
   /* ---------- his nerves: 0 is calm, 1 is as bad as it gets ---------- */
   // Every way of wrecking things winds him up a little, half of it wears off every 40 minutes, and mending something helps
-  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,run:.05,crash:.08,bike:.06,person:.03,wind:.03,car:.012,bonk:.05,rack:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.04,ham:.06,throw:.012,knock:.004},HALF=24e5;
+  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,run:.05,crash:.08,bike:.06,person:.03,pile:.03,pumpkin:.04,neighbor:.03,revenge:.04,cat:.02,wind:.03,car:.012,bonk:.05,rack:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.04,ham:.06,throw:.012,knock:.004},HALF=24e5;
   const nerves=()=>{const q=SET.nerves;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/HALF)):0;};
   const level=(n=nerves())=>n<.28?0:n<.62?1:2;
   function rattle(k,n=1){

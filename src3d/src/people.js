@@ -14,7 +14,7 @@ const HIP = .9, CHEST = 1.12, NECK = 1.47, SH = .19, L1 = .41, L2 = .41, A1 = .2
 
 /* ---------------- a person ---------------- */
 // one skin on eleven bones, coloured by the corner, so each of them is a single draw
-function figure(o) {
+export function figure(o) {
   const parts = [], J = [];
   const add = (g, hex, w) => {
     const q = g.index ? g.toNonIndexed() : g, p = q.attributes.position, n = p.count, c = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), k = new THREE.Color(hex);
@@ -65,15 +65,15 @@ function figure(o) {
   return { g, mesh, J, head: J[2], handL: J[4], handR: J[6], o, cur: { ...STAND }, H: o.h || 1 };
 }
 // a pose: how far everything is turned. arms and legs: s swings forward, a lifts out to the side, e bends the elbow, k bends the knee
-const STAND = { y: 0, lean: 0, twist: 0, tilt: 0, hp: 0, hy: 0, hr: 0, ls: 0, la: .08, le: .14, rs: 0, ra: .08, re: .14, lt: 0, lk: 0, rt: 0, rk: 0, lo: 0, ro: 0 };
+export const STAND = { y: 0, lean: 0, twist: 0, tilt: 0, hp: 0, hy: 0, hr: 0, ls: 0, la: .08, le: .14, rs: 0, ra: .08, re: .14, lt: 0, lk: 0, rt: 0, rk: 0, lo: 0, ro: 0 };
 function pose(R, P) {
   const J = R.J; J[0].position.y = HIP + P.y; J[0].rotation.set(P.tilt, 0, 0); J[1].rotation.set(0, P.twist, -P.lean); J[2].rotation.set(P.hr, P.hy, -P.hp);
   J[3].rotation.set(P.la, 0, P.ls); J[4].rotation.set(0, 0, P.le); J[5].rotation.set(-P.ra, 0, P.rs); J[6].rotation.set(0, 0, P.re);
   J[7].rotation.set(P.lo, 0, P.lt); J[8].rotation.set(0, 0, -P.lk); J[9].rotation.set(-P.ro, 0, P.rt); J[10].rotation.set(0, 0, -P.rk);
 }
-function toward(R, P, k) { const c = R.cur; for (const q in STAND) c[q] += ((P[q] == null ? STAND[q] : P[q]) - c[q]) * k; pose(R, c); }
+export function toward(R, P, k) { const c = R.cur; for (const q in STAND) c[q] += ((P[q] == null ? STAND[q] : P[q]) - c[q]) * k; pose(R, c); }
 // walking: w is how far through the step, k how big a step
-function walkPose(w, k, o = {}) {
+export function walkPose(w, k, o = {}) {
   const s = Math.sin(w), c = Math.cos(w), bend = x => Math.pow(Math.max(0, Math.cos(x + .1)), 1.6) * .86 * k + .05;
   return { y: -.018 * k + .022 * k * Math.cos(2 * w), lean: .045 * k, twist: .1 * s * k, hp: 0, ls: -.46 * s * k, le: .32 * k + .14 * Math.max(0, -s), rs: .46 * s * k, re: .32 * k + .14 * Math.max(0, s), lt: .47 * s * k + .03, lk: bend(w), rt: -.47 * s * k + .03, rk: bend(w + PI), ...o, _c: c };
 }
@@ -105,7 +105,7 @@ function ridePose(c, o = {}) {
 }
 
 /* ---------------- hats, cups and phones ---------------- */
-function hats(mat) {
+export function hats(mat) {
   const col = (q, h) => { const k = new THREE.Color(h), p = q.index ? q.toNonIndexed() : q; for (const a of Object.keys(p.attributes)) if (!['position', 'normal'].includes(a)) p.deleteAttribute(a); const n = p.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([k.r, k.g, k.b], i * 3); p.setAttribute('color', new THREE.BufferAttribute(c, 3)); return p; }, L = (pts, sx = 1) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 22); g.scale(1, 1, sx); return g; };
   return {
     fedora: (a, b) => new THREE.Mesh(mergeGeometries([col(L([[.205, .012], [.2, -.004], [.118, .004], [.116, .06], [.108, .115], [.07, .125], [.03, .108], [0, .104]], .9), a), col(L([[.1185, .006], [.1185, .036]], .9), b)]), mat),

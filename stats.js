@@ -174,7 +174,7 @@ const Stats=(()=>{
     saveSettings();Repair.rattle(as,n);}
   function chaosRows(){
     const c=chaos(),t=n=>n===1?'once':`${n} times`,t2=n=>n?t(n):'0',m=SET.chaosDays||{};let worst=['',0];for(const [k,n] of Object.entries(m))if(n>worst[1])worst=[k,n];
-    return[['Books burned',c.fire],['Soaked in the rain',c.soak],['Eaten by the dog',c.eaten],['Dog bites',c.bites],['Pages torn',c.torn],['Run over',t2(c.run)],['Windshields hit',c.wind||0],['Car crashes caused',c.crash||0],['Cyclists launched',c.bike||0],['Passers-by bonked',c.person||0],['Hats knocked off',c.hat||0],['Bookcase toppled',(c.topple||0)?t(c.topple):'0'],['Window panes broken',c.panes||0],['Hits on Cornelius',c.bonk||0],['Knocked him flat',c.kod||0],['Teeth knocked out',c.teeth||0],
+    return[['Books burned',c.fire],['Soaked in the rain',c.soak],['Eaten by the dog',c.eaten],['Dog bites',c.bites],['Pages torn',c.torn],['Run over',t2(c.run)],['Windshields hit',c.wind||0],['Car crashes caused',c.crash||0],['Cyclists launched',c.bike||0],['Passers-by bonked',c.person||0],['Hats knocked off',c.hat||0],['Leaf piles wrecked',c.pile||0],['Pumpkins smashed',c.pumpkin||0],['Neighbor bonked',c.neighbor||0],['Blown back at you',t2(c.revenge)],['Pushed out by the cat',t2(c.cat)],['Bookcase toppled',(c.topple||0)?t(c.topple):'0'],['Window panes broken',c.panes||0],['Hits on Cornelius',c.bonk||0],['Knocked him flat',c.kod||0],['Teeth knocked out',c.teeth||0],
       worst[1]>0&&['Most diabolical day',`${plural(worst[1],'act')} on ${day(worst[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`],['Repaired by Cornelius',c.fixed],['Baskets in Hoops',c.hoops]].filter(Boolean);
   }
   function render(v){

@@ -42,7 +42,7 @@ export function throwTex() {
 }
 function speckle(g, N, H, n, r, dark = 14, light = 14) { const im = g.getImageData(0, 0, N, H), d = im.data; for (let i = 0; i < d.length; i += 4) { const k = r(), q = k < .5 ? -k * 2 * dark * r() : (k - .5) * 2 * light * r(); d[i] += q * n; d[i + 1] += q * n; d[i + 2] += q * n; } g.putImageData(im, 0, 0); }
 // concrete slabs, 1.5 m square, a little stained, with cracks here and there (a 3 m tile)
-function slabTex() {
+export function slabTex() {
   const N = 512, c = cv(N, N), g = c.getContext('2d'), r = rng(21);
   for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const k = 142 + r() * 16; g.fillStyle = `rgb(${k + 6},${k},${k - 6})`; g.fillRect(x * 256, y * 256, 256, 256); }
   for (let i = 0; i < 26; i++) { const x = r() * N, y = r() * N, R = 14 + r() * 60, q = g.createRadialGradient(x, y, 0, x, y, R), a = .05 + r() * .09; q.addColorStop(0, `rgba(50,42,40,${a})`); q.addColorStop(1, 'rgba(50,42,40,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); }
@@ -52,7 +52,7 @@ function slabTex() {
   g.strokeStyle = 'rgba(40,34,34,.5)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(40, 0); g.lineTo(62, 50); g.lineTo(50, 96); g.lineTo(84, 150); g.stroke();
   return tex(c, true);
 }
-function asphaltTex() {
+export function asphaltTex() {
   const N = 512, c = cv(N, N), g = c.getContext('2d'), r = rng(22);
   g.fillStyle = '#56535a'; g.fillRect(0, 0, N, N);
   for (let i = 0; i < 24; i++) { const x = r() * N, y = r() * N, R = 30 + r() * 90, q = g.createRadialGradient(x, y, 0, x, y, R), k = r() < .5; q.addColorStop(0, k ? 'rgba(24,22,28,.2)' : 'rgba(140,134,140,.12)'); q.addColorStop(1, 'rgba(60,58,62,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); }

@@ -118,6 +118,10 @@ Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**
 - **Waterlogged:** a soaked copy swells (up to about twice as thick, on the shelf too), its pages go wavy with brown tide lines where the water stopped, it looks grey and see-through while wet, and pages turn with a wet slap. It dries over about three days but stays rippled and stained until the librarian repairs it.
 - **Paper balls** thrown into a puddle go soggy and sink. That page "turned to mush"; you can tape in a photocopy.
 
+## Bay Window
+
+**Aa → Scene → Bay Window** is a cushioned window seat upstairs on a warm autumn afternoon, with a cat asleep beside you. Stroke her with a finger and she purrs. Outside, the road goes off to the left, and straight ahead the neighbor is raking the leaves from his maple. Slide the window up, shut your book and flick it at his leaves, his pumpkins or him. He shakes his rake at you and brings it back; after three times he fetches the leaf blower. Lift the book slowly and let go and it stays on the sill, where the cat will push it out. Pumpkin and leaves stay in the book until Cornelius mends it.
+
 ## Park
 
 **Aa → Scene → Park** is a bench under a big tree, looking out over the lawn. A Scottish terrier lives there, and after a while other dogs (a bulldog, a pug, a chihuahua or a corgi) come by to play with him. Throw your book or a crumpled page and they race for it. Whoever wins chews it, sometimes two of them play tug of war with it, and a whistle (tap anywhere) usually gets it back. Tap a dog to call him over, then stroke him with your finger. While you read, the dogs mostly nap and potter about at the edges; they liven up when you start playing with them.

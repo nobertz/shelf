@@ -142,7 +142,7 @@ function hashHue(s) { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.ch
 
 // how much of a real metre one unit of shelf height is
 const REAL = BM.REAL_H, UP = 1 / REAL;
-const dmgKey = i => JSON.stringify([i.burn || 0, i.swell || 0, i.wet || 0, i.slob || 0, i.flat || 0, i.seed || 0, i.bites || [], i.pages, i.ratio]);
+const dmgKey = i => JSON.stringify([i.burn || 0, i.swell || 0, i.wet || 0, i.slob || 0, i.flat || 0, i.goo || 0, i.seed || 0, i.bites || [], i.pages, i.ratio]);
 // The book itself: the same boards, page block, rounded spine and damage as the one you read (bookmodel.js), blown up to
 // shelf size. With `from`, it borrows that book's materials (for Hoops). It stands facing +z with the spine on the left.
 function bookVisual(info, from) {
@@ -198,7 +198,7 @@ function poseCovers(b) {
 function setLeather(b, img) { b.leatherBase.copy(BM.avgColor(img)).multiplyScalar(.92); applyLook(b, b.info); }
 // burnt, soaked, chewed or slobbered on: the same colours, shine and missing chunks as in the reading rooms
 function applyLook(b, info) {
-  const d = { burn: info.burn, wet: info.wet, crinkle: info.swell, slob: info.slob, flat: info.flat }, L = d.burn || 0, bites = info.bites || [];
+  const d = { burn: info.burn, wet: info.wet, crinkle: info.swell, slob: info.slob, flat: info.flat, goo: info.goo }, L = d.burn || 0, bites = info.bites || [];
   BM.damageLook(d, b.edgeMat, b.spineMat, b.leatherBase); b.coverMat.roughness = BM.coverRough(d);
   b.paperMat.color.copy(b.edgeMat.color); b.insideMat.color.setRGB(1, 1, 1).lerp(new THREE.Color(.5, .38, .28), L).multiplyScalar(1 - .3 * (d.wet || 0));
   if ((d.crinkle || 0) > .02 && !b.wetTex) { b.wetTex = BM.wetEdgeTex(info.seed || 7); b.edgeMat.map = b.wetTex; b.edgeMat.needsUpdate = true; }

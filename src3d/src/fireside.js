@@ -9,6 +9,9 @@ import { buildDog, BREEDS } from './dog.js';
 import { buildCity, CT, groundY, inRoad, throwTex } from './city.js';
 import { buildTraffic } from './traffic.js';
 import { buildPeople } from './people.js';
+import { buildYard, YD, yardY, roofY, curbX, knitTex } from './yard.js';
+import { buildCat } from './cat.js';
+import { buildNeighbor } from './neighbor.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
 import { governor } from './perf.js';
@@ -106,6 +109,8 @@ const LOOK = {
   // bright summer daylight: the sun is bright enough to bleach the ink, so the paper is toned down and gets no glow
   park: { paper: new THREE.Color(0xb1aca0), emi: new THREE.Color(0xfff6e6), ei: .03, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .12], glow: [0xffe8c8, .1] },
   // dusk on the front steps: a warm hall light over your shoulder, and the pink of the sky
+  // an autumn afternoon: soft golden light from the window, kept low enough that the print stays dark
+  yard: { paper: new THREE.Color(0xc2bfba), emi: new THREE.Color(0xfff4e6), ei: .07, cover: new THREE.Color(0xffe8c8), coverEi: .08, lamp: [0xffe2b4, .2], glow: [0xffc890, .16] },
   city: { paper: new THREE.Color(0xc3c1bd), emi: new THREE.Color(0xf4ecdf), ei: .09, cover: new THREE.Color(0xffe2c4), coverEi: .1, lamp: [0xffd9a8, .3], glow: [0xffb890, .25] },
 };
 const LEATHER = new THREE.Color(0x4a2414);
@@ -449,7 +454,7 @@ function stepCover(dt) {
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
   F.coverInfo = info; F.burnL = info.burn || 0; F.wetL = info.wet || 0; F.crinkle = info.crinkle || 0; F.charrer = null;
-  F.chewL = info.chew || 0; F.bites = (info.bites || []).map(b => ({ ...b })); F.slobL = info.slob || 0; F.flatL = info.flat || 0; F.tracks = (info.tracks || []).map(t => ({ ...t })); F.eaten = F.chewL >= .999; updateBiteMask();
+  F.chewL = info.chew || 0; F.bites = (info.bites || []).map(b => ({ ...b })); F.slobL = info.slob || 0; F.flatL = info.flat || 0; F.tracks = (info.tracks || []).map(t => ({ ...t })); F.gooL = info.goo || 0; F.leafs = (info.leafs || []).map(t => ({ ...t })); F.eaten = F.chewL >= .999; updateBiteMask();
   F.book.leatherBase.copy(LEATHER); setWetLook(); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = F.bites.length ? .5 : 0; F.book.inside.needsUpdate = true; chewEndpaper();
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
@@ -473,6 +478,7 @@ function charSet(L, live, t) {
   F.charrer.set(L, live, t);
   if ((F.wetL > 0 || F.crinkle > 0) && F.hooks.wetCover) F.hooks.wetCover(F.charrer.canvas, F.wetL, F.crinkle, F.coverInfo ? F.coverInfo.seed : 1);
   if ((F.flatL > 0 || (F.tracks && F.tracks.length)) && F.hooks.flatCover) F.hooks.flatCover(F.charrer.canvas, F.flatL, F.tracks, F.coverInfo ? F.coverInfo.seed : 1);
+  if ((F.gooL > 0 || (F.leafs && F.leafs.length)) && F.hooks.gooCover) F.hooks.gooCover(F.charrer.canvas, F.gooL, F.leafs, F.coverInfo ? F.coverInfo.seed : 1);
   if (((F.bites && F.bites.length) || F.slobL > 0) && F.hooks.chewCover) F.hooks.chewCover(F.charrer.canvas, F.bites || [], F.slobL || 0);
 }
 function updateBody() {
@@ -483,7 +489,7 @@ function updateBody() {
 }
 function setBurnLook(L) {
   // black by 70%; past 40% the outline burns away, so the square parts underneath pull in behind the ragged cover
-  const b = F.book, D = { burn: L, wet: F.wetL, crinkle: F.crinkle, slob: F.slobL, flat: F.flatL };
+  const b = F.book, D = { burn: L, wet: F.wetL, crinkle: F.crinkle, slob: F.slobL, flat: F.flatL, goo: F.gooL };
   BM.damageLook(D, b.edge, b.leather, b.leatherBase); b.boards.color.copy(b.leather.color); b.boards.roughness = b.leather.roughness; b.fly.color.set(0xf4ecdc).multiply(b.edge.color); b.coverMat.roughness = BM.coverRough(D);
   const shrink = BM.burnShrink(L);
   b.back.scale.x = (BOOK.pw + OVER) * shrink; b.back.scale.y = (BOOK.ph + OVER * 2) * shrink; b.back.position.x = (BOOK.pw + OVER) / 2;
@@ -538,6 +544,7 @@ function aimThrow(from, vxPx, vyPx, tall) {
     return new THREE.Vector3(clamp(vxPx * 2, -3.2, 3.2), Math.min(.45 + f * 1.15, (top - from.y) / t + 4.9 * t), -vz);   // (v94: sideways flicks go wider)
   }
   if (F.env === 'city') return aimCity(from, vxPx, vyPx, tall);
+  if (F.env === 'yard') return aimYard(from, vxPx, vyPx, tall);
   const rain = F.env === 'rain', g = 9.8, drop = from.y - (rain ? GD.groundY : 0) - .04;
   let dir = clamp(1.25 * vxPx / Math.max(.8, -vyPx), -1.15, 1.15) /* (v94: sideways flicks go wider; was .75 and ±.7) */, R = rain ? 2.6 * Math.pow(s, .95) : 1.9 * Math.pow(s, 1.12);
   if (rain) {
@@ -573,6 +580,7 @@ function throwBook(vxPx, vyPx) {
   F.flap.coverVel += .35;
   if (F.env === 'park' && F.dog) { dropSide(); F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; wake(60); { const T = F.dogs.length < 2 && Math.random() < .2 ? invite() : null; if (T) F.pack.next = Infinity; } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 2.5 + Math.random() * 5, tugs: F.dogs.length > 1 && (Math.random() < .15 + .1 * (F.tugMiss || 0) || !(F.tugMiss = (F.tugMiss || 0) + 1)) }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
   if (F.env === 'city') { F.out = { phase: 'air', t: 0, hits: 0, cars: 0 }; F.focus = mid.clone(); F.watch = 'street'; label(''); }
+  if (F.env === 'yard') { const thru = YD.open > .55; F.out = { phase: thru ? 'air' : 'in', t: 0, hits: 0 }; F.toss.thru = thru; F.toss.near = []; F.catPet = null; F.focus = mid.clone(); F.watch = thru ? 'yard' : null; label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -629,11 +637,12 @@ function keepOnLawn(p, v, r) {
 }
 function stepToss(dt) {
   const T = F.toss; if (!T) return;
-  const g = F.book.grp, B = T.b, env = F.env, cols = env === 'rain' ? GD.cols : env === 'park' ? PK.cols : env === 'city' ? CT.cols : null; T.t += dt;
+  const g = F.book.grp, B = T.b, env = F.env, cols = env === 'rain' ? GD.cols : env === 'park' ? PK.cols : env === 'city' ? CT.cols : env === 'yard' ? YD.cols : null; T.t += dt;
   if (env === 'city' && meetStreet(T)) return;
+  if (env === 'yard' && meetYard(T)) return;
   if (cols) T.near = nearCols(cols, B.p, B.rad + B.v.length() * dt + .05);
   if (T.wet) { B.v.multiplyScalar(Math.exp(-7 * dt)); B.w.multiplyScalar(Math.exp(-8 * dt)); }
-  stepSlab(B, dt, env === 'rain' ? gardenSurfaces : env === 'park' ? parkSurfaces : env === 'city' ? citySurfaces : fireSurfaces);
+  stepSlab(B, dt, env === 'rain' ? gardenSurfaces : env === 'park' ? parkSurfaces : env === 'city' ? citySurfaces : env === 'yard' ? yardSurfaces : fireSurfaces);
   g.quaternion.copy(B.q); g.position.copy(B.p).sub(T.off.clone().applyQuaternion(B.q));
   BM.shakeFlaps(F.flap, B.w.length(), B.contact ? 0 : B.v.length(), dt);
   if (env === 'fire' && B.p.z < FP.z) T.inBox = true;
@@ -663,7 +672,8 @@ function landed(T) {
     if (deep) { F.soaking.from = T.b.p.clone(); F.soaking.to = F.fireSpot = F.garden.pond.rest(T.b.p); }   // it'll go to the bottom, sliding down the bank to where it's level
     F.watch = 'fire'; aimCamera();
     label(soakLabel(), pullOutWater);
-  } else if (F.out) landedStreet(T);
+  } else if (F.out && F.env === 'yard') landedYard(T);
+  else if (F.out) landedStreet(T);
   else if (F.fetch) F.fetch.phase = 'ground';
   else { F.grounded = { t: F.time }; label('Missed!'); }   // it lies where it fell for a moment, then comes back to you
 }
@@ -990,6 +1000,7 @@ function stepBallPhys(b, dt) {
   if (F.env === 'rain') return stepBallPhysGarden(b, dt);
   if (F.env === 'park') return stepBallPhysPark(b, dt);
   if (F.env === 'city') return stepBallPhysCity(b, dt);
+  if (F.env === 'yard') return stepBallPhysYard(b, dt);
   const p = b.m.position, r = b.r, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2, v = b.v;
   let contact = false, hard = 0; const n = 4, h = dt / n;
   for (let i = 0; i < n; i++) {
@@ -1234,18 +1245,19 @@ function stepPoke(dt) {
 
 /* ---------------- which room: the fireplace, the rainy garden porch, or the sunny park ---------------- */
 function setEnv(env) {
-  env = env === 'rain' || env === 'park' || env === 'city' ? env : 'fire';
+  env = env === 'rain' || env === 'park' || env === 'city' || env === 'yard' ? env : 'fire';
   if (env === 'rain' && !F.garden) F.garden = buildGarden(F.scene, F.renderer, F.assetBase);
   if (env === 'park' && !F.park) { F.park = buildPark(F.scene, F.renderer, F.assetBase); buildParkDog(); }
   if (env === 'city' && !F.city) buildStreet();
-  F.env = env; const rain = env === 'rain', park = env === 'park', city = env === 'city';
+  if (env === 'yard' && !F.yard) buildYardRoom();
+  F.env = env; const rain = env === 'rain', park = env === 'park', city = env === 'city', yard = env === 'yard';
   if (env === 'fire' && F.makeFire) F.makeFire();
   // only the room you're in is part of the scene at all: the others cost nothing
   const put = (o, on) => { if (!o) return; if (on) { if (o.parent !== F.scene) F.scene.add(o); } else o.removeFromParent(); };
-  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); put(F.city && F.city.grp, city); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
+  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); put(F.city && F.city.grp, city); put(F.yard && F.yard.grp, yard); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
   F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; }
-  const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : city ? 0xc78c80 : 0x070403;
-  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : city ? 13 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : city ? 70 : 11;
+  const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : city ? 0xc78c80 : yard ? 0xedd6b2 : 0x070403;
+  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : city ? 13 : yard ? 15 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : city ? 70 : yard ? 62 : 11;
   F.renderer.toneMappingExposure = rain ? 1.05 : park ? 1.12 : 1.25; applyMood();
   const b = F.book, L = F.look = LOOK[env]; b.lamp.color.set(L.lamp[0]); b.glow.color.set(L.glow[0]);
   for (const m of F.mats) { m.color.copy(L.paper); m.emissive.copy(L.emi); m.emissiveIntensity = L.ei; }
@@ -1253,11 +1265,12 @@ function setEnv(env) {
   if (rain && !F.sashiko) { F.sashiko = sashikoTex(); F.sashiko.repeat.set(2.4, 1.7); }
   if (park && !F.gingham) { F.gingham = ginghamTex(); F.gingham.repeat.set(2, 1.4); }
   if (city && !F.throwT) { F.throwT = throwTex(); F.throwT.repeat.set(2.1, 1.5); }
+  if (yard && !F.knit) { F.knit = knitTex(); F.knit.repeat.set(2.4, 1.7); }
   if (!F.plaid) F.plaid = F.lap.material.map;
-  F.lap.material.map = rain ? F.sashiko : park ? F.gingham : city ? F.throwT : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : park ? 0xf0ece6 : city ? 0xd0c8c4 : 0xc0b8b0); F.lap.material.needsUpdate = true;
+  F.lap.material.map = rain ? F.sashiko : park ? F.gingham : city ? F.throwT : yard ? F.knit : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : park ? 0xf0ece6 : city ? 0xd0c8c4 : yard ? 0xe2d8cc : 0xc0b8b0); F.lap.material.needsUpdate = true;
 }
 function applyMood() {
-  const S = F.env === 'rain' ? F.garden : F.env === 'park' ? F.park : F.env === 'city' ? F.city : null; if (!S || !S.setMood) return;
+  const S = F.env === 'rain' ? F.garden : F.env === 'park' ? F.park : F.env === 'city' ? F.city : F.env === 'yard' ? F.yard : null; if (!S || !S.setMood) return;
   const m = S.setMood(F.mood), c = new THREE.Color().setRGB(...m.fog, THREE.SRGBColorSpace); F.scene.background.copy(c); F.scene.fog.color.copy(c); F.renderer.toneMappingExposure = m.expo;
 }
 function soakLabel() { const p = Math.round(F.wetL * 100); return (F.wetL >= 1 ? 'Completely waterlogged' : `Soaking up water ${p}%`) + '. Tap the book, or here, to pull it out'; }
@@ -2007,6 +2020,152 @@ function stepBallPhysCity(b, dt) {
   if (b.still > .2) { b.v = null; if (b.thrown) { b.thrown = false; if (b.bin) { sfx('crumple'); act('bin'); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'binned'); tempLabel(`Nice shot! Page ${b.p + 1} is in the trash`); } else if (!F.ballHeld && !F.rip) tempLabel('Missed!'); } }
 }
 
+/* ---------------- the bay window: his leaves, his pumpkins, and your cat ---------------- */
+// The middle window slides up with a finger. Shut, a thrown book thunks off the glass; open, it goes out over the yard. F.out is
+// where it's got to: 'air', 'pile' (in the leaves), 'ground', 'held' (the neighbor has it), 'basket' (on the rope under the
+// window), 'reel' (on its way up), 'in' (it never got out), or 'sill', where you've put it down yourself and the cat has seen it.
+// Pumpkin sticks to the pages (F.gooL), and so do leaves (F.leafs); like everything else, there's always a book left to mend.
+const LEAFS = 14;
+function buildYardRoom() {
+  const Y = F.yard = buildYard(F.scene, F.renderer);
+  F.cat = buildCat(Y.grp, Y.std, { sfx, onBliss: () => tempLabel('She’s making biscuits'), onLost: out => tempLabel(out ? 'Out it goes. She’s very pleased with herself' : 'She’s bored of it now'), onSill: () => label('Uh oh. Tap the book to save it'),
+    onPush: (k, n) => { const O = F.out; if (!O || O.phase !== 'sill') return; O.slid += k * (n ? .075 : .05); if (!n && k && !O.seen) { O.seen = true; label('She’s looking right at you'); } } });
+  F.nb = buildNeighbor(Y, { sfx, act, say: k => { if (k === 'swap') { tempLabel('He’s had enough. He’s off to get something'); } else tempLabel('He’s got the leaf blower now'); },
+    bookAt: () => { const O = F.out; return O && (O.phase === 'pile' || (O.phase === 'ground' && O.can)) && !O.near ? O.c : null; }, inPile: () => F.out && F.out.phase === 'pile',
+    onTake: () => { const O = F.out; if (!O) return; O.phase = 'held'; O.t = 0; sfx('tap'); label(''); }, onThrow: () => { if (F.out && F.out.phase === 'held') pickUpYard('He threw it back!'); },
+    onCarry: () => { if (!F.out || F.out.phase !== 'held') return; label('He’s bringing it over'); F.out.carry = true; F.yard.basket.to = 1; sfx('rope', .6); }, onBasket: () => { const O = F.out; if (!O || O.phase !== 'held') return; O.phase = 'basket'; O.t = 0; sfx('tap'); label('Tap the basket to pull it up', reelUp); },
+    onRevenge: on => { if (on) { F.revenge = true; act('revenge'); sfx('gust', 1); label(YD.open > .5 ? 'He’s blowing them back at you!' : 'Good thing the window’s shut'); if (YD.open > .5) F.cat.glare('leaves'); } else { F.revenge = false; label(''); } } });
+}
+const yardLive = () => F.time < (F.fun || 0);
+// Which way and how fast, out of the window. However you flick, it goes cleanly through the opening; the flick decides how far
+// out it goes and which way, and a throw that's about right for something gets there
+function aimYard(from, vxPx, vyPx, tall) {
+  const flick = clamp(-vyPx, .4, 9), s = flick < 3.5 ? flick : 3.5 + (flick - 3.5) * .4, g = 9.8, W = YD.win, ball = tall < .05, tilt = clamp(vxPx / Math.max(.8, -vyPx), -1, 1);
+  if (YD.open < .55) return new THREE.Vector3(tilt * 2, 1.5, -3.2 - Math.min(3, flick));
+  const gap = from.z - W.z, room = (W.hw - (ball ? .06 : .13)), top = W.mid - (ball ? .06 : .15), low = W.y0 + (ball ? .06 : .15), R = clamp(6.1 * s, 2.6, 21), dir = tilt * .3;
+  let best = null, bs = 1; for (const q of yardTargets(ball)) { const d = from.z - q.p.z, off = Math.abs(from.x + dir * d - q.p.x), far = R - d, score = off / (q.w * 2.3) + Math.max(0, far > 0 ? far / (q.far || 4) : -far / 4.4) * .7; if (score < bs) { bs = score; best = q; } }
+  const to = best ? best.p.clone() : new THREE.Vector3(from.x + dir * R, YD.gy + .1, from.z - R), D = from.z - to.z, dy = to.y - from.y; let t = clamp(D / 10.5, .42, 1.35), vy = 0;
+  for (; t > .3; t -= .03) { vy = dy / t + g / 2 * t; const tw = t * gap / D, y = from.y + vy * tw - g / 2 * tw * tw; if (y < top && y > low - .1) break; }
+  const vz = -D / t, tw = gap / -vz, x = clamp(from.x + (to.x - from.x) / t * tw, -room, room); return new THREE.Vector3((x - from.x) / tw, vy, vz);
+}
+function yardTargets(ball) {
+  const P = YD.pile, h = F.yard.heapSize(), a = [{ kind: 'pile', p: new THREE.Vector3(P.x, YD.gy + h.H * .5, P.z), w: .85, far: 3.2 }, F.nb.target()]; for (const q of YD.pumpkins) if (!q.gone) a.push({ kind: 'pumpkin', p: new THREE.Vector3(q.p.x, q.p.y + q.s * .6, q.p.z), w: .3 + q.s, far: 5 }); return a;
+}
+function yardSurfaces(p, hit) {
+  const T = F.toss, W = YD.win;
+  if (!T.out) { // still in the window seat
+    const y = p.z < W.z + .2 ? YD.sill : YD.seat + .045; if (p.y < y && p.z < -.7) hit(0, 1, 0, y - p.y, .2, .6); { const c = F.cat.A.pos, dx = p.x - c.x, dy = (p.y - c.y - .05) * 1.1, dz = p.z - c.z, d = Math.hypot(dx, dy, dz) || 1e-3; if (d < .19) hit(dx / d, dy / d, dz / d, .19 - d, .1, .3); }
+    if (!T.thru && p.z < W.z + .035) hit(0, 0, 1, W.z + .035 - p.z, .3, .4); if (Math.abs(p.x) > .9) hit(-Math.sign(p.x), 0, 0, Math.abs(p.x) - .9, .2, .4); if (p.z > .5) hit(0, 0, -1, p.z - .5, .2, .4); return;
+  }
+  const r = roofY(p.x, p.z); if (r != null && p.y < r && p.y > r - .7 && p.y > YD.gy + YD.house.H - .5) hit(0, 1, 0, r - p.y, .2, .35);
+  const g = yardY(p.x, p.z); if (p.y < g) hit(0, 1, 0, g - p.y, .2, .72); hitCols(p, hit);
+  if (p.z > W.z - .24) hit(0, 0, -1, p.z - W.z + .24, .2, .4); if (p.x < YD.x[0]) hit(1, 0, 0, YD.x[0] - p.x, .2, .4); if (p.x > YD.x[1]) hit(-1, 0, 0, p.x - YD.x[1], .2, .4); if (p.z < YD.z) hit(0, 0, 1, YD.z - p.z, .2, .4);
+}
+function inHeap(p, r) { const { R, H } = F.yard.heapSize(), d = Math.hypot(p.x - YD.pile.x, (p.z - YD.pile.z) / .9) / R; return d < 1 && p.y < YD.gy + H * (1 - d * d) + r; }
+function hitPumpkin(p, r) { for (const q of YD.pumpkins) if (!q.gone && Math.hypot(p.x - q.p.x, (p.y - q.p.y - q.s * .62) * 1.15, p.z - q.p.z) < q.s * .95 + r) return q; return null; }
+function addLeafs(n) { for (let i = 0; i < n; i++) F.leafs.push({ u: +(.1 + Math.random() * .8).toFixed(3), v: +(.08 + Math.random() * .84).toFixed(3), a: +(Math.random() * 6.28).toFixed(2), s: +(.3 + Math.random() * .3).toFixed(2), k: Math.random() * 4 | 0, c: Math.random() * 6 | 0, p: +clamp(Math.random() < .6 ? ((F.page || 0) + (Math.random() * 9 | 0) - 3) / Math.max(1, F.num - 1) : Math.random(), 0, 1).toFixed(4) });   /* (mostly near where you've got to, so you'll come across them) */ while (F.leafs.length > LEAFS) F.leafs.shift(); F.out && (F.out.dirty = true); }
+function addGoo(k) { F.gooL = Math.min(1, F.gooL + k); if (F.gooL > .985) F.gooL = 1; if (F.out) F.out.dirty = true; }
+// has it hit anything worth hitting? True if it's stopped there
+function meetYard(T) {
+  const B = T.b, O = F.out, W = YD.win; if (!T.out) { if (T.thru && B.p.z < W.z - .2) { T.out = true; O.phase = 'air'; } else if (!T.thru && !T.bang && B.p.z < W.z + .18) { T.bang = true; sfx('glass', 1); act('glass'); F.cat.glare('bang'); label('Thunk'); } return false; }
+  const q = hitPumpkin(B.p, .09);
+  if (q) { F.yard.smash(q, B.v); sfx('squash', .6 + q.s * 1.3); addGoo(.1 + q.s * .28); gooLook(); act('pumpkin'); O.pump = true; O.hits++; label(q.face ? 'Splat! Right in the face' : 'Splat!'); F.nb.hurt('pumpkin'); B.v.multiplyScalar(.22); B.v.y = 1.4; B.w.set((Math.random() - .5) * 10, (Math.random() - .5) * 8, (Math.random() - .5) * 10); return false; }
+  const who = F.nb.strike(B.p, .1);
+  if (who) { F.nb.bonk(B.v, false); act('neighbor'); O.hits++; label(who === 'head' ? 'Bonk! Right on the head' : 'Bonk!'); B.v.set(B.v.x * .2 + (Math.random() - .5), 1.7, Math.abs(B.v.z) * .08); B.p.z += .16; B.w.set((Math.random() - .5) * 10, (Math.random() - .5) * 8, (Math.random() - .5) * 10); return false; }
+  if (inHeap(B.p, .05) && B.v.y < 1) {
+    const k = F.yard.pile.k; F.yard.burst(B.p, B.v, 1); sfx('leaves', .5 + .5 * k); addLeafs(1 + (Math.random() * 2.4 | 0)); gooLook(); if (k > .45) { act('pile'); O.hits++; label(k > .9 ? 'Right in the middle of his leaves!' : 'Leaves everywhere. Again'); } else label('It’s in what’s left of the leaves'); F.nb.hurt('pile');
+    F.toss = null; O.phase = 'pile'; O.t = 0; O.c = new THREE.Vector3(clamp(B.p.x, YD.pile.x - .6, YD.pile.x + .6), YD.gy + .12, clamp(B.p.z, YD.pile.z - .3, YD.pile.z + .5)); { const h = F.yard.heapSize(), e = Math.hypot(O.c.x - YD.pile.x, O.c.z - YD.pile.z) / h.R; O.c.y = YD.gy + Math.max(.1, h.H * (1 - e * e)) + .05; } O.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.75, Math.random() * 1.2 - .6, .45 * (Math.random() < .5 ? -1 : 1))); F.flap.coverVel = .6; return true;
+  }
+  return false;
+}
+function landedYard(T) {
+  const O = F.out, g = F.book.grp, mid = T.b.p; O.t = 0; if (!T.out) { O.phase = 'in'; return; }
+  const up = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion).y >= 0 ? 1 : -1, x = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), a = Math.atan2(-x.z, x.x);
+  O.q = T.b.contact && mid.y < YD.gy + .9 ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(up > 0 ? -PI / 2 : PI / 2, 0, 0))) : g.quaternion.clone(); O.c = mid.clone(); O.phase = 'ground'; O.near = mid.z > -5.2; const road = mid.x < curbX(mid.z);
+  O.can = !O.near && !road && mid.y < YD.gy + .95 && mid.x < 5.2 && mid.z > -20; if (O.near) label('It’s in the flower bed. Tap it to let the basket down', () => reelUp()); else if (road) label('It’s in the road'); else if (!O.hits) label(mid.y > YD.gy + 2 ? 'It’s on his roof!' : 'Missed! It’s on his lawn');
+}
+function gooLook() { if (F.charrer) { charSet(F.burnL, false, 0); if (F.coverTex) F.coverTex.needsUpdate = true; } setBurnLook(F.burnL); showSpread(F.spread); }
+function saveGoo() { F.hooks.onBookGoo && F.hooks.onBookGoo({ goo: F.gooL, leafs: F.leafs }); }
+// it comes home through the open window: the arc is worked out so that's where it crosses
+function pickUpYard(say) {
+  const O = F.out; if (!O) return; F.out = null; F.toss = null; F.fun = F.time + 12; F.revenge = false; F.cat.leaveIt(); if (F.yard.basket.to) F.yard.basket.to = 0; label(''); sfx('swish'); const at = F.book.grp.position, W = YD.win; let arc = .12, dur = .5;
+  if (at.z < W.z) { const L = lapPose().p, k = (W.z - at.z) / (L.z - at.z); arc = clamp((.86 - lerp(at.y, L.y, k)) / Math.max(.08, 4 * k * (1 - k)), .1, 3.2); dur = clamp(.5 + Math.abs(at.z) * .055, .7, 1.35); if (at.z > -4) dur = 1.05; }
+  flyHome(dur, arc); F.fly.spin = at.z < -5 ? 5 : 1; F.watch = null; aimCamera();
+  if (O.dirty) { saveGoo(); const g = F.gooL, pump = O.pump; setTimeout(() => { if (F && F.active && !F.out && F.env === 'yard') tempLabel(pump ? g >= .999 ? 'It’s more pumpkin than book now' : g > .5 ? 'It’s starting to go moldy' : 'There’s pumpkin in the pages' : 'There are leaves in it now'); }, 1100); } else if (say) setTimeout(() => { if (F && F.active && !F.out) tempLabel(say); }, 700);
+}
+function reelUp() { const O = F.out; if (!O || !(O.phase === 'basket' || (O.phase === 'ground' && O.near))) return; if (O.phase === 'ground') { O.phase = 'drop'; O.t = 0; F.yard.basket.to = 1; sfx('rope', .6); label(''); return; } O.phase = 'reel'; O.t = 0; F.yard.basket.to = 0; sfx('rope', 1); label(''); }
+function putOnSill() { const g = F.book.grp; F.out = { phase: 'sill', t: 0, hits: 0, slid: 0, p0: g.position.clone(), q0: g.quaternion.clone(), c: new THREE.Vector3(-.13, YD.sill, -1.7), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2, 0, .12)) }; F.lifting = null; F.focus = F.out.c.clone(); F.watch = 'yard'; sfx('tap'); label(YD.open > .5 ? 'The cat’s seen it' : 'She’s not interested while the window’s shut'); aimCamera(); }
+function tapYard(x, y) {
+  const O = F.out; if (F.toss) return;
+  if (O.phase === 'sill') { if (hitBook(x, y, 60)) { pickUpYard(); tempLabel('Just in time'); } else if (!tapSash(x, y)) F.hooks.onTap && F.hooks.onTap(); return; }
+  if (O.phase === 'basket') { reelUp(); return; }
+  if (O.phase === 'held') { if (hitBook(x, y, 95)) pickUpYard(); return; }
+  if ((O.phase === 'pile' || O.phase === 'ground') && hitBook(x, y, 95)) { if (O.near) reelUp(); else if (O.tapped || !(O.phase === 'pile' || O.can)) pickUpYard(); else { O.tapped = true; F.nb.fetch(true); label('He’s getting it. Tap again to take it back now'); } }
+}
+// the window: where a touch is on it, and whether that's the rail at the bottom of the sliding half
+function onWindow(x, y) { setRay(x, y); const o = ray.ray.origin, d = ray.ray.direction, t = (YD.win.z - o.z) / d.z; if (!(t > 0)) return null; const p = ray.ray.at(t, new THREE.Vector3()), W = YD.win; return Math.abs(p.x) < W.hw + .04 && p.y > W.y0 - .06 && p.y < W.y1 ? { y: p.y, rail: Math.abs(p.y - (W.y0 + .03 + YD.open * (W.mid - W.y0 - .05))) < .085, mpp: 2 * t * Math.tan(F.camera.fov * PI / 360) / F.canvas.clientHeight } : null; }
+function slideSash(to) { const S = F.yard.sash, was = S.to; S.to = to; if (was !== to || S.k !== to) sfx('sash', to ? 1 : .7); sfx('yardOpen', to); if (to && !F.tipOut) { F.tipOut = true; tempLabel(F.closed ? 'Now flick the book out, or leave it on the sill' : 'Shut the book and flick it out of the window'); } }
+function tapSash(x, y) { const w = onWindow(x, y); if (!w || !w.rail) return false; slideSash(F.yard.sash.k > .5 ? 0 : 1); return true; }
+const canTouchRoom = () => F.env === 'yard' && !F.view.side && !F.rip && !F.toss && !F.fly && !F.turn && !F.carry && (!F.out || F.out.phase === 'sill');
+function strokeCat(x, y) { const S = F.stroke || (F.stroke = {}); setRay(x, y); const where = F.cat.hit(ray.ray, .03); const px = S.x, py = S.y; S.x = x; S.y = y; if (!where || px == null) return !!where; const d = Math.min(40, Math.hypot(x - px, y - py)), v = F.cat.headPos(_v1).project(F.camera), c = F.canvas.getBoundingClientRect(); F.cat.stroke(d, (x - (c.left + (v.x + 1) / 2 * c.width)) / 60, where); S.d = (S.d || 0) + d; if (S.d > 30 && F.time - (S.at || 0) > .17) { S.at = F.time; S.d = 0; sfx('scratch', .5, y < py ? 1 : -1); } return true; }
+function startCat() { F.catPet = { t: 0, idle: 0 }; F.watch = 'cat'; F.cat.stroke(20, 0, 'head'); label('Stroke her. Tap away to stop'); aimCamera(); }
+function endCat() { if (!F.catPet) return; F.catPet = null; if (F.watch === 'cat') F.watch = null; label(''); aimCamera(); }
+const SEAT_EYE = new THREE.Vector3(0, .94, .1);
+function stepYard(t, dt) {
+  if (F.closed || F.lifting || F.ballHeld || F.out) F.fun = Math.max(F.fun || 0, t + 10); const Y = F.yard, O = F.out, g = F.book.grp;
+  if (F.closed && !F.tipShut && !F.out && !F.fly && YD.open < .1) { F.tipShut = true; tempLabel('Slide the window up'); }
+  Y.update(t, dt, F.camera); F.nb.update(dt, t, { lively: yardLive() }); if (F.revenge) F.cat.A.mode === 'nap' && YD.open > .5 && F.cat.glare('leaves');
+  // a ball of paper lying about on the cushion is more than she can stand
+  for (const b of F.balls) if (!b.held && !b.cat && !b.sheet && b.m.position.z > YD.win.z + .08 && b.m.position.z < -.8 && (!b.v || b.v.length() < .5) && F.cat.play(b)) b.cat = true;
+  F.cat.update(dt, t, { viewer: F.watch === 'cat' ? F.camera.position : SEAT_EYE, balls: F.balls });
+  if (F.catPet) { const Q = F.catPet; Q.t += dt; Q.idle = F.cat.A.rub > .1 ? 0 : Q.idle + dt; if (Q.t > 3.5 && F.labelAct == null && !Q.hush) { Q.hush = true; label(''); } if (Q.idle > 20) endCat(); }
+  // (a broken pumpkin is replaced once you've stopped throwing things for a while)
+  for (const q of YD.pumpkins) if (q.gone && q.t > 50 && !O) Y.regrow(q);
+  if (!O) return; O.t += dt; const { half, off } = bookSlab();
+  const rest = (p, q, k) => { g.quaternion.slerp(q, Math.min(1, dt * k)); _v1.copy(off).applyQuaternion(g.quaternion); g.position.lerp(_v2.copy(p).sub(_v1), Math.min(1, dt * k)); };
+  if (O.phase === 'pile') { rest(O.c, O.q, 10); if (O.t > 40) { pickUpYard(); return; } if (O.t > 3 && !F.nb.eager()) F.nb.fetch(false); }
+  else if (O.phase === 'ground') { rest(_v3.copy(O.c), O.q, 9); if (O.near) { if (O.t > 5) { reelUp(); return; } } else if (!O.can) { if (O.t > 2) { pickUpYard(); return; } } else if (O.t > 2.2 && !F.nb.eager()) { if (F.nb.N.mode !== 'swap') { F.nb.fetch(false); if (!O.hits && !O.said) { O.said = true; label('He’s getting it for you'); } } } if (O.t > 40) { pickUpYard(); return; } }
+  else if (O.phase === 'held') { F.nb.handSpot(_v1, _wq); g.quaternion.copy(_wq); g.position.copy(_v1).sub(off.applyQuaternion(_wq)); if (O.t > 25) { pickUpYard(); return; } }
+  else if (O.phase === 'drop') { rest(_v3.copy(O.c), O.q, 9); if (O.t > 1.2) { Y.basketAt(_v3); O.c.lerp(_v3.setY(_v3.y + .16), Math.min(1, dt * 7)); O.q.slerp(_wq.setFromEuler(_eu.set(-.35, .3, .1)), Math.min(1, dt * 7)); } if (O.t > 1.9) { O.phase = 'reel'; O.t = 0; Y.basket.to = 0; sfx('rope', 1); } }
+  else if (O.phase === 'basket' || O.phase === 'reel') { Y.basketAt(_v3); _v3.y += .16; rest(_v3, _wq.setFromEuler(_eu.set(-.35, .3, .1)), 14); if (O.phase === 'basket') { if (O.t > 7) reelUp(); } else if (Y.basket.k < .03) { pickUpYard(); return; } }
+  else if (O.phase === 'in') { if (F.toss) O.t = 0; else if (O.t > .6) { pickUpYard('The window’s shut. Slide it up first'); return; } }
+  else if (O.phase === 'sill') {
+    if (YD.open > .5 && O.t > .8 && F.cat.mode() !== 'sill' && !O.called) { O.called = true; F.cat.sill(O.c); } if (YD.open < .5 && O.called) { O.called = false; F.cat.leaveIt(); label('Saved by the window'); } if (O.t > 90) { pickUpYard(); return; }
+    O.c.z = -1.7 - O.slid; const over = clamp((O.slid - .12) / .1, 0, 1); _v3.copy(O.c).setY(YD.sill + half.z + .012 + (O.slid > .03 ? .02 : 0) - over * .01); const q = _wq.copy(O.q); if (over) q.premultiply(_wz.setFromAxisAngle(_v4.set(1, 0, 0), -over * .25)); rest(_v3, q, O.t < .6 ? 9 : 22);
+    if (O.slid > .215) { act('cat'); F.cat.leaveIt(); const b = slab(bookMid(), g.quaternion, half, new THREE.Vector3(.1, .1, -1.0), new THREE.Vector3(-3, .4, .6)); b.p.z = Math.min(b.p.z, YD.win.z - .26); O.phase = 'air'; F.toss = { b, v: b.v, off: bookSlab().off, t: 0, inBox: false, near: [], thru: true, out: true }; F.flap.coverVel += .4; label('She did that on purpose'); sfx('swish'); }
+  }
+  if (F.out !== O) return; const P = O.phase === 'air' ? bookMid() : O.phase === 'held' ? _v1.set(F.nb.N.x, YD.gy + 1.1, F.nb.N.z) : O.c; if (P) F.focus.lerp(P, 1 - Math.exp(-dt * (O.phase === 'air' ? 11 : 5)));
+}
+const _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _eu = new THREE.Euler();
+// leaning on the sill to see where it went, out over the grass to look at the damage, or straight down at the basket
+function yardPose() {
+  const O = F.out, f = F.focus, up = new THREE.Vector3(0, 1, 0), P = (x, y, z, a, b, c) => ({ pos: new THREE.Vector3(x, y, z), tgt: new THREE.Vector3(a, b, c), up });
+  if (F.revenge || !O) return P(0, 1.0, .0, 0, .78, -1.9);
+  if (O.phase === 'sill' || (O.phase === 'in')) return P(.04, 1.0, -.62, .05, .52, -1.55);
+  if (['basket', 'reel', 'drop'].includes(O.phase) || (O.phase === 'held' && F.nb.N.z > -6.5) || (O.phase === 'ground' && O.near)) return P(-.1, .98, -2.0, .08, YD.gy + .35, Math.max(-4.1, Math.min(-3.3, f.z)));
+  if (O.phase === 'air') { const k = smooth(2.5, 10, -f.z); return P(f.x * .2 * k, lerp(.95, .8, k), lerp(-.3, -2.5, k), f.x, lerp(f.y, YD.gy + .7, .4 * k), Math.min(f.z, -2.6)); }
+  // (the book and him both in the picture, from as far back as that takes)
+  const N = F.nb.N, both = F.nb.eager() && N.mode !== 'revenge' && Math.abs(N.x - f.x) < 5, w = both ? N.x - f.x : 0, hf = Math.tan(F.camera.fov * PI / 360) * F.camera.aspect, x = f.x + w * .5, d = Math.max(3.9, (Math.abs(w) * .5 + .55) / hf + (both ? Math.max(0, N.z - f.z) : 0)); O.cx = O.cx == null ? x : lerp(O.cx, x, .06); O.cd = O.cd == null ? d : lerp(O.cd, d, .05);
+  return P(O.cx * .8, YD.gy + 1.5 + O.cd * .12, Math.min(f.z + O.cd, -2.4), O.cx, YD.gy + .78, f.z);
+}
+function catPose() { const C = F.cat.A.pos, n = F.camera.aspect < .8 ? 1 : .8; return { pos: new THREE.Vector3(C.x - .13, C.y + .33 * n, C.z + .66 * n), tgt: new THREE.Vector3(C.x - .03, C.y + .1, C.z + .02), up: new THREE.Vector3(0, 1, 0) }; }
+function stepBallPhysYard(b, dt) {
+  const p = b.m.position, r = b.r, v = b.v, W = YD.win; let contact = false; const n = 4, h = dt / n;
+  for (let i = 0; i < n; i++) {
+    const z0 = p.z; v.y -= 9.8 * h; p.addScaledVector(v, h);
+    if ((z0 - W.z) * (p.z - W.z) <= 0 && z0 !== p.z) { const thru = YD.open > .5 && Math.abs(p.x) < W.hw + .02 && p.y > W.y0 - .03 && p.y < W.mid + .04; if (!thru) { const s = z0 > W.z ? 1 : -1; p.z = W.z + s * (r + .02); if (Math.abs(v.z) > .8) { sfx('glass', .25); if (s > 0 && Math.abs(v.z) > 3) { if (b.thrown) tempLabel('The window’s shut'); b.thrown = false; } } v.z = s * Math.abs(v.z) * .3; v.x *= .7; } }
+    if (p.z > W.z) { const y = (p.z < W.z + .2 ? YD.sill : p.z < -.72 ? YD.seat + .045 : YD.seat + .1) + r; if (p.y < y) { p.y = y; contact = true; v.y = Math.abs(v.y) > .5 ? -v.y * .4 : 0; v.x *= .84; v.z *= .84; } if (Math.abs(p.x) > .42 && v.x * p.x > 0) v.x *= -.4; if (p.z > -.95 && !b.held) { v.z -= 2.4 * h; if (p.z > .2) { p.z = .2; v.z *= -.3; } } continue; }   // (it rolls away from your lap, to where she can get at it)
+    const q = hitPumpkin(p, r); if (q) { _v3.copy(p).sub(_v2.set(q.p.x, q.p.y + q.s * .62, q.p.z)).normalize(); p.copy(_v2).addScaledVector(_v3, q.s * .95 + r + .002); const vn = v.dot(_v3); if (vn < 0) { v.addScaledVector(_v3, -1.5 * vn); if (b.thrown && vn < -1) { b.thrown = false; sfx('tap'); tempLabel('It bounced off. Try the whole book'); } } }
+    if (b.thrown && inHeap(p, r)) { b.thrown = false; F.yard.burst(p, v, .22); sfx('leaves', .25); v.multiplyScalar(.08); tempLabel('Lost in the leaves'); }
+    const ro = roofY(p.x, p.z); if (ro != null && p.y < ro + r && p.y > ro - .6 && p.y > YD.gy + YD.house.H - .5) { p.y = ro + r; v.y = Math.abs(v.y) * .35; const s = p.z > YD.house.z - 2 ? 1 : -1; v.z += s * 1.2 * h * 4; v.x -= .8 * h * 4; }
+    const gy = Math.max(yardY(p.x, p.z), F.yard.porchY(p)) + r; if (p.y < gy) { p.y = gy; contact = true; v.y = Math.abs(v.y) > .5 ? -v.y * .32 : 0; v.x *= .78; v.z *= .78; }
+    const nn = collide(p, v, r, .35, _hitN, YD.cols); if (nn && nn.y > .5) contact = true; if (p.x < YD.x[0] || p.x > YD.x[1]) { p.x = clamp(p.x, ...YD.x); v.x *= -.3; } if (p.z < YD.z) { p.z = YD.z; v.z *= -.3; }
+  }
+  const who = p.z < W.z && F.nb.strike(p, r); if (who) { F.nb.bonk(v, true); act('paper'); if (b.thrown) tempLabel(who === 'head' ? 'Right on the head!' : 'Got him!'); b.thrown = false; v.set(v.x * .2, 1.1, .5); p.z += .1; }
+  const hs = Math.hypot(v.x, v.z); if (contact) { v.x *= Math.pow(.1, dt); v.z *= Math.pow(.1, dt); b.w.multiplyScalar(Math.pow(.02, dt)); if (hs > .01) b.m.rotateOnWorldAxis(new THREE.Vector3(v.z, 0, -v.x).normalize(), hs / r * dt); } else if (b.w.lengthSq() > 1e-4) b.m.rotateOnWorldAxis(b.w.clone().normalize(), b.w.length() * dt);
+  b.still = contact && v.length() < .05 ? b.still + dt : 0; if (b.still > .2) { b.v = null; if (b.thrown) { b.thrown = false; if (!F.ballHeld && !F.rip) tempLabel('Missed!'); } }
+}
+
 /* ---------------- camera ---------------- */
 const BOOK_POS = new THREE.Vector3(0, .66, -.36), BOOK_TILT = -PI / 2 + 1.05;
 function bookFrame() {
@@ -2052,6 +2211,8 @@ function poseFor(side, pan) {
       return { pos, tgt: new THREE.Vector3(d.x, .18, d.z), up: new THREE.Vector3(0, 1, 0) };
     }
     if (F.watch === 'street' && F.focus) return streetPose();
+    if (F.env === 'yard' && ((F.watch === 'yard' && F.focus) || F.revenge)) return yardPose();
+    if (F.watch === 'cat' && F.cat) return catPose();
     if (F.watch === 'spot' && F.spot) return { pos: F.spot.clone().add(new THREE.Vector3(0, .65, .85)), tgt: F.spot.clone(), up: new THREE.Vector3(0, 1, 0) };
   if (!side) {
     // seated: look down at the book in your lap, with the fire above it
@@ -2078,8 +2239,8 @@ function aimCamera(instant) {
 function stepCamera(dt) {
   if (!F.camGoal) return;
   const C = F.camCur, t = F.turn;
-  if (F.watch === 'dog' || F.watch === 'pet' || F.watch === 'street') {
-    const P = poseFor(0), q = F.watch === 'street' ? 1.9 : 1; F.camGoal = P; C.pos.lerp(P.pos, 1 - Math.exp(-dt * 2 * q)); C.tgt.lerp(P.tgt, 1 - Math.exp(-dt * 3.2 * q)); C.up.lerp(P.up, 1 - Math.exp(-dt * 4)).normalize();
+  if (F.watch === 'dog' || F.watch === 'pet' || F.watch === 'street' || F.watch === 'yard' || F.watch === 'cat') {
+    const P = poseFor(0), q = F.watch === 'street' ? 1.9 : F.watch === 'yard' ? F.out && F.out.near ? 3 : 1.7 : 1; F.camGoal = P; C.pos.lerp(P.pos, 1 - Math.exp(-dt * 2 * q)); C.tgt.lerp(P.tgt, 1 - Math.exp(-dt * 3.2 * q)); C.up.lerp(P.up, 1 - Math.exp(-dt * 4)).normalize();
     F.camT = 1; F.camFrom = { pos: C.pos.clone(), tgt: C.tgt.clone(), up: C.up.clone() };
   } else if (t && t.follow && !F.watch) {
     // follow the page across the spread as it turns
@@ -2177,9 +2338,10 @@ function onDown(e) {
   if (F.ptr || F.pinch) return;
   if (F.pet) { F.pet.px = null; const on = petMove(e.clientX, e.clientY); F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), hist: [], mode: 'pet', on }; try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { } return; }
   const P = F.ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), L0: bookLocal(e.clientX, e.clientY), hist: [], mode: 'pending' };
+  if (F.env === 'yard') { F.stroke = null; if (F.catPet) { P.mode = 'cat'; P.on = strokeCat(e.clientX, e.clientY); } else if (canTouchRoom() && !(inBook(P.L0) && !F.out)) { setRay(e.clientX, e.clientY); if (!F.out && !F.ballHeld && F.cat.hit(ray.ray, .015)) P.cat = true; else if (!F.ballHeld) P.sash = onWindow(e.clientX, e.clientY); } }
   // hold still on a page to grab it (for tearing it out)
   if (F.mark && canGrab()) P.mark = hitPage(e.clientX, e.clientY);
-  else if (canGrab()) P.hold = setTimeout(() => tryGrab(P), F.view.side && F.zoom > 1.05 ? 560 : 380);   // (a bit longer when zoomed in, so resting a finger before scrolling doesn't tear the page)
+  else if (canGrab() && P.mode === 'pending' && !P.cat) P.hold = setTimeout(() => tryGrab(P), F.view.side && F.zoom > 1.05 ? 560 : 380);   // (a bit longer when zoomed in, so resting a finger before scrolling doesn't tear the page)
   try { F.canvas.setPointerCapture(e.pointerId); } catch (er) { }
 }
 function onMove(e) {
@@ -2206,6 +2368,10 @@ function onMove(e) {
   if (P.mode === 'pet') { if (petMove(e.clientX, e.clientY)) P.on = true; return; }
   if (P.mode === 'rip') { ripMove(e.clientX, e.clientY, e.timeStamp); return; }
   if (P.mode === 'carry') { carryMove(e.clientX, e.clientY, e.timeStamp); return; }
+  if (P.mode === 'cat') { if (strokeCat(e.clientX, e.clientY)) P.on = true; return; }
+  if (P.mode === 'sash') { F.yard.sash.to = null; F.yard.setSash(P.k0 - (e.clientY - P.ys) * P.sash.mpp / (YD.win.mid - YD.win.y0 - .05)); sfx('yardOpen', YD.open); if (Math.abs(YD.open - P.ks) > .16) { P.ks = YD.open; sfx('sash', .35); } return; }
+  if (P.mode === 'pending' && P.cat && Math.hypot(dx, dy) > 6) { clearTimeout(P.hold); P.mode = 'cat'; strokeCat(e.clientX, e.clientY); return; }
+  if (P.mode === 'pending' && P.sash && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.2) { clearTimeout(P.hold); P.mode = 'sash'; P.k0 = P.ks = YD.open; P.ys = e.clientY; return; }
   if (P.mode === 'ball' && F.ballHeld && F.ballHeld.sheet) { const a = scribble(P.scr || (P.scr = {}), e.clientX, e.clientY, e.timeStamp); if (a > SCRIB1 * .8) { scrunchSheet(F.ballHeld); P.mode = 'none'; } return; }
   if (P.mark && F.mark && P.mode === 'pending' && Math.hypot(dx, dy) > 6) { P.mode = 'mark'; F.hooks.onMark('start', P.mark.p, P.mark.u, P.mark.v); }
   if (P.mode === 'mark') { const h = onSamePage(P.mark, e.clientX, e.clientY); if (h) F.hooks.onMark('move', h.p, h.u, h.v); return; }
@@ -2255,16 +2421,18 @@ function onUp(e) {
   const P = F.ptr; if (!P || P.id !== e.pointerId) return; F.ptr = null; clearTimeout(P.hold);
   if (P.mode === 'pet') { if (!P.on && F.pet && performance.now() - P.t0 < 450) { setRay(e.clientX, e.clientY); const o = F.dogs.find(D => D !== F.pet.D && free(D) && D.hit(ray.ray, .06)); endPet(); if (o) startPet(o); } else if (F.pet) { F.pet.px = null; if (performance.now() - P.t0 < 250) F.pet.rub = Math.min(1, F.pet.rub + .35); } return; }
   if (P.mode === 'mark') { F.hooks.onMark('end'); return; }
+  if (P.mode === 'cat') { if (F.catPet && !P.on && performance.now() - P.t0 < 450) endCat(); else if (performance.now() - P.t0 < 250) F.cat.stroke(25, 0, 'head'); F.stroke = null; return; }
   // how fast the finger was going as it let go: the last tenth of a second, however often the screen reports touches
   const all = P.hist, last = all[all.length - 1], h = last ? all.filter(q => last[2] - q[2] <= 100) : [], first = h[0], dtm = h.length > 1 ? Math.max(12, last[2] - first[2]) : 1;
   const vx = h.length > 1 ? (last[0] - first[0]) / dtm : 0, vy = h.length > 1 ? (last[1] - first[1]) / dtm : 0; // px per ms
   if (P.mode === 'rip') { ripRelease(vx, vy, !!last && e.timeStamp - last[2] < 220); return; }
   if (P.mode === 'carry') { carryRelease(vx, vy, !!last && e.timeStamp - last[2] < 220); return; }
+  if (P.mode === 'sash') { slideSash(vy < -.3 ? 1 : vy > .3 ? 0 : YD.open > .5 ? 1 : 0); return; }
   if (P.mode === 'poke') { F.poking = false; return; }
   if (P.mode === 'ball') { if (vy < -.4 && e.timeStamp - last[2] < 220) throwBall(vx, vy); return; }
   if (P.mode === 'lift') {
     const W = F.canvas.clientWidth || innerWidth;
-    if (vy < -.4 && e.timeStamp - last[2] < 220) throwBook(vx, vy); else { F.lifting = null; flyHome(.35, .03); }
+    if (vy < -.4 && e.timeStamp - last[2] < 220) throwBook(vx, vy); else if (F.env === 'yard' && e.clientY - P.y0 < -85) putOnSill(); else { F.lifting = null; flyHome(.35, .03); }
     return;
   }
   if (P.mode === 'turn' && F.turn) {
@@ -2294,6 +2462,7 @@ function onUp(e) {
   if (!F.fly && !F.toss && hitStand(e.clientX, e.clientY)) { holdPoker(!F.poker.held); return; }
   if (F.rip) return;
   if (F.poker.held && !F.burning) return;
+  if (F.out && F.env === 'yard') { tapYard(e.clientX, e.clientY); return; }
   if (F.out) { tapOut(e.clientX, e.clientY); return; }
   if (F.toss) return;
   if (F.grounded) { if (hitBook(e.clientX, e.clientY)) { F.grounded = null; label(''); flyHome(.8, .35); } return; }
@@ -2329,6 +2498,7 @@ function onUp(e) {
 // taps on the scenery: the koi pond (feeds them), or a dog (he comes to be petted). True if it was one of those.
 function tapScene(x, y) {
   setRay(x, y);
+  if (F.env === 'yard') { if (F.view.side || F.ballHeld) return false; if (F.cat.hit(ray.ray, .03) && F.cat.mode() !== 'play') { startCat(); return true; } return tapSash(x, y); }
   if (F.env === 'rain') { const P = F.garden.pond, t = (P.surf - ray.ray.origin.y) / ray.ray.direction.y; if (t > 0) { const p = ray.ray.at(t, new THREE.Vector3()); if (P.inside(p.x, p.z, .95) && P.feed(p)) { sfx('plip', .5); return true; } } return false; }
   if (F.env === 'park' && !F.dj && !F.side && !F.fetch && !F.ballHeld) { let best = null, bd = 99; for (const D of F.dogs) { const d = D.pos.distanceTo(ray.ray.origin); if (free(D) && d < bd && D.hit(ray.ray, .05 + d * .022)) { best = D; bd = d; } } if (best) { startPet(best); return true; } }
   return false;
@@ -2336,7 +2506,7 @@ function tapScene(x, y) {
 
 /* ---------------- loop ---------------- */
 function isBusy(now) {
-  const b = !!(F.ptr || F.touches.size || F.turn || F.rip || F.fly || F.toss || F.glide || F.lifting || F.fetch || F.out || F.watch || F.pet || F.ballHeld || F.camT < 1 || F.cover.ang !== F.cover.target || F.balls.some(q => q.v || q.toHand || q.sog != null || q.burn != null));
+  const b = !!(F.ptr || F.touches.size || F.turn || F.rip || F.fly || F.toss || F.glide || F.lifting || F.fetch || F.out || F.watch || F.pet || F.catPet || (F.env === 'yard' && (['play', 'glare'].includes(F.cat.mode()) || F.cat.A.hop || F.yard.sashBusy())) || F.ballHeld || F.camT < 1 || F.cover.ang !== F.cover.target || F.balls.some(q => q.v || q.toHand || q.sog != null || q.burn != null));
   if (b) F.busyT = now + 500; return b || now < (F.busyT || 0);
 }
 function frame(now) {
@@ -2357,6 +2527,8 @@ function frame(now) {
     stepDog(dt); F.park.update(t, dt, F.camera, F.dogs);
   } else if (F.env === 'city') {
     b.lamp.intensity = LOOK.city.lamp[1]; b.glow.intensity = LOOK.city.glow[1]; stepStreet(t, dt);
+  } else if (F.env === 'yard') {
+    b.lamp.intensity = LOOK.yard.lamp[1]; b.glow.intensity = LOOK.yard.glow[1]; stepYard(t, dt);
   } else {
   // while a book is burning, the flames in front of it part, so you can see what the fire's doing to it
   for (const m of R.flames) { const u = m.material.uniforms, front = F.burning && !F.burning.ash && m.position.z > F.book.grp.position.z - .03; u.T.value = t; u.A.value += ((front ? .2 : 1) - u.A.value) * Math.min(1, dt * 2.5); }
@@ -2451,7 +2623,7 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0;
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; F.out = null; if (F.env === 'park') resetDog(); if (F.env === 'city') { F.city.fixHydrant(); F.fun = 0; F.street.reset(true); F.folk.reset(true); }
+  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; F.out = null; if (F.env === 'park') resetDog(); if (F.env === 'city') { F.city.fixHydrant(); F.fun = 0; F.street.reset(true); F.folk.reset(true); } F.catPet = null; F.revenge = false; F.stroke = null; if (F.env === 'yard') { F.fun = 0; F.yard.reset(); F.nb.reset(); F.cat.reset(); }
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.book.turnF.visible = F.book.turnB.visible = false;   // (the last book may have been shut halfway through a page turn)
   F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
@@ -2482,7 +2654,8 @@ export function close() {
   if (F.soaking) pullOutWater();
   // left the park while he had it: he gives it back, with whatever damage he's done
   if (F.fetch) { const had = F.fetch.phase !== 'air' && F.fetch.phase !== 'ground' && F.fetch.phase !== 'eaten'; F.fetch = null; F.dj = null; F.book.grp.scale.setScalar(1); if (had) saveChew(); }
-  if (F.out) { F.out = null; saveFlat(); }
+  if (F.out) { F.out = null; if (F.env === 'yard') saveGoo(); else saveFlat(); }
+  F.catPet = null; F.revenge = false;
   if (F.poker.held) holdPoker(false);
   if (F.ptr) clearTimeout(F.ptr.hold);
   for (const b of F.balls) { const fate = b.burn != null ? 'burned' : b.sog != null ? 'soggy' : null; if (fate) F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, fate); }
@@ -2504,7 +2677,7 @@ export function refreshPages(pages) {
 }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, sheet: !!b.sheet, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, out: F.out && F.out.phase, flat: F.flatL || 0, tracks: F.tracks ? F.tracks.length : 0, label: F.label.textContent, pet: F.pet && { breed: F.pet.D.breed, phase: F.pet.phase, joy: +F.pet.joy.toFixed(2), bliss: !!F.pet.bliss }, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
+export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, sheet: !!b.sheet, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, out: F.out && F.out.phase, flat: F.flatL || 0, tracks: F.tracks ? F.tracks.length : 0, label: F.label.textContent, goo: F.gooL || 0, leafs: F.leafs ? F.leafs.length : 0, sash: F.yard ? +YD.open.toFixed(2) : 0, pet: F.catPet ? { breed: 'cat', joy: +F.cat.A.joy.toFixed(2) } : F.pet && { breed: F.pet.D.breed, phase: F.pet.phase, joy: +F.pet.joy.toFixed(2), bliss: !!F.pet.bliss }, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
@@ -2538,3 +2711,12 @@ export function _add(what, x, i) { if (!F || !F.folk) return; return what === 'b
 export function _kind(v) { if (F) F.kind = v; }
 export function _bookAt() { const v = bookMid().project(F.camera), r = F.canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
 export function _mkball() { const b = makeBall(null, 3, [3, 4]); b.m.position.copy(handPos()); b.held = true; F.ballHeld = b; }
+// the bay window: where everything is, and ways to set things up
+export function _yard() { return F && F.yard && { pile: +F.yard.pile.k.toFixed(2), nb: { mode: F.nb.N.mode, tool: F.nb.N.tool, mad: F.nb.N.mad, x: +F.nb.N.x.toFixed(2), z: +F.nb.N.z.toFixed(2) }, cat: { mode: F.cat.A.mode, step: F.cat.A.step, x: +F.cat.A.pos.x.toFixed(2), z: +F.cat.A.pos.z.toFixed(2), joy: +F.cat.A.joy.toFixed(2) }, pumpkins: YD.pumpkins.map(p => !p.gone), loose: F.yard.loose(), basket: +F.yard.basket.k.toFixed(2), revenge: !!F.revenge }; }
+export function _sash(k) { if (F && F.yard) slideSash(k); }
+export function _mad(n) { if (F && F.nb) F.nb.N.mad = n; }
+export function _goo(k, n = 0) { if (F) { F.gooL = k; for (let i = 0; i < n; i++) addLeafs(1); gooLook(); saveGoo(); } }
+export function _sill() { if (F && F.env === 'yard' && F.closed && !F.out) putOnSill(); }
+export function _look(a) { if (F) { F.camera.position.set(...a.slice(0, 3)); F.camera.lookAt(...a.slice(3)); F.renderer.render(F.scene, F.camera); return F.renderer.info.render.calls + ' draws, ' + F.renderer.info.render.triangles + ' triangles'; } }
+export function _at(x, y, z) { const v = new THREE.Vector3(x, y, z).project(F.camera), r = F.canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
+export function _catAt() { const v = F.cat.headPos(); return _at(v.x, v.y, v.z); }

@@ -228,6 +228,45 @@ function flatPage(c, p, num, mirror, flat, tracks, seed) {
   const list = tracks || [], n = near > .9 ? 2 : r() < .2 + .45 * f ? 1 : 0; for (let i = 0; i < Math.min(n, list.length); i++) { const t = list[(p * 7 + i * 3) % list.length]; trackArt(c, { ...t, u: mirror ? 1 - t.u : t.u, a: mirror ? Math.PI - t.a : t.a, v: clamp(t.v + (r() - .5) * .5, .05, .95), s: t.s + p }, .1 + .12 * f * (.4 + .6 * near), 'rgb(44,38,40)'); }
 }
 
+/* ============ out of the window: pumpkin in the pages, and autumn leaves stuck to everything ============ */
+// goo (0 to 1) is how much pumpkin there is in it: orange pulp, strings and seeds, and past half way it starts to go moldy.
+// leafs: [{u, v, a, s, k, c, p}]: where each leaf is stuck, its angle and size, which shape and color, and how far into the book (0 to 1)
+const LEAFC = ['#b8431a', '#cf6f1c', '#d99a28', '#9c2f18', '#c4561a', '#8a5a22'];
+function leafShape(g, k, R) { // pointing up, from its stalk
+  g.beginPath();
+  if (k < 2) { const T = [[-2.35, .62], [-1.2, .92], [0, 1], [1.2, .92], [2.35, .62]]; g.moveTo(0, R * .36); for (const [a, q] of T) { const L = R * q, d = (b, l) => g.lineTo(Math.sin(b) * l, -Math.cos(b) * l + R * .06); d(a - .5, L * .34); d(a - .34, L * .7); d(a - .17, L * .66); d(a, L); d(a + .17, L * .66); d(a + .34, L * .7); } }
+  else { const w = k === 2 ? .52 : .36, n = 14; for (const s of [1, -1]) for (let i = 0; i <= n; i++) { const t = s > 0 ? i / n : 1 - i / n, y = -R + t * R * 1.7, x = s * Math.sin(Math.pow(t, .8) * Math.PI) * R * w * (1 + (k === 3 ? .2 * Math.sin(t * 24) : 0)); i || s < 0 ? g.lineTo(x, y) : g.moveTo(x, y); } }
+  g.closePath();
+}
+function stuckLeaf(c, l, o = {}) { // o.ghost: only the stain it left on the page next to it
+  const g = c.getContext('2d'), w = c.width, h = c.height, R = l.s * w * .5, col = LEAFC[l.c % 6]; g.save(); g.globalCompositeOperation = 'source-atop'; g.translate((o.u == null ? l.u : o.u) * w, (1 - (o.v == null ? l.v : o.v)) * h); g.rotate(l.a);
+  if (o.ghost) { g.globalAlpha = .13; g.fillStyle = '#7a3a12'; leafShape(g, l.k, R); g.fill(); g.globalAlpha = .16; g.strokeStyle = '#7a3a12'; g.lineWidth = Math.max(1, R * .03); g.stroke(); g.restore(); return; }
+  g.shadowColor = 'rgba(40,18,4,.5)'; g.shadowBlur = R * .1; g.shadowOffsetY = R * .05; g.fillStyle = col; leafShape(g, l.k, R); g.fill(); g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(60,26,8,.55)'; g.lineWidth = Math.max(.8, R * .025);
+  g.beginPath(); g.moveTo(0, R * .98); g.lineTo(0, -R * .78); if (l.k < 2) for (const a of [-2.2, -1.15, 1.15, 2.2]) { g.moveTo(0, R * .12); g.lineTo(Math.sin(a) * R * .66, -Math.cos(a) * R * .66); } else for (let i = 1; i < 5; i++) for (const s of [-1, 1]) { const y = R * (.45 - i * .24); g.moveTo(0, y); g.lineTo(s * R * .24, y - R * .16); } g.stroke(); g.restore();
+}
+function gooArt(c, k, seed, page) {
+  const g = c.getContext('2d'), w = c.width, h = c.height, u = Math.min(w, h), r = rng(seed), m = page ? .5 : 1; g.save(); g.globalCompositeOperation = 'source-atop'; g.lineCap = 'round';
+  // the wet stain round it all
+  for (let i = 0; i < 4 + k * 16; i++) { const e = page || r() < .6, x = e && r() < .7 ? (r() < .5 ? r() * .2 : 1 - r() * .2) * w : r() * w, y = e ? (r() < .5 ? r() * .22 : 1 - r() * .22) * h : r() * h, R = u * (.1 + r() * .28), q = g.createRadialGradient(x, y, R * .1, x, y, R); q.addColorStop(0, `rgba(214,112,24,${(.2 + .3 * k) * m})`); q.addColorStop(.82, `rgba(196,96,20,${(.14 + .22 * k) * m})`); q.addColorStop(.9, `rgba(140,62,10,${(.2 + .2 * k) * m})`); q.addColorStop(1, 'rgba(140,62,10,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); }
+  // pulp: splats with runs and strings
+  const N = page ? Math.round(1 + k * 5) : Math.round(3 + k * 15); for (let i = 0; i < N; i++) {
+    const side = r() * 4 | 0, t = r(), d = page ? r() * .1 : r() * .42, x = (side < 2 ? (side ? 1 - d : d) : t) * w, y = (side < 2 ? t : side === 2 ? d : 1 - d) * h, R = u * (.035 + r() * .085) * (.8 + k * .5) * (page ? .75 : 1);
+    g.fillStyle = `rgba(${212 + r() * 24 | 0},${104 + r() * 34 | 0},${18 + r() * 16 | 0},${page ? .62 : .93})`; for (let j = 0; j < 9; j++) { const a = r() * 6.3, q = r() * R * 1.1; g.beginPath(); g.ellipse(x + Math.cos(a) * q, y + Math.sin(a) * q, R * (.25 + r() * .5), R * (.2 + r() * .36), a, 0, 7); g.fill(); }
+    if (!page) { g.fillStyle = 'rgba(255,196,110,.35)'; g.beginPath(); g.ellipse(x - R * .3, y - R * .35, R * .4, R * .16, -.5, 0, 7); g.fill(); g.strokeStyle = 'rgba(206,100,18,.85)'; g.lineWidth = R * .22; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * R * .6, y + R * (1 + r() * 2.4)); g.stroke(); }
+    g.strokeStyle = `rgba(240,158,62,${page ? .5 : .85})`; g.lineWidth = Math.max(.8, u * .005); for (let j = 0; j < 5; j++) { g.beginPath(); g.moveTo(x + (r() - .5) * R, y + (r() - .5) * R); g.quadraticCurveTo(x + (r() - .5) * R * 4, y + (r() - .5) * R * 4, x + (r() - .5) * R * 3.4, y + (r() - .5) * R * 3.4); g.stroke(); }
+    for (let j = 0; j < 2 + r() * 3; j++) { const sx = x + (r() - .5) * R * 2.6, sy = y + (r() - .5) * R * 2.6, a = r() * 6.3, L = u * .021; g.save(); g.translate(sx, sy); g.rotate(a); g.fillStyle = page ? 'rgba(244,226,178,.85)' : '#f4e2b2'; g.strokeStyle = 'rgba(140,84,28,.7)'; g.lineWidth = Math.max(.6, L * .12); g.beginPath(); g.moveTo(L, 0); g.quadraticCurveTo(0, -L * .8, -L * .8, 0); g.quadraticCurveTo(0, L * .8, L, 0); g.fill(); g.stroke(); g.restore(); }
+  }
+  // and the mold, once it's had enough: fuzzy rings of grey-green with a pale rim
+  if (k > .45) { const M = (k - .45) / .55; if (!page) { g.fillStyle = `rgba(52,34,14,${.5 * M})`; g.fillRect(0, 0, w, h); } for (let i = 0; i < (page ? 3 : 13) * M + 1; i++) { const e = page, x = e ? (r() < .5 ? r() * .12 : 1 - r() * .12) * w : r() * w, y = r() * h, R0 = u * (.03 + r() * .075) * (.6 + M * .7), a = page ? .45 : .72; for (const [pale, col] of [[1, '206,212,190'], [0, '104,120,88']]) { const s = rng(i * 31 + (seed | 0)); for (let j = 0; j < 7; j++) { const b = s() * 6.3, d = R0 * s() * .8, R = R0 * (.35 + s() * .5) * (pale ? 1.35 : 1), X = x + Math.cos(b) * d, Y = y + Math.sin(b) * d, q = g.createRadialGradient(X, Y, 0, X, Y, R); q.addColorStop(0, `rgba(${col},${a * .7})`); q.addColorStop(.6, `rgba(${col},${a * .5})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(X - R, Y - R, R * 2, R * 2); } } for (let j = 0; j < 60; j++) { const b = r() * 6.3, d = R0 * Math.pow(r(), .6) * 1.4; g.fillStyle = r() < .5 ? `rgba(226,230,212,${.5 * a})` : `rgba(58,72,48,${.5 * a})`; g.fillRect(x + Math.cos(b) * d, y + Math.sin(b) * d, 1.2, 1.2); } } }
+  g.restore();
+}
+function gooCover(c, goo, leafs, seed) { const k = clamp(goo || 0, 0, 1); if (k > 0) gooArt(c, k, (seed || 1) * 7 + 3, false); for (const l of (leafs || []).slice(-6)) stuckLeaf(c, l); }
+// a page: the mess stays round the edges, so it can still be read. A leaf sits in the margin of the page it's in, and leaves its shape on the next one
+function gooPage(c, p, num, mirror, goo, leafs, seed) {
+  const k = clamp(goo || 0, 0, 1), d = p / Math.max(1, num - 1), near = 1 - Math.min(d, 1 - d) * 2, r = rng((seed || 1) + p * 91); if (k > 0) { const q = k * (.45 + .55 * near) * (.6 + .6 * r()); if (q > .03) gooArt(c, Math.min(1, q), (seed || 1) + p * 37, true); }
+  for (const l of leafs || []) { const at = Math.round(l.p * (num - 1)); if (Math.abs(at - p) > 1) continue; const out = .985 + .02 * Math.sin(l.a * 5), u = mirror ? 1 - out : out, v = .025 + l.v * .04; stuckLeaf(c, { ...l, s: l.s * .5 }, { u, v, ghost: at !== p }); }
+}
+
 /* ============ persistent damage art ============ */
 async function damagedCover(coverSrc, dmg, title) {
   const burn = clamp(dmg && dmg.burn || 0, 0, 1);
@@ -235,6 +274,7 @@ async function damagedCover(coverSrc, dmg, title) {
   const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
   wetCover(ch.canvas, wetNow(dmg), dmg && dmg.crinkle || 0, dmg && dmg.seed || 1);
   if (dmg && dmg.flat) flatCover(ch.canvas, dmg.flat, dmg.tracks, dmg.seed || 1);
+  if (dmg && (dmg.goo || (dmg.leafs || []).length)) gooCover(ch.canvas, dmg.goo, dmg.leafs, dmg.seed || 1);
   const bites = dmg && dmg.bites || []; chewCover(ch.canvas, bites, slobNow(dmg));
   return burn > .4 || bites.length ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
@@ -310,6 +350,7 @@ const Snd = {
     if (this.kind === 'rain') return this.rainStart();
     if (this.kind === 'park') return this.parkStart();
     if (this.kind === 'city') return this.cityStart();
+    if (this.kind === 'yard') return this.yardStart();
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .6);
     const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(); return { s, g }; };
     const rumble = loop(this.brown, 'lowpass', 380, .5, .55), hiss = loop(this.white, 'bandpass', 2600, .5, .018);
@@ -451,6 +492,38 @@ const Snd = {
         else this.bell(bus, t + .05); }
     }, 90);
   },
+  // the yard in autumn, through the window: wind in dry leaves, a few birds, a crow now and then. Shut, it's all muffled; yardOpen(k) lets it in
+  yardStart() {
+    const c = this.ctx, bus = c.createGain(), wall = c.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = this.openK > .1 ? 9000 : 620; wall.Q.value = .3; bus.gain.value = 0; bus.connect(wall); wall.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .9);
+    const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = .92 + Math.random() * .16; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(0, Math.random() * buf.duration); return { s, g, fl }; };
+    const loops = [loop(this.brown, 'lowpass', 380, .5, .2), loop(this.white, 'bandpass', 3400, .6, .012), loop(this.white, 'highpass', 6200, .5, .005)], t0 = c.currentTime, F = this.fire = { kind: 'yard', bus, wall, loops, iv: 0, gust: t0 + 1, bird: t0 + 2, crow: t0 + 12 + Math.random() * 25, tick: t0 + 1 };
+    F.iv = setInterval(() => { if (!this.ctx || this.fire !== F) return; const t = c.currentTime;
+      if (t > F.gust) { F.gust = t + 2.5 + Math.random() * 5; const k = Math.pow(Math.random(), 1.4); F.k = k; loops[0].g.gain.setTargetAtTime(.12 + k * .3, t, 1.5); loops[1].g.gain.setTargetAtTime(.006 + k * .04, t, 1.2); loops[2].g.gain.setTargetAtTime(.002 + k * .014, t, 1); }
+      if (t > F.tick) { F.tick = t + .03 + Math.random() * (.5 - .36 * (F.k || 0)); this.noise(this.white, t + .02, .008 + Math.random() * .02, 'bandpass', 2600 + Math.random() * 3800, 1.4, .05 * Math.random() * (.3 + (F.k || 0)), .001, bus); }   // (dry leaves, scraping along)
+      if (t > F.bird) { F.bird = t + 2.5 + Math.random() * 7; this.bird(bus, t + .05); }
+      if (t > F.crow) { F.crow = t + 35 + Math.random() * 60; const pan = Math.random() * 1.2 - .6; for (let i = 0, n = 2 + (Math.random() * 2 | 0); i < n; i++) for (let j = 0; j < 9; j++) { const a = t + .05 + i * .5 + j * .026, e = Math.sin((j + 1) / 10 * Math.PI); this.tone(a, .032, 520 - j * 9, 430, .012 * e, bus, 'sawtooth', pan); this.noise(this.white, a, .03, 'bandpass', 1500, 2, .03 * e, .002, bus); } }
+    }, 70);
+  },
+  yardOpen(k) { this.openK = k; const F = this.fire; if (!F || F.kind !== 'yard') return; F.wall.frequency.setTargetAtTime(620 * Math.pow(15, Math.min(1, k * 1.3)), this.ctx.currentTime, .12); },
+  sash(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; const n = this.noise(this.brown, t, .34 * k + .1, 'bandpass', 420, .9, .55 * k, .04); n.fl.frequency.linearRampToValueAtTime(760, t + .3); for (let i = 0; i < 5; i++) this.noise(this.white, t + i * .05 + Math.random() * .03, .03, 'bandpass', 900 + Math.random() * 900, 3, .05 * k, .004); if (k >= .7) { this.tone(t + .34, .09, 150, 82, .28 * k); this.noise(this.brown, t + .34, .09, 'lowpass', 500, .8, .5 * k, .001); } },
+  glass(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; this.tone(t, .2, 176, 120, .34 * k); this.noise(this.brown, t, .16, 'lowpass', 460, .8, .8 * k, .001); for (const [f, v] of [[590, .05], [1130, .035], [1840, .016]]) this.tone(t, .34, f, f * .985, v * k, null, 'triangle'); for (let i = 0; i < 4; i++) this.noise(this.white, t + .03 + i * .034, .012, 'bandpass', 2400, 3, .1 * k * (1 - i * .2), .001); },
+  leaves(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, r = Math.random; this.noise(this.brown, t, .24, 'lowpass', 340, .7, .9 * k, .003); this.noise(this.white, t, .5, 'bandpass', 2600, .5, .24 * k, .008); this.noise(this.white, t + .05, 1.3, 'bandpass', 4300, .5, .08 * k, .05); for (let i = 0; i < 46 * k + 6; i++) this.noise(this.white, t + Math.pow(r(), 1.7) * 1.5, .006 + r() * .022, 'bandpass', 2000 + r() * 4600, 1.3, (.05 + r() * .13) * k, .001); },
+  rake(k = .5) { if (!this.ok()) return; const F = this.fire, t = this.ctx.currentTime, d = F && F.kind === 'yard' ? F.bus : this.out, r = Math.random, n = this.noise(this.white, t, .62, 'bandpass', 2300, .8, .06 * k, .16, d); n.fl.frequency.linearRampToValueAtTime(3300, t + .5); for (let i = 0; i < 16; i++) this.noise(this.white, t + .04 + r() * .55, .012 + r() * .02, 'bandpass', 2600 + r() * 2800, 2, .06 * k, .001, d); },
+  squash(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, r = Math.random; k = Math.min(1.1, k); this.tone(t, .16, 190, 62, .55 * k); this.noise(this.brown, t, .2, 'lowpass', 620, .8, 1.1 * k, .001); this.noise(this.white, t, .05, 'bandpass', 1300, 1, .4 * k, .001); for (let i = 0; i < 12; i++) { const a = t + .04 + Math.pow(r(), 1.5) * .5, n = this.noise(this.white, a, .03 + r() * .05, 'bandpass', 500 + r() * 900, 4, .22 * k, .006); n.fl.frequency.exponentialRampToValueAtTime(250 + r() * 300, a + .05); } for (let i = 0; i < 6; i++) this.tone(t + .25 + r() * .5, .05, 300 + r() * 260, 130, .07 * k); },
+  // the leaf blower: 0 off, .5 ticking over, 1 blowing, 2 flat out and pointed at you
+  blower(k = 1) {
+    const F = this.fire; if (!this.ok() || !F || F.kind !== 'yard') return; const c = this.ctx, t = c.currentTime;
+    if (!F.blow) { if (!k) return; const g = c.createGain(), fl = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator(), a = c.createGain(), l = c.createOscillator(), lg = c.createGain(), s = c.createBufferSource(), sf = c.createBiquadFilter(), sg = c.createGain(); g.gain.value = 0; fl.type = 'lowpass'; fl.frequency.value = 900; o.type = o2.type = 'sawtooth'; o.frequency.value = o2.frequency.value = 70; a.gain.value = .3; l.frequency.value = 7.3; lg.gain.value = 3; l.connect(lg); lg.connect(o.frequency); s.buffer = this.white; s.loop = true; sf.type = 'bandpass'; sf.frequency.value = 900; sf.Q.value = .5; sg.gain.value = .3; o.connect(a); o2.connect(a); a.connect(fl); s.connect(sf); sf.connect(sg); fl.connect(g); sg.connect(g); g.connect(F.bus); for (const q of [o, o2, l, s]) q.start(); F.blow = { g, o, o2, sf, sg }; F.loops.push({ s: o }, { s: o2 }, { s: l }, { s }); }
+    const B = F.blow, f = k >= 2 ? 176 : k >= 1 ? 132 : 64; B.o.frequency.setTargetAtTime(f, t, .18); B.o2.frequency.setTargetAtTime(f * 1.507, t, .18); B.g.gain.setTargetAtTime(k >= 2 ? .2 : k >= 1 ? .07 : k > 0 ? .02 : 0, t, .14); B.sg.gain.setTargetAtTime(k >= 2 ? .8 : .35 * Math.min(1, k), t, .15); B.sf.frequency.setTargetAtTime(k >= 2 ? 1700 : 1000, t, .2);
+  },
+  gust(k = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, n = this.noise(this.brown, t, 3.8, 'bandpass', 420, .5, .01, .5); n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(0, t); n.g.gain.linearRampToValueAtTime(.5 * k, t + .8); n.g.gain.setValueAtTime(.5 * k, t + 3); n.g.gain.linearRampToValueAtTime(0, t + 3.75); n.fl.frequency.linearRampToValueAtTime(900, t + 1.2); for (let i = 0; i < 60; i++) this.noise(this.white, t + .5 + Math.random() * 3.2, .008 + Math.random() * .03, 'bandpass', 2200 + Math.random() * 4200, 1.4, .09 * k * Math.random(), .001); },
+  // the cat. A purr is a breath in and a breath out, chopped up about twenty-five times a second
+  purr(k = .6) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; for (const [s, d, f, v] of [[0, .72, 25.5, 1], [.76, .72, 22.5, .72]]) { const src = c.createBufferSource(), fl = c.createBiquadFilter(), am = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain(); src.buffer = this.brown; fl.type = 'lowpass'; fl.frequency.value = 320; lfo.type = 'sawtooth'; lfo.frequency.value = f; lg.gain.value = .5; am.gain.value = .5; lfo.connect(lg); lg.connect(am.gain); g.gain.setValueAtTime(0, t + s); g.gain.linearRampToValueAtTime(.62 * k * v, t + s + .12); g.gain.setValueAtTime(.62 * k * v, t + s + d - .14); g.gain.linearRampToValueAtTime(0, t + s + d); src.connect(fl); fl.connect(am); am.connect(g); g.connect(this.out); src.start(t + s, Math.random() * 2); src.stop(t + s + d + .02); lfo.start(t + s); lfo.stop(t + s + d + .02); } },
+  cry(t, d, pts, gain) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(), a = c.createBiquadFilter(), b = c.createBiquadFilter(), m = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(pts[0][1], t); for (const [k, f] of pts.slice(1)) o.frequency.linearRampToValueAtTime(f, t + k * d); a.type = b.type = 'bandpass'; a.Q.value = 3.5; b.Q.value = 5; a.frequency.setValueAtTime(900, t); a.frequency.linearRampToValueAtTime(1500, t + d * .4); a.frequency.linearRampToValueAtTime(800, t + d); b.frequency.setValueAtTime(2300, t); b.frequency.linearRampToValueAtTime(2900, t + d * .4); b.frequency.linearRampToValueAtTime(2000, t + d); m.gain.value = .45; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + d * .18); g.gain.setValueAtTime(gain, t + d * .6); g.gain.exponentialRampToValueAtTime(.0005, t + d); o.connect(a); o.connect(b); b.connect(m); a.connect(g); m.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + .03); },
+  meow(k = .6) { if (!this.ok()) return; const p = .94 + Math.random() * .14; this.cry(this.ctx.currentTime, .62, [[0, 470 * p], [.3, 720 * p], [.65, 640 * p], [1, 400 * p]], .2 * k); },
+  mrrp(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime, p = .95 + Math.random() * .12; for (let i = 0; i < 5; i++) this.tone(t + i * .032, .028, (430 + i * 26) * p, (440 + i * 26) * p, .07 * k, null, 'triangle'); this.cry(t + .15, .17, [[0, 560 * p], [1, 860 * p]], .15 * k); },
+  paws(k = .5) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const s of [0, .07, .36, .41]) this.noise(this.brown, t + s, .05, 'lowpass', 300, .7, .3 * k, .004); },
+  rope(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, r = Math.random; for (let i = 0; i < 4; i++) { const a = t + i * .42; this.tone(a, .16, 290 + r() * 60, 350 + r() * 80, .022 * k, null, 'sawtooth'); this.noise(this.white, a, .2, 'bandpass', 1100, 1.5, .05 * k, .05); this.tone(a + .05, .1, 620 + r() * 120, 560, .012 * k, null, 'triangle'); } },
   // something driving past. dir: which way it's going
   carPass(k = .5, dir = 1) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime, d = 1.9;
@@ -579,7 +652,7 @@ function charrer(img, seed, title) {
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound, kind) {
-    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' || kind === 'park' || kind === 'city' ? kind : 'fire';
+    Hearth.on = true; Snd.on = sound !== false; Snd.kind = ['rain', 'park', 'city', 'yard'].includes(kind) ? kind : 'fire'; if (kind === 'yard') Snd.openK = 0;
     if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
     if (Snd.ctx && Snd.on) Snd.fireStart();
   },
@@ -587,7 +660,7 @@ const Hearth = {
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
-  flatCover, flatPage, damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
+  flatCover, flatPage, gooCover, gooPage, damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
 };
 window.Hearth = Hearth;
 document.addEventListener('visibilitychange', () => {
