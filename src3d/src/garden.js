@@ -527,7 +527,7 @@ export function buildGarden(parent, renderer, assetBase) {
     return { fog: m.haze, expo: m.expo };
   }
   setMood('storm');
-  return { grp, update, splash, ripple, envMap, setMood, pond };
+  return { grp, update, splash, ripple, envMap, setMood, pond, live: [rain, drips, splashes, dripSplash, spray] };
 }
 
 // an indigo sashiko blanket for the porch

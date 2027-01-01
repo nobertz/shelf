@@ -37,6 +37,7 @@ const Light=(()=>{
   // has to be called from inside a tap, or an iPhone keeps it silent. "playback" is what keeps the silent switch from muting a book
   function wake(){
     try{
+      clearTimeout(offT);
       if(navigator.audioSession)navigator.audioSession.type='playback';
       if(ctx&&stuck){try{ctx.close();}catch(e){}ctx=null;stuck=false;}   // (its clock stopped: start a fresh one)
       if(!ctx||ctx.state==='closed'){ctx=new(window.AudioContext||window.webkitAudioContext)();out=ctx.createGain();out.connect(ctx.destination);}
@@ -46,7 +47,12 @@ const Light=(()=>{
   function end(p){if(!p)return;clearInterval(p.iv);if(p.pre)end(p.pre);p.pre=null;try{const t=ctx.currentTime;p.g.gain.cancelScheduledValues(t);p.g.gain.setValueAtTime(1,t);p.g.gain.linearRampToValueAtTime(0,t+.03);for(const s of p.src)s.stop(t+.04);}catch(e){}}
   function hush(){const p=cur,r=ready;cur=ready=null;end(p);end(r);}
   // done for now: give the phone its sound settings back, and after a minute the memory too
-  function rest(){hush();clear();try{if(ctx&&ctx.state==='running')ctx.suspend();if(navigator.audioSession)navigator.audioSession.type='auto';}catch(e){}clearTimeout(sleepT);sleepT=setTimeout(function nap(){if(w&&!got){sleepT=setTimeout(nap,60000);return;}if(w){w.terminate();w=null;clips.clear();if(tries())tries(0);}},60000);}   // (a download that's under way is let finish)
+  // (v110) the words fade first and the sound sleeps after: cut short while the app was being left, it could hang as a whine. And the phone's
+  // sound settings aren't touched on the way out, only once you're back
+  let offT=0;
+  function off(){clearTimeout(offT);offT=setTimeout(()=>{try{if(ctx&&ctx.state==='running')ctx.suspend();if(navigator.audioSession&&!document.hidden)navigator.audioSession.type='auto';}catch(e){}},90);}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!cur&&ctx&&ctx.state!=='running')off();});
+  function rest(){hush();clear();off();clearTimeout(sleepT);sleepT=setTimeout(function nap(){if(w&&!got){sleepT=setTimeout(nap,60000);return;}if(w){w.terminate();w=null;clips.clear();if(tries())tries(0);}},60000);}   // (a download that's under way is let finish)
   /* say a clip. on: {word(char), end(), wait(yes), bad(why), gap, then(), from}
      (v108, user: it paused between sections, and once read one over and over.) Sentences are lined up on the sound's own clock now:
      `then` gives the next clip, which is booked to start exactly when this one's pause is over, so a busy phone can't leave a hole

@@ -318,19 +318,40 @@ function creaseArt(seed) {
 }
 
 /* ============ sound (all generated, no files) ============ */
+const DUCK = .45;   // (the room under a reading voice)
 const Snd = {
-  ctx: null, out: null, on: true, fire: null,
+  ctx: null, out: null, door: null, on: true, fire: null, vol: 1, low: false, shut: 0,
   unlock() {
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-        this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = .9; this.out.connect(this.ctx.destination);
+        this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = this.level(); this.door = this.ctx.createGain(); this.out.connect(this.door); this.door.connect(this.ctx.destination); this.shut = 0;
         const sr = this.ctx.sampleRate, mk = (sec, fn) => { const b = this.ctx.createBuffer(1, sr * sec, sr), d = b.getChannelData(0); fn(d); return b; };
         this.white = mk(2, d => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
         this.brown = mk(4, d => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
       }
-      if (this.ctx.state !== 'running') this.ctx.resume();
+      if (this.shut && !document.hidden) this.back(); else if (this.ctx.state !== 'running') this.ctx.resume();
     } catch (e) { }
+  },
+  // how loud a reading room is: your own setting, and a good way down while a voice is reading to you. (Cornelius' desk isn't a room: always full)
+  level() { return .9 * (Hearth.on ? this.vol * this.vol * (this.low ? DUCK : 1) : 1); },
+  turn(slow, wait = 0) { if (!this.ctx) return; try { const g = this.out.gain, t = this.ctx.currentTime + wait; g.cancelScheduledValues(t); g.setTargetAtTime(this.level(), t, slow); } catch (e) { } },
+  /* (v110, user: a high electronic noise when leaving the app.) An iPhone freezes the app within a moment of leaving it, and whatever was
+     sounding right then can hang there as a whine. So fade everything out first, in a blink, and only then put the sound to sleep: if the
+     phone freezes us halfway, what hangs is silence. */
+  leave() {
+    if (!this.ctx || this.shut || this.ctx.state === 'closed') return; this.stale = true;
+    try { const g = this.door.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .025); } catch (e) { }
+    const c = this.ctx; this.shut = setTimeout(() => { if (c === this.ctx && this.shut && c.state === 'running') c.suspend().catch(() => { }); }, 90);
+  },
+  back() {
+    const c = this.ctx; if (!c) return; clearTimeout(this.shut); const was = c.currentTime;
+    return c.resume().then(() => {
+      if (c !== this.ctx || c.state !== 'running') return; if (document.hidden) { c.suspend().catch(() => { }); return; } this.shut = 0; this.stale = false;
+      const g = this.door.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + .5);
+      // sometimes an iPhone says it's playing and isn't: then the next tap starts the sound afresh
+      setTimeout(() => { if (c === this.ctx && !document.hidden) this.stale = c.currentTime <= was + .05; }, 600);
+    }).catch(() => { });
   },
   ok() { return this.on && this.ctx && this.ctx.state === 'running'; },
   rebuild() {
@@ -652,21 +673,20 @@ function charrer(img, seed, title) {
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound, kind) {
-    Hearth.on = true; Snd.on = sound !== false; Snd.kind = ['rain', 'park', 'city', 'yard'].includes(kind) ? kind : 'fire'; if (kind === 'yard') Snd.openK = 0;
+    Hearth.on = true; Snd.turn(.02); Snd.on = sound !== false; Snd.kind = ['rain', 'park', 'city', 'yard'].includes(kind) ? kind : 'fire'; if (kind === 'yard') Snd.openK = 0;
     if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
     if (Snd.ctx && Snd.on) Snd.fireStart();
   },
-  stop() { Hearth.on = false; Snd.fireStop(); },
+  stop() { Hearth.on = false; Snd.fireStop(); Snd.turn(.3, 1); },
+  volume(v) { Snd.vol = Math.min(1, Math.max(0, v)); Snd.turn(.05); },   // (0 to 1, from Settings)
+  under(yes) { if (Snd.low !== !!yes) { Snd.low = !!yes; Snd.turn(.5); } },   // (a voice is reading: the room keeps its voice down)
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
   flatCover, flatPage, gooCover, gooPage, damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
 };
 window.Hearth = Hearth;
-document.addEventListener('visibilitychange', () => {
-  if (!Snd.ctx) return;
-  if (document.hidden) { Snd.stale = true; return; }
-  // try straight away; if iOS still won't play, the next tap rebuilds it
-  Snd.ctx.resume().then(() => { if (Snd.ctx && Snd.ctx.state === 'running' && Snd.fire) Snd.stale = false; }).catch(() => { });
-});
+document.addEventListener('visibilitychange', () => { if (document.hidden) Snd.leave(); else if (Snd.ctx) Snd.back(); });
+for (const e of ['pagehide', 'freeze']) addEventListener(e, () => Snd.leave());
+addEventListener('pageshow', e => { if (e.persisted && Snd.ctx) Snd.back(); });
 })();

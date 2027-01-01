@@ -15,7 +15,7 @@ import { buildNeighbor } from './neighbor.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
 import { governor, strain, pacer } from './perf.js';
-import { drawSoft, dots, mark, forget } from './soft.js';
+import { drawSoft, dots, mark, forget, markLive, drawLive } from './soft.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -2512,28 +2512,37 @@ function isBusy(now) {
   if (b) F.busyT = now + 500; return b || now < (F.busyT || 0);
 }
 /* How long to wait between drawings when nothing but the scenery moves (v109: her phone got hot just reading). Half the frames at first;
-   after three seconds the room rests, more so when you've leaned in and mostly see the page, and a little more while the phone is also
-   busy making speech, or is struggling. Flames look choppy sooner than leaves do, so the fire gets a few more. Touching anything,
-   turning a page or throwing something is back at full speed on the very next frame. */
+   after three seconds the room rests. Touching anything, turning a page or throwing something is back at full speed on the very next frame.
+   (v110, user: sitting back, he could see it go blurry and the rain slow down.) So sitting back, nothing goes soft, and rain and flames keep
+   their full pace, drawn over a picture of the room that's only made again now and then (drawLive). Leaned in, you mostly see the page, so
+   that's where most of the rest comes from. Returns [between drawings, between whole new pictures], or nothing while it isn't resting. */
 const REST_AFTER = 3000;
 function restful(now) {
-  if (now - (F.busyT || 0) < REST_AFTER || F.burning || F.soaking) return 33;   // (a burning or sinking book is worth watching)
-  const near = !!F.view.side, dogs = F.env === 'park' && !near && F.dogs && F.dogs.some(d => d.speed > .15);
-  let fps = F.env === 'fire' ? near ? 12 : 20 : near ? 10 : dogs ? 20 : 15;
-  if (F.hooks.talking && F.hooks.talking()) fps *= .75;
-  return 1000 / Math.max(6, fps * [1, .75, .55][F.strain.level]);
+  if (now - (F.busyT || 0) < REST_AFTER || F.burning || F.soaking) return null;   // (a burning or sinking book is worth watching)
+  const near = !!F.view.side, s = F.strain.level, talk = F.hooks.talking && F.hooks.talking(), dogs = F.env === 'park' && F.dogs && F.dogs.some(d => d.speed > .15);
+  const live = living().length ? near ? talk || s ? 15 : 20 : [30, 30, 20][s] : 0;
+  let all = near ? F.env === 'fire' ? 12 : 10 : live ? 15 : dogs ? 30 : 20;
+  all = Math.max(6, all * (talk && (near || live) ? .75 : 1) * [1, .75, .55][s]);
+  return [1000 / Math.max(live, all), 1000 / all];
 }
-// draws the picture: all of it sharp, or (at rest) the words sharp and the scenery softer
-function paint(calm) {
-  const ok = calm && !F.closed && !F.burning && !F.soaking && !F.watch && !F.ash.visible && !F.ballHeld && F.cover.ang === F.cover.target;
-  const goal = ok ? (F.view.side ? .55 : .68) * [1, .85, .7][F.strain.level] : 1, was = F.soft || 1;
+// what keeps moving over the still picture of the room
+function living() { return F.env === 'rain' ? F.garden.live : F.env === 'fire' && F.room.live ? F.room.live : NONE; }
+const NONE = [];
+// draws the picture: all of it new, or (at rest) the moving parts over the last one; leaned in, the words sharp and the scenery softer
+function paint(now, rest) {
+  const still = rest && !F.burning && !F.soaking && !F.watch && !F.ash.visible && !F.ballHeld && F.cover.ang === F.cover.target, ok = still && !F.closed && F.view.side;
+  const goal = ok ? .55 * [1, .85, .7][F.strain.level] : 1, was = F.soft || 1, front = [F.book.grp, F.lap];
   F.soft = goal >= was ? goal : Math.max(goal, was - .05);   // (eases off over a second or so, and sharpens at once)
-  if (F.soft > .97) { F.renderer.render(F.scene, F.camera); return; }
-  const front = [F.book.grp, F.lap]; if (was > .97) mark(F.scene, front); drawSoft(F.renderer, F.scene, F.camera, front, F.soft);
+  if (F.soft <= .97 && was > .97) mark(F.scene, front);
+  const all = () => { if (F.soft > .97) F.renderer.render(F.scene, F.camera); else drawSoft(F.renderer, F.scene, F.camera, front, F.soft); };
+  const live = still ? living() : NONE; if (!live.length) { F.keptT = 0; all(); return; }
+  if (!F.keptT) markLive(F.scene, live, front);
+  const fresh = !F.keptT || now - F.keptT >= rest[1] - 9; if (fresh) F.keptT = now;
+  drawLive(F.renderer, F.scene, F.camera, live, fresh, all);
 }
 function frame(now) {
   if (!F || !F.active) return;
-  const gap = now - (F.last || now - 260), busy = isBusy(now), wait = busy ? 0 : restful(now), calm = wait > 34;
+  const gap = now - (F.last || now - 260), busy = isBusy(now), rest = busy ? null : restful(now), wait = busy ? 0 : rest ? rest[0] : 33, calm = !!rest;
   if (!busy && gap < wait * .88) { F.pace.next(wait - gap); return; }
   F.pace.next(wait);
   if (calm && !(F.strain.n++ % 4)) requestAnimationFrame(t => { if (F.active && !document.hidden) F.strain.note(t - now); });   // (how late is the next refresh?)
@@ -2577,7 +2586,7 @@ function frame(now) {
   if (F.ash.visible) { F.ashGlow = Math.max(0, (F.ashGlow || 0) - dt / 9); F.ash.material.emissiveIntensity = F.ashGlow * F.ashGlow * (1.1 + .35 * Math.sin(t * 5.3) * Math.sin(t * 2.1)); }
   animateTurn(dt); stepGlide(dt); stepRip(dt); stepBalls(dt); stepCover(dt); stepFly(dt); stepToss(dt); stepPoker(dt); stepPoke(dt); stepSoak(dt); stepBurn(dt); stepInset(dt); stepCamera(dt);
   if (F.grounded) { if (F.time - F.grounded.t > .7) { F.grounded = null; label(''); F.watch = null; flyHome(.75, .4); } }
-  paint(calm);
+  paint(now, rest);
   if (!F.checked) {
     F.checked = true; const gl = F.renderer.getContext();
     if (gl.isContextLost && gl.isContextLost()) throw new Error('3D graphics are unavailable right now');
@@ -2618,7 +2627,7 @@ export function init(container, hooks, opts = {}) {
   // iPhones sometimes take the graphics away from an app in the background and give them back later. The page pictures only
   // live on the graphics card, so they're drawn again; if the graphics don't come back, you get the plain page instead
   canvas.addEventListener('webglcontextrestored', () => {
-    clearTimeout(F.lostT); forget(); F.soft = 1; if (!F.active) return;
+    clearTimeout(F.lostT); forget(); F.soft = 1; F.keptT = 0; if (!F.active) return;
     for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0; for (const [, t] of F.stale) t.dispose(); F.stale.clear();
     for (const m of F.mats) if (m.userData.p != null) setMat(m, m.userData.p); F.last = 0; F.pace.next(0);
   });
@@ -2704,7 +2713,7 @@ export function refreshPages(pages) {
 function stir() { F.busyT = performance.now() + 500; F.pace.poke(); }
 // true when the picture isn't moving, apart from the scenery
 export function still() { return !(F && F.active && F.wasBusy); }
-export function _rest() { return F && { ms: restful(performance.now()), soft: F.soft || 1, strain: F.strain.level, on: F.pace.on }; }
+export function _rest() { const r = F && restful(performance.now()); return F && { ms: r ? r[0] : 33, all: r ? r[1] : 33, kept: !!F.keptT, soft: F.soft || 1, strain: F.strain.level, on: F.pace.on }; }
 export function _strain(n) { if (F) F.strain.level = n; }
 export { stir as _stir };
 export function setView(side) { if (!F) return; stir(); F.view.side = side; aimCamera(); reportPage(); }

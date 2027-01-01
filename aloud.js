@@ -189,9 +189,9 @@ const Aloud=(()=>{
   let ico_=null;const ico=()=>ico_||(ico_={head:sv('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.8" y="13.4" width="4.6" height="7" rx="2" fill="currentColor"/><rect x="16.6" y="13.4" width="4.6" height="7" rx="2" fill="currentColor"/>',{s:27}),pause:sv('<rect x="6.2" y="5" width="4" height="14" rx="1.2"/><rect x="13.8" y="5" width="4" height="14" rx="1.2"/>',{fill:1,s:28}),play:sv('<path d="M7.5 4.8v14.4l11.5-7.2z"/>',{fill:1,s:28}),
     prev:sv('<path d="M18.5 5.5v13L9 12z"/><rect x="5" y="5.5" width="2.6" height="13" rx="1"/>',{fill:1,s:25}),next:sv('<path d="M5.5 5.5v13L15 12z"/><rect x="16.4" y="5.5" width="2.6" height="13" rx="1"/>',{fill:1,s:25})});   // (made when first needed: the page's own helpers load after this file)
   function bar(){
-    const b=$('#aloudbar');if(!b)return;b.hidden=!on;$('#reader').classList.toggle('aloudon',on);const h=$('[data-r=aloud]');if(h){h.classList.toggle('on',on);h.setAttribute('aria-pressed',on);}if(!on)return;
-    const key=(playing?1:0)+'|'+(SET.voiceRate||1)+(playing&&waiting?'w':'');if(b._k===key)return;b._k=key;
-    b.innerHTML=`<button data-al="rate" class="art" aria-label="Speed">${(SET.voiceRate||1).toString().replace(/^0/,'')}×</button><button data-al="prev" aria-label="Back a sentence">${ico().prev}</button><button data-al="play" class="apl${playing&&waiting?' wait':''}" aria-label="${playing?'Pause':'Play'}">${playing?ico().pause:ico().play}</button><button data-al="next" aria-label="Skip a sentence">${ico().next}</button><button data-al="voice" class="avo" aria-label="Choose a voice">Voice</button><button data-al="x" aria-label="Stop reading aloud">${I.x}</button>`;
+    window.Hearth&&Hearth.under(on&&playing);const b=$('#aloudbar');if(!b)return;b.hidden=!on;$('#reader').classList.toggle('aloudon',on);const h=$('[data-r=aloud]');if(h){h.classList.toggle('on',on);h.setAttribute('aria-pressed',on);}if(!on)return;
+    const key=(playing?1:0)+'|'+(SET.voiceRate||1)+(playing&&waiting?'w':'')+(SET.scene?'s':'');if(b._k===key)return;b._k=key;
+    b.innerHTML=`<button data-al="rate" class="art" aria-label="Speed">${(SET.voiceRate||1).toString().replace(/^0/,'')}×</button><button data-al="prev" aria-label="Back a sentence">${ico().prev}</button><button data-al="play" class="apl${playing&&waiting?' wait':''}" aria-label="${playing?'Pause':'Play'}">${playing?ico().pause:ico().play}</button><button data-al="next" aria-label="Skip a sentence">${ico().next}</button><button data-al="voice" class="avo" aria-label="Choose a voice">Voice</button>${SET.scene?`<button data-al="vol" aria-label="Background volume">${I.vol}</button>`:''}<button data-al="x" aria-label="Stop reading aloud">${I.x}</button>`;
   }
   async function awake(yes){try{if(yes&&navigator.wakeLock&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null;});if(!playing&&lock)lock.release();}else if(!yes&&lock){lock.release();lock=null;}}catch(e){lock=null;}}
   function start(){
@@ -224,6 +224,7 @@ const Aloud=(()=>{
     if(k==='play')playing?pause():play();else if(k==='prev')skip(-1);else if(k==='next')skip(1);else if(k==='x')stop();
     else if(k==='rate'){R.panel=true;openMenu(b,RATES.map(r=>({label:r===1?'Normal speed':r+'×',checked:(SET.voiceRate||1)===r,on:()=>{SET.voiceRate=r;saveSettings();bar();again();}})),{title:'Speed',onClose:()=>{R.panel=false;wakeSoon();}});}
     else if(k==='voice')voiceMenu(b);
+    else if(k==='vol'){const c=el('<div class="volpop"><div class="d-row volrow"></div></div>');volSlider(c.firstChild);R.panel=true;openMenu(b,[],{title:'Background sounds',content:c,onClose:()=>{R.panel=false;wakeSoon();}});}   // (the voice is the phone's own volume buttons)
     return true;
   }
   function voiceMenu(b,all){

@@ -38,4 +38,36 @@ export function drawSoft(r, scene, camera, front, k) {
 // what's in front, and every lamp, so both pictures are lit the same
 export function mark(scene, front) { scene.traverse(o => { if (o.isLight) o.layers.enable(FRONT); }); front.forEach(o => o.traverse(c => c.layers.enable(FRONT))); }
 // the graphics were taken away and given back: start the small picture afresh
-export function forget() { if (S && S.tex) { S.tex.dispose(); S.tex = null; } }
+export function forget() { for (const o of [S, L]) if (o && o.tex) { o.tex.dispose(); o.tex = null; } }
+
+/* Rain that keeps falling (v110, user: sitting back, you could see the scenery go soft and the rain slow down). At rest the scenery itself
+   barely changes, but rain and flames give away every missed frame. So the picture of everything else is kept and only drawn again now and
+   then, and what's falling or flickering is drawn on top of it every time, behind whatever stands in front of it. That costs very little. */
+const LIVE = 2, OCC = 3;
+let L = null;
+export function markLive(scene, live, front) {
+  const near = new Set(); front.forEach(o => o && o.traverse(c => near.add(c))); const lit = new Set(); live.forEach(o => o.traverse(c => { lit.add(c); c.layers.enable(LIVE); }));
+  scene.traverse(o => {
+    o.layers.disable(OCC);   // (leaves that place themselves in their own shader are left out: rain falls in front of them)
+    if (!o.isMesh || lit.has(o)) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m && !m.isShaderMaterial && !m.transparent && m.depthWrite && m.colorWrite && (near.has(o) || !m.alphaTest)) o.layers.enable(OCC);
+  });
+}
+export function drawLive(r, scene, camera, live, fresh, base) {
+  if (!S) make(); if (!L) L = { tex: null, W: 0, H: 0, size: new THREE.Vector2(), solid: new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, fog: false }) };
+  const pr = r.getPixelRatio(); r.getDrawingBufferSize(L.size); const W = L.size.x, H = L.size.y;
+  if (!L.tex || L.W !== W || L.H !== H) { if (L.tex) L.tex.dispose(); L.tex = new THREE.FramebufferTexture(W, H); L.tex.minFilter = L.tex.magFilter = THREE.NearestFilter; L.tex.generateMipmaps = false; L.W = W; L.H = H; r.initTexture(L.tex); fresh = true; }
+  if (fresh) {
+    const shown = live.map(o => o.visible); live.forEach(o => { o.visible = false; });
+    try { base(); } finally { live.forEach((o, i) => { o.visible = shown[i]; }); }
+    r.copyFramebufferToTexture(L.tex, S.zero);
+  }
+  const bg = scene.background, auto = scene.matrixWorldAutoUpdate, over = scene.overrideMaterial, u = S.mat.uniforms, t0 = u.tex.value;
+  try {
+    r.autoClear = false;
+    if (!fresh) { r.clear(); u.tex.value = L.tex; u.k.value.set(1, 1); u.m.value.set(1, 1); r.render(S.scene, S.cam); } else r.clearDepth();
+    scene.background = null; scene.matrixWorldAutoUpdate = false; live.forEach(o => { if (o.visible) o.updateWorldMatrix(false, true); });
+    scene.overrideMaterial = L.solid; camera.layers.set(OCC); r.render(scene, camera);
+    scene.overrideMaterial = over; camera.layers.set(LIVE); r.render(scene, camera);
+  } finally { u.tex.value = t0; r.autoClear = true; scene.background = bg; scene.matrixWorldAutoUpdate = auto; scene.overrideMaterial = over; camera.layers.set(0); r.setViewport(0, 0, W / pr, H / pr); }
+}
