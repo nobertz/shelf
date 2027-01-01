@@ -6,6 +6,8 @@ import { buildGarden, GD, inPuddle, sashikoTex, collide, ceilY, nearCols } from 
 import { buildHome, flameMat } from './home.js';
 import { buildPark, PK, ginghamTex, blobShadow } from './park.js';
 import { buildDog, BREEDS } from './dog.js';
+import { buildCity, CT, groundY, inRoad, throwTex } from './city.js';
+import { buildTraffic } from './traffic.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
 import { governor } from './perf.js';
@@ -102,6 +104,8 @@ const LOOK = {
   rain: { paper: new THREE.Color(0xc6cdd6), emi: new THREE.Color(0x98a4b2), ei: .05, cover: new THREE.Color(0x9fb0c2), coverEi: .06, lamp: [0xb8c6d6, .35], glow: [0x8ea4ba, .45] },
   // bright summer daylight: the sun is bright enough to bleach the ink, so the paper is toned down and gets no glow
   park: { paper: new THREE.Color(0xb1aca0), emi: new THREE.Color(0xfff6e6), ei: .03, cover: new THREE.Color(0xfff4e4), coverEi: .06, lamp: [0xfff4e0, .12], glow: [0xffe8c8, .1] },
+  // dusk on the front steps: a warm hall light over your shoulder, and the pink of the sky
+  city: { paper: new THREE.Color(0xc3c1bd), emi: new THREE.Color(0xf4ecdf), ei: .09, cover: new THREE.Color(0xffe2c4), coverEi: .1, lamp: [0xffd9a8, .3], glow: [0xffb890, .25] },
 };
 const LEATHER = new THREE.Color(0x4a2414);
 function buildBook(scene) {
@@ -365,7 +369,7 @@ function tapPin(x, y) {
 function showSpread(k) {
   F.spread = k = clamp(k, 0, maxSpread());
   setMat(F.book.left.material, Lp(k)); setMat(F.book.right.material, Rp(k));
-  const frac = F.real > 0 ? clamp((2 * k) / F.real, 0, 1) : 0, T = BM.pagesThick(F.first + realPages()); F.lift.T = T;
+  const frac = F.real > 0 ? clamp((2 * k) / F.real, 0, 1) : 0, T = BM.pagesThick(F.first + realPages()) * BM.flatK(F.flatL || 0); F.lift.T = T;
   const tl = Math.max(.0012, T * frac), tr = Math.max(.0012, T * (1 - frac));
   F.lift.l = tl; F.lift.r = tr;
   const [bl, br] = F.book.blocks; bl.scale.z = tl; bl.position.z = tl / 2; br.scale.z = tr; br.position.z = tr / 2; shapeBlock(bl, -1); shapeBlock(br, 1);
@@ -404,7 +408,7 @@ function animateTurn(dt) {
   shapeTurn(t.theta);
   if (Math.abs(t.target - t.theta) < .002) endTurn(t.target === (t.dir > 0 ? PI : 0));
 }
-function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded || F.fetch || F.eaten) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
+function turnPage(dir) { if (F.turn || F.rip || F.soaking || F.closed || F.fly || F.burning || F.toss || F.grounded || F.fetch || F.out || F.eaten) return false; const t = beginTurn(dir); if (!t) return false; t.target = dir > 0 ? PI : 0; return true; }
 function reportPage() {
   const k = F.spread, side = F.view.side;
   let p = side < 0 ? Lp(k) : Rp(k); if (p >= F.num) p = Lp(k); if (p < F.first) p = F.first;
@@ -413,7 +417,7 @@ function reportPage() {
 
 /* ---------------- the front cover: closing and opening ---------------- */
 function closeCover() {
-  if (F.turn || F.rip || F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.eaten) return;
+  if (F.turn || F.rip || F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.out || F.eaten) return;
   F.viewBefore = F.view.side; F.cover.target = 0; F.closing = true; setSide(0); F.hooks.sfx && F.hooks.sfx('swish');
 }
 function openCover() { F.cover.target = PI; F.closed = false; if (F.viewBefore) setSide(F.viewBefore); F.hooks.sfx && F.hooks.sfx('swish'); }
@@ -437,14 +441,14 @@ function stepCover(dt) {
   b.left.visible = flat; b.blocks[0].visible = flat; b.right.visible = !shut; b.stubs.visible = flat;
   const spineOk = F.burnL < .6; b.spine.visible = spineOk && !shut; b.spineC.visible = spineOk && shut;
   if (shut) { const z0 = -.004, z1 = sp + .0034, hs = (z1 - z0) / 2; b.spineC.position.set(.0015, 0, z0 + hs); b.spineC.scale.x = .0035 + hs * .55; b.spineC.scale.z = hs; }
-  if (!F.fly && !F.burning && !F.soaking && !F.lifting && !F.toss && !F.grounded && !F.fetch) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
+  if (!F.fly && !F.burning && !F.soaking && !F.lifting && !F.toss && !F.grounded && !F.fetch && !F.out) { const L = lapPose(); b.grp.position.copy(L.p); b.grp.quaternion.copy(L.q); }
 }
 
 /* ---------------- burning + throwing the closed book ---------------- */
 function loadCover() {
   const info = F.hooks.coverInfo ? F.hooks.coverInfo() : null; if (!info) return;
   F.coverInfo = info; F.burnL = info.burn || 0; F.wetL = info.wet || 0; F.crinkle = info.crinkle || 0; F.charrer = null;
-  F.chewL = info.chew || 0; F.bites = (info.bites || []).map(b => ({ ...b })); F.slobL = info.slob || 0; F.eaten = F.chewL >= .999; updateBiteMask();
+  F.chewL = info.chew || 0; F.bites = (info.bites || []).map(b => ({ ...b })); F.slobL = info.slob || 0; F.flatL = info.flat || 0; F.tracks = (info.tracks || []).map(t => ({ ...t })); F.eaten = F.chewL >= .999; updateBiteMask();
   F.book.leatherBase.copy(LEATHER); setWetLook(); F.endBurnt = null; F.book.inside.map = F.endpaper; F.book.inside.alphaTest = F.bites.length ? .5 : 0; F.book.inside.needsUpdate = true; chewEndpaper();
   const apply = img => {
     if (!F || F.coverInfo !== info) return;
@@ -467,6 +471,7 @@ function loadCover() {
 function charSet(L, live, t) {
   F.charrer.set(L, live, t);
   if ((F.wetL > 0 || F.crinkle > 0) && F.hooks.wetCover) F.hooks.wetCover(F.charrer.canvas, F.wetL, F.crinkle, F.coverInfo ? F.coverInfo.seed : 1);
+  if ((F.flatL > 0 || (F.tracks && F.tracks.length)) && F.hooks.flatCover) F.hooks.flatCover(F.charrer.canvas, F.flatL, F.tracks, F.coverInfo ? F.coverInfo.seed : 1);
   if (((F.bites && F.bites.length) || F.slobL > 0) && F.hooks.chewCover) F.hooks.chewCover(F.charrer.canvas, F.bites || [], F.slobL || 0);
 }
 function updateBody() {
@@ -477,7 +482,7 @@ function updateBody() {
 }
 function setBurnLook(L) {
   // black by 70%; past 40% the outline burns away, so the square parts underneath pull in behind the ragged cover
-  const b = F.book, D = { burn: L, wet: F.wetL, crinkle: F.crinkle, slob: F.slobL };
+  const b = F.book, D = { burn: L, wet: F.wetL, crinkle: F.crinkle, slob: F.slobL, flat: F.flatL };
   BM.damageLook(D, b.edge, b.leather, b.leatherBase); b.boards.color.copy(b.leather.color); b.boards.roughness = b.leather.roughness; b.fly.color.set(0xf4ecdc).multiply(b.edge.color); b.coverMat.roughness = BM.coverRough(D);
   const shrink = BM.burnShrink(L);
   b.back.scale.x = (BOOK.pw + OVER) * shrink; b.back.scale.y = (BOOK.ph + OVER * 2) * shrink; b.back.position.x = (BOOK.pw + OVER) / 2;
@@ -531,6 +536,7 @@ function aimThrow(from, vxPx, vyPx, tall) {
     const f = Math.min(flick, 4.5), vz = f * 1.85, t = (from.z - FP.z) / vz, top = FP.y0 + FP.h - tall - .06;
     return new THREE.Vector3(clamp(vxPx * 2, -3.2, 3.2), Math.min(.45 + f * 1.15, (top - from.y) / t + 4.9 * t), -vz);   // (v94: sideways flicks go wider)
   }
+  if (F.env === 'city') return aimCity(from, vxPx, vyPx, tall);
   const rain = F.env === 'rain', g = 9.8, drop = from.y - (rain ? GD.groundY : 0) - .04;
   let dir = clamp(1.25 * vxPx / Math.max(.8, -vyPx), -1.15, 1.15) /* (v94: sideways flicks go wider; was .75 and ±.7) */, R = rain ? 2.6 * Math.pow(s, .95) : 1.9 * Math.pow(s, 1.12);
   if (rain) {
@@ -565,6 +571,7 @@ function throwBook(vxPx, vyPx) {
   F.toss = { b, v: b.v, off, t: 0, inBox: false };
   F.flap.coverVel += .35;
   if (F.env === 'park' && F.dog) { dropSide(); F.fetch = { phase: 'air', hold: 1 }; F.dogQueue = F.dogQueue.filter(b => F.balls.includes(b)); if (F.dj && F.dj.kind === 'ball' && F.dj.b) { F.dj.b.dog = false; if (!F.dj.b.v) F.dj.b.v = new THREE.Vector3(); } F.pack.play = null; wake(60); { const T = F.dogs.length < 2 && Math.random() < .2 ? invite() : null; if (T) F.pack.next = Infinity; } startJob({ kind: 'book', phase: 'chase', bites0: F.bites.length, tugAt: 2.5 + Math.random() * 5, tugs: F.dogs.length > 1 && (Math.random() < .15 + .1 * (F.tugMiss || 0) || !(F.tugMiss = (F.tugMiss || 0) + 1)) }); onYourMarks(); F.watch = 'dog'; sfx('bark', 1); label(''); }
+  if (F.env === 'city') { F.out = { phase: 'air', t: 0, hits: 0, cars: 0 }; F.focus = mid.clone(); F.watch = 'street'; label(''); }
   aimCamera(); F.hooks.sfx && F.hooks.sfx('tap');
 }
 const BED_Y = () => FLOOR_Y() + .1;
@@ -621,10 +628,11 @@ function keepOnLawn(p, v, r) {
 }
 function stepToss(dt) {
   const T = F.toss; if (!T) return;
-  const g = F.book.grp, B = T.b, env = F.env, cols = env === 'rain' ? GD.cols : env === 'park' ? PK.cols : null; T.t += dt;
+  const g = F.book.grp, B = T.b, env = F.env, cols = env === 'rain' ? GD.cols : env === 'park' ? PK.cols : env === 'city' ? CT.cols : null; T.t += dt;
+  if (env === 'city' && meetStreet(T)) return;
   if (cols) T.near = nearCols(cols, B.p, B.rad + B.v.length() * dt + .05);
   if (T.wet) { B.v.multiplyScalar(Math.exp(-7 * dt)); B.w.multiplyScalar(Math.exp(-8 * dt)); }
-  stepSlab(B, dt, env === 'rain' ? gardenSurfaces : env === 'park' ? parkSurfaces : fireSurfaces);
+  stepSlab(B, dt, env === 'rain' ? gardenSurfaces : env === 'park' ? parkSurfaces : env === 'city' ? citySurfaces : fireSurfaces);
   g.quaternion.copy(B.q); g.position.copy(B.p).sub(T.off.clone().applyQuaternion(B.q));
   BM.shakeFlaps(F.flap, B.w.length(), B.contact ? 0 : B.v.length(), dt);
   if (env === 'fire' && B.p.z < FP.z) T.inBox = true;
@@ -654,7 +662,8 @@ function landed(T) {
     if (deep) { F.soaking.from = T.b.p.clone(); F.soaking.to = F.fireSpot = F.garden.pond.rest(T.b.p); }   // it'll go to the bottom, sliding down the bank to where it's level
     F.watch = 'fire'; aimCamera();
     label(soakLabel(), pullOutWater);
-  } else if (F.fetch) F.fetch.phase = 'ground';
+  } else if (F.out) landedStreet(T);
+  else if (F.fetch) F.fetch.phase = 'ground';
   else { F.grounded = { t: F.time }; label('Missed!'); }   // it lies where it fell for a moment, then comes back to you
 }
 function flyHome(dur = .8, arc = .4) {
@@ -720,7 +729,7 @@ function ripBaseZ(a, lift, b = .5) { const y = (b - .5) * BOOK.ph; return lift +
 function raggedA(b, s) { return STUB + (Math.sin(b * 37 + s) * .5 + Math.sin(b * 91 + s * 3) * .3 + Math.sin(b * 173 + s * 7) * .2) * .012; }
 const handPos = () => BOOK_POS.clone().add(new THREE.Vector3(.085, .0, .18));
 function tornMap() { try { return (F.hooks.coverInfo && F.hooks.coverInfo().torn) || {}; } catch (e) { return {}; } }
-function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.soaking && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting && !F.fetch && !F.eaten; }
+function canGrab() { return F.active && !F.closed && F.cover.ang >= PI && !F.turn && !F.fly && !F.toss && !F.grounded && !F.burning && !F.soaking && !F.ashes && !F.poker.held && !F.pinch && !F.rip && !F.lifting && !F.fetch && !F.out && !F.eaten; }
 function tryGrab(P) {
   if (!F || F.ptr !== P || P.mode !== 'pending' || !canGrab()) return;
   if (startRip(P)) P.mode = 'rip';
@@ -979,6 +988,7 @@ function stepBallPhysGarden(b, dt) {
 function stepBallPhys(b, dt) {
   if (F.env === 'rain') return stepBallPhysGarden(b, dt);
   if (F.env === 'park') return stepBallPhysPark(b, dt);
+  if (F.env === 'city') return stepBallPhysCity(b, dt);
   const p = b.m.position, r = b.r, y1 = FP.y0 + FP.h, hearthZ = FP.z + .745, hearthX = (FP.w + 1.4) / 2, v = b.v;
   let contact = false, hard = 0; const n = 4, h = dt / n;
   for (let i = 0; i < n; i++) {
@@ -1223,28 +1233,30 @@ function stepPoke(dt) {
 
 /* ---------------- which room: the fireplace, the rainy garden porch, or the sunny park ---------------- */
 function setEnv(env) {
-  env = env === 'rain' || env === 'park' ? env : 'fire';
+  env = env === 'rain' || env === 'park' || env === 'city' ? env : 'fire';
   if (env === 'rain' && !F.garden) F.garden = buildGarden(F.scene, F.renderer, F.assetBase);
   if (env === 'park' && !F.park) { F.park = buildPark(F.scene, F.renderer, F.assetBase); buildParkDog(); }
-  F.env = env; const rain = env === 'rain', park = env === 'park';
+  if (env === 'city' && !F.city) buildStreet();
+  F.env = env; const rain = env === 'rain', park = env === 'park', city = env === 'city';
   if (env === 'fire' && F.makeFire) F.makeFire();
   // only the room you're in is part of the scene at all: the others cost nothing
   const put = (o, on) => { if (!o) return; if (on) { if (o.parent !== F.scene) F.scene.add(o); } else o.removeFromParent(); };
-  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
+  put(F.fireGrp, env === 'fire'); put(F.garden && F.garden.grp, rain); put(F.park && F.park.grp, park); put(F.city && F.city.grp, city); if (F.dog) { put(F.scraps, park); for (const D of F.dogs) { put(D.root, park); put(D.shadow, park); } }
   F.fireGrp.visible = env === 'fire'; if (F.garden) F.garden.grp.visible = rain; if (F.park) { F.park.grp.visible = park; }
-  const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : 0x070403;
-  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : 11;
+  const bg = rain ? 0xb4bfc4 : park ? 0xcfe2ec : city ? 0xc78c80 : 0x070403;
+  F.scene.background.set(bg); F.scene.fog.color.set(bg); F.scene.fog.near = rain ? 6 : park ? 9 : city ? 13 : 5; F.scene.fog.far = rain ? 34 : park ? 34 : city ? 70 : 11;
   F.renderer.toneMappingExposure = rain ? 1.05 : park ? 1.12 : 1.25; applyMood();
   const b = F.book, L = F.look = LOOK[env]; b.lamp.color.set(L.lamp[0]); b.glow.color.set(L.glow[0]);
   for (const m of F.mats) { m.color.copy(L.paper); m.emissive.copy(L.emi); m.emissiveIntensity = L.ei; }
   b.coverMat.emissive.copy(L.cover); b.coverMat.emissiveIntensity = F.coverEmi = L.coverEi; F.litK = null;
   if (rain && !F.sashiko) { F.sashiko = sashikoTex(); F.sashiko.repeat.set(2.4, 1.7); }
   if (park && !F.gingham) { F.gingham = ginghamTex(); F.gingham.repeat.set(2, 1.4); }
+  if (city && !F.throwT) { F.throwT = throwTex(); F.throwT.repeat.set(2.1, 1.5); }
   if (!F.plaid) F.plaid = F.lap.material.map;
-  F.lap.material.map = rain ? F.sashiko : park ? F.gingham : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : park ? 0xf0ece6 : 0xc0b8b0); F.lap.material.needsUpdate = true;
+  F.lap.material.map = rain ? F.sashiko : park ? F.gingham : city ? F.throwT : F.plaid; F.lap.material.color.set(rain ? 0xd8dce4 : park ? 0xf0ece6 : city ? 0xd0c8c4 : 0xc0b8b0); F.lap.material.needsUpdate = true;
 }
 function applyMood() {
-  const S = F.env === 'rain' ? F.garden : F.env === 'park' ? F.park : null; if (!S || !S.setMood) return;
+  const S = F.env === 'rain' ? F.garden : F.env === 'park' ? F.park : F.env === 'city' ? F.city : null; if (!S || !S.setMood) return;
   const m = S.setMood(F.mood), c = new THREE.Color().setRGB(...m.fog, THREE.SRGBColorSpace); F.scene.background.copy(c); F.scene.fog.color.copy(c); F.renderer.toneMappingExposure = m.expo;
 }
 function soakLabel() { const p = Math.round(F.wetL * 100); return (F.wetL >= 1 ? 'Completely waterlogged' : `Soaking up water ${p}%`) + '. Tap the book, or here, to pull it out'; }
@@ -1833,6 +1845,135 @@ function updateBiteMask() {
   mask('biteTex', thru, false, [b.edge, b.leather, b.fly]); mask('coverBites', any, true, [b.inside, b.boards]);
 }
 
+/* ---------------- the city: throw it at the traffic ---------------- */
+// Lift the closed book and the street gets busier. Hit a windshield and it rides along till the wipers fling it off. Leave it
+// lying in the road and everything drives over it: each wheel leaves a track and squashes it flatter and blacker, but
+// there's always a book left to mend (user, Dec 31: no garbage truck). F.out is where the thrown book has got to:
+// 'air', 'wind' (on a windshield), 'road', or 'walk' (the sidewalk, from where it comes back to you).
+const TRACKS = 16;
+function buildStreet() {
+  F.city = buildCity(F.scene, F.renderer, F.assetBase);
+  F.street = buildTraffic(F.city, { sfx, onFling: flungOff, onCrash: c => { const p = new THREE.Vector3(c.S.L / 2 - .5, .95, 0).applyQuaternion(c.g.quaternion).add(c.g.position); F.city.puff(p, 26, { up: .9, size: .5, col: [.9, .88, .9], life: 2.6 }); sfx('gush', 1); act('crash'); } });
+}
+const act = (k, n = 1) => F.hooks.onStreet && F.hooks.onStreet(k, n);
+const busyStreet = () => F.time < (F.fun || 0);
+// Which way and how fast, toward the street. A throw that's about right for something moving is led, so it gets there when
+// that does; how far you flick still decides how deep into the street it goes
+function aimCity(from, vxPx, vyPx, tall) {
+  const flick = clamp(-vyPx, .4, 9), s = flick < 3.5 ? flick : 3.5 + (flick - 3.5) * .4, g = 9.8, ball = tall < .05;
+  const dir = clamp(1.25 * vxPx / Math.max(.8, -vyPx), -1.15, 1.15), R = clamp((ball ? 3.1 : 3.6) * s, 2.4, from.z - CT.wall - .6), k = .4, drop = from.y - CT.ry, vz = R / Math.sqrt(2 * (drop + k * R) / g);
+  let best = null, bs = 1;
+  for (const q of [...streetTargets(ball)]) {
+    const dist = from.z - q.p.z; if (dist < 1) continue; const t = clamp(dist / Math.max(vz, 5.5), .34, 1.25), x = q.p.x + q.v * t, off = Math.abs(x - (from.x + dir * dist)), far = R - dist;
+    const score = off / q.w + Math.max(0, far > 0 ? far / (q.far || 5) : -far / 2.6) * .7; if (score < bs) { bs = score; best = { q, t, x }; }
+  }
+  if (best) { const { q, t, x } = best; return new THREE.Vector3((x - from.x) / t, (q.p.y - from.y) / t + g / 2 * t, (q.p.z - from.z) / t); }
+  return new THREE.Vector3(vz * dir, vz * k, -vz);
+}
+function streetTargets(ball) {
+  if (ball) return [{ kind: 'can', p: new THREE.Vector3(CT.can.x, CT.gy + .86, CT.can.z), v: 0, w: .62, far: 2.6 }];
+  return F.street.targets();
+}
+function citySurfaces(p, hit) {
+  const y = groundY(p.x, p.z), up = y - p.y;
+  if (up > 0) { const a = p.z - CT.curb, b = CT.far - p.z; if (a > 0 && a < up && a < .1) hit(0, 0, -1, a, .2, .4); else if (b > 0 && b < up && b < .1) hit(0, 0, 1, b, .2, .4); else hit(0, 1, 0, up, .22, .62); }
+  hitCols(p, hit);
+  if (p.z < CT.wall + .03) hit(0, 0, 1, CT.wall + .03 - p.z, .3, .4); if (Math.abs(p.x) > CT.x) hit(-Math.sign(p.x), 0, 0, Math.abs(p.x) - CT.x, .2, .4); if (p.z > .8) hit(0, 0, -1, p.z - .8, .3, .4);
+}
+// does it hit something that's moving? True if it's stuck to it now
+function meetStreet(T) {
+  const B = T.b, h = F.street.strike(B.p, .1); if (!h) return false; const c = h.car;
+  if (h.zone === 'wind') {
+    F.toss = null; F.out.phase = 'wind'; F.out.car = c; F.out.t = 0; F.out.scr = F.street.land(c); F.flap.coverVel = .9; label('Right on the windshield!'); act('wind'); rideAlong(0); return true;
+  }
+  F.street.thump(c, h.zone); act('car');
+  if (h.zone === 'top') { B.v.y = Math.abs(B.v.y) * .35 + 1.2; B.v.x = B.v.x * .4 + c.v * c.dir * .7; B.v.z *= .5; B.p.y += .06; }
+  else { B.p.z = c.z + h.n.z * (c.S.W / 2 + .16); B.v.z = h.n.z * (Math.abs(B.v.z) * .22 + .5); B.v.x = B.v.x * .3 + c.v * c.dir * .35; B.v.y = Math.max(B.v.y, .6); }
+  B.w.set((Math.random() - .5) * 12, (Math.random() - .5) * 9, (Math.random() - .5) * 12); return false;
+}
+// plastered across the glass, pushed about by the wipers
+const _wq = new THREE.Quaternion(), _wz = new THREE.Quaternion(), _ZAX = new THREE.Vector3(0, 0, 1);
+function rideAlong() {
+  const O = F.out, c = O.car, s = O.scr, g = F.book.grp, w = F.street.wipeOf(c), { half, off } = bookSlab(); c.g.updateMatrixWorld(true); c.body.getWorldQuaternion(_wq).multiply(s.q).multiply(_wz.setFromAxisAngle(_ZAX, .22 - w * .7));
+  const p = s.p.clone().add(new THREE.Vector3(w * .42 - .02, .02 + Math.abs(w) * .05, half.z + .012).applyQuaternion(s.q)); c.body.localToWorld(p); g.quaternion.copy(_wq); g.position.copy(p).sub(off.applyQuaternion(_wq));
+}
+function flungOff(c, v) {
+  const O = F.out; if (!O || O.phase !== 'wind' || O.car !== c) return; const { half, off } = bookSlab(), b = slab(bookMid(), F.book.grp.quaternion, half, v, new THREE.Vector3(5, 3, -7)); b.p.y += .1;
+  c.hitAt = F.time; O.phase = 'air'; O.car = null; F.toss = { b, v: b.v, off, t: 0, inBox: false, near: [] }; F.flap.coverVel += .6; label(''); sfx('swish');
+}
+function landedStreet(T) {
+  const O = F.out, g = F.book.grp, mid = T.b.p; O.t = 0;
+  // flat on its back or its face, whichever way up it landed
+  const up = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion).y >= 0 ? 1 : -1, x = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), a = Math.atan2(-x.z, x.x);
+  O.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(up > 0 ? -PI / 2 : PI / 2, 0, 0))); O.c = mid.clone(); O.up = up; O.h = Math.max(0, mid.y - groundY(mid.x, mid.z) - T.b.half.z); O.vh = 0; O.sx = 0; O.spin = 0;
+  if (inRoad(mid.z) && mid.y < CT.ry + .2) { O.phase = 'road';
+    // it skids the last bit, into the path of the wheels (or nothing would ever run over one on the center line)
+    if (mid.z < CT.edge + .05) O.toZ = CT.lanes.flatMap(z => [z - .74, z + .74]).sort((p, q) => Math.abs(p - mid.z) - Math.abs(q - mid.z))[0];
+    label(roadLabel(), pickUpStreet); }
+  else { O.phase = 'walk'; label('Missed!'); }
+}
+const roadLabel = () => { const O = F.out, n = O.cars, f = F.flatL; return !n ? 'It’s in the road! Tap the book to get it back' : f >= .999 ? 'Flat as a pancake. Tap the book to peel it off the road' : `Run over ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'} · ${Math.round(f * 100)}% flat. Tap the book to get it back`; };
+// a wheel goes over it: flatter, blacker, and another track across the cover
+function runOver(c, k, side, axle) {
+  const O = F.out; if (!O || O.phase !== 'road') return; const big = c.kind === 'bus' || c.kind === 'van'; if (!axle) { O.cars++; act('run'); }
+  F.flatL = Math.min(1, F.flatL + (big ? .12 : .07) * k); O.dirty = true; if (F.flatL > .985) F.flatL = 1;
+  const d = new THREE.Vector3(c.dir, 0, 0).applyQuaternion(F.book.grp.quaternion.clone().invert()), { off } = bookSlab(), q = new THREE.Vector3(0, 0, c.z + side * (c.S.W / 2 - .14) - O.c.z).applyQuaternion(F.book.grp.quaternion.clone().invert());
+  F.tracks.push({ u: +clamp(.5 + q.x / BOOK.pw, .12, .88).toFixed(3), v: +clamp(.5 + q.y / BOOK.ph, .1, .9).toFixed(3), a: +(Math.atan2(d.y, d.x) + (Math.random() - .5) * .24).toFixed(3), w: +(big ? .78 : .6).toFixed(2), k: +k.toFixed(2), s: Math.random() * 1e5 | 0 }); while (F.tracks.length > TRACKS) F.tracks.splice(1, 1);
+  const f = 1 - .75 * F.flatL; O.vh = (.5 + Math.random() * .8) * f; O.sx = c.dir * (.35 + Math.random() * .7) * f; O.spin = (Math.random() - .5) * 5 * f; F.flap.coverVel += .5 * f;
+  sfx('runOver', big ? 1.2 : .9); F.city.puff(O.c.clone().setY(CT.ry + .05), 5, { up: .25, size: .22, col: [.55, .48, .48], life: .8 });
+  flatLook(); label(roadLabel(), pickUpStreet);
+}
+function flatLook() { if (F.charrer) { charSet(F.burnL, false, 0); if (F.coverTex) F.coverTex.needsUpdate = true; } setBurnLook(F.burnL); showSpread(F.spread); }
+function saveFlat() { F.hooks.onBookFlat && F.hooks.onBookFlat({ flat: F.flatL, tracks: F.tracks }); }
+function pickUpStreet() {
+  const O = F.out; if (!O || !(O.phase === 'road' || O.phase === 'walk')) return; F.out = null; F.fun = F.time + 12; label(''); sfx('tap'); flyHome(.95, .7); F.watch = null; aimCamera();
+  if (O.dirty) { const f = F.flatL; saveFlat(); setTimeout(() => { if (F && F.active && !F.out) tempLabel(f >= .999 ? 'It’s about as thick as a pancake now' : f > .5 ? 'That’s a lot of tire tracks' : 'Tire tracks. They’ll never come out'); }, 950); }
+}
+function tapOut(x, y) { const O = F.out; if (O.phase === 'road' || O.phase === 'walk') { if (hitBook(x, y, 95)) pickUpStreet(); } }
+function stepStreet(t, dt) {
+  if (F.closed || F.lifting || F.ballHeld || F.out) F.fun = Math.max(F.fun || 0, t + 8);
+  const O = F.out; F.city.update(t, dt, F.camera);
+  F.street.update(dt, t, { cam: F.camera, lively: busyStreet(), book: O && O.phase === 'road' && O.h < .12 ? { p: O.c, hit: runOver } : null });
+  for (const b of F.balls) if (!b.held && !b.v && !b.squashed && inRoad(b.m.position.z)) for (const c of F.street.cars) if (Math.abs(b.m.position.z - c.z) < c.S.W / 2 && Math.abs(b.m.position.x - c.x) < c.S.wb / 2) { b.squashed = true; if (!b.sheet) b.m.scale.set(R_BALL * 1.5, R_BALL * .16, R_BALL * 1.35); b.m.position.y = CT.ry + .006; sfx('tap'); break; }
+  if (!O) return; O.t += dt; const g = F.book.grp;
+  if (O.phase === 'wind') rideAlong();
+  else if (O.phase === 'road' || O.phase === 'walk') {
+    O.vh -= 9.8 * dt; O.h += O.vh * dt; if (O.h <= 0) { O.h = 0; if (O.vh < -.6) sfx('thud', .25); O.vh = 0; O.sx *= Math.pow(.002, dt); O.spin *= Math.pow(.002, dt); }
+    if (O.toZ != null) O.c.z += (O.toZ - O.c.z) * Math.min(1, dt * 3.2);
+    O.c.x = clamp(O.c.x + O.sx * dt, -CT.x + .5, CT.x - .5); if (Math.abs(O.spin) > .01) O.q.premultiply(_wq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), O.spin * dt));
+    const { half, off } = bookSlab(); g.quaternion.slerp(O.q, Math.min(1, dt * 9)); _v1.copy(O.c); _v1.y = (O.phase === 'road' ? CT.ry : O.c.y - half.z * 0) + O.h + (O.phase === 'road' ? half.z + .004 : 0); g.position.copy(_v1).sub(off.applyQuaternion(g.quaternion));
+    if (O.phase === 'walk' && O.t > .9) pickUpStreet();
+  }
+  const P = O.phase === 'road' ? _v1.copy(O.c).setY(CT.ry) : bookMid(); F.focus.lerp(P, 1 - Math.exp(-dt * 9));
+}
+// standing up to see over the steps, and out at the curb when it's lying in the road
+function streetPose() {
+  const f = F.focus, O = F.out, up = new THREE.Vector3(0, 1, 0);
+  // lying in the road: right down beside it, just out of the way of the lane it's in, so the wheels go by in front of you
+  if (O && O.phase === 'road') { const bike = f.z > CT.edge, lane = f.z > CT.mid ? CT.lanes[0] : CT.lanes[1]; const d = bike ? 0 : lane === CT.lanes[0] ? 1 : -1; return { pos: new THREE.Vector3(f.x + d * 1.75, bike ? .72 : .02, bike ? -5.85 : lane + 1.5), tgt: new THREE.Vector3(f.x - d * .22, CT.ry + .16, f.z), up }; }
+  // on a windshield: in close, until he heads for the hydrant
+  if (O && O.phase === 'wind') { const c = O.car; if (c.mode === 'crash') return { pos: new THREE.Vector3(f.x - .5, 1.05, -2.9), tgt: new THREE.Vector3(f.x + .3, -.1, f.z), up }; return c.lane ? { pos: new THREE.Vector3(f.x - .5, 1.5, -8.1), tgt: f.clone(), up } : { pos: new THREE.Vector3(f.x + .5, .78, -6.3), tgt: f.clone().add(new THREE.Vector3(-.15, -.06, 0)), up }; }
+  const k = smooth(1.5, 6, -f.z); return { pos: new THREE.Vector3(f.x * .5 * k, lerp(.95, 1.28, k), lerp(.1, -1.9, k)), tgt: new THREE.Vector3(f.x, lerp(f.y, -.15, .6 * k), Math.min(f.z, -2)), up };
+}
+function stepBallPhysCity(b, dt) {
+  const p = b.m.position, r = b.r, v = b.v; let contact = false; const n = 4, h = dt / n, can = CT.can;
+  for (let i = 0; i < n; i++) {
+    const y0 = p.y; v.y -= 9.8 * h; p.addScaledVector(v, h); const d = Math.hypot(p.x - can.x, p.z - can.z), rim = CT.gy + .82;
+    if (d < .225 && p.y < rim && p.y > CT.gy) { // into the basket
+      if (y0 >= rim - .02) b.bin = true;
+      if (b.bin) { if (p.y < CT.gy + .56 + r) { p.y = CT.gy + .56 + r; contact = true; v.y = 0; v.x *= .6; v.z *= .6; } const m = .2 - r; if (d > m) { p.x = can.x + (p.x - can.x) * m / d; p.z = can.z + (p.z - can.z) * m / d; } continue; }
+    } else if (d < .25 + r && d > .2 && p.y < rim && p.y > CT.gy && !b.bin) { const nx = (p.x - can.x) / d, nz = (p.z - can.z) / d, vn = v.x * nx + v.z * nz; p.x = can.x + nx * (.25 + r); p.z = can.z + nz * (.25 + r); if (vn < 0) { v.x -= 1.45 * vn * nx; v.z -= 1.45 * vn * nz; } }
+    const gy = groundY(p.x, p.z) + r; if (p.y < gy) { if (gy - p.y > .09 && p.z > CT.curb - .1 && p.z < CT.curb + .1) { p.z = CT.curb - .02; v.z = -Math.abs(v.z) * .3; } else { p.y = gy; contact = true; v.y = Math.abs(v.y) > .5 ? -v.y * .38 : 0; v.x *= .82; v.z *= .82; } }
+    const nn = collide(p, v, r, .4, _hitN, CT.cols); if (nn && nn.y > .5) contact = true;
+    if (p.z < CT.wall + r) { p.z = CT.wall + r; v.z = Math.abs(v.z) * .3; } if (Math.abs(p.x) > CT.x) { p.x = Math.sign(p.x) * CT.x; v.x *= -.3; } if (p.z > .8) { p.z = .8; v.z *= -.3; }
+  }
+  const hit = F.street.strike(p, r); if (hit) { const c = hit.car; sfx('tap'); if (hit.zone === 'side') { p.z = c.z + hit.n.z * (c.S.W / 2 + r + .03); v.z = hit.n.z * (Math.abs(v.z) * .3 + .4); v.x = v.x * .3 + c.v * c.dir * .4; } else { v.y = Math.abs(v.y) * .4 + .8; v.x = v.x * .4 + c.v * c.dir * .6; v.z = v.z * .3 + (Math.random() - .5) * 2; p.y += .05; } c.hitAt = F.time - .1; }
+  const hs = Math.hypot(v.x, v.z);
+  if (contact) { v.x *= Math.pow(.1, dt); v.z *= Math.pow(.1, dt); b.w.multiplyScalar(Math.pow(.02, dt)); if (hs > .01) b.m.rotateOnWorldAxis(new THREE.Vector3(v.z, 0, -v.x).normalize(), hs / r * dt); } else if (b.w.lengthSq() > 1e-4) b.m.rotateOnWorldAxis(b.w.clone().normalize(), b.w.length() * dt);
+  b.still = contact && v.length() < .05 ? b.still + dt : 0;
+  if (b.still > .2) { b.v = null; if (b.thrown) { b.thrown = false; if (b.bin) { sfx('crumple'); act('bin'); F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, 'binned'); tempLabel(`Nice shot! Page ${b.p + 1} is in the trash`); } else if (!F.ballHeld && !F.rip) tempLabel('Missed!'); } }
+}
+
 /* ---------------- camera ---------------- */
 const BOOK_POS = new THREE.Vector3(0, .66, -.36), BOOK_TILT = -PI / 2 + 1.05;
 function bookFrame() {
@@ -1877,6 +2018,7 @@ function poseFor(side, pan) {
       const dir = new THREE.Vector3(-d.x, 0, -d.z).normalize(), pos = d.clone().addScaledVector(dir, F.dogs.length > 1 ? 2.1 : 1.7); pos.y = 1.0; pos.z = Math.min(pos.z, .1);
       return { pos, tgt: new THREE.Vector3(d.x, .18, d.z), up: new THREE.Vector3(0, 1, 0) };
     }
+    if (F.watch === 'street' && F.focus) return streetPose();
     if (F.watch === 'spot' && F.spot) return { pos: F.spot.clone().add(new THREE.Vector3(0, .65, .85)), tgt: F.spot.clone(), up: new THREE.Vector3(0, 1, 0) };
   if (!side) {
     // seated: look down at the book in your lap, with the fire above it
@@ -1903,8 +2045,8 @@ function aimCamera(instant) {
 function stepCamera(dt) {
   if (!F.camGoal) return;
   const C = F.camCur, t = F.turn;
-  if (F.watch === 'dog' || F.watch === 'pet') {
-    const P = poseFor(0); F.camGoal = P; C.pos.lerp(P.pos, 1 - Math.exp(-dt * 2)); C.tgt.lerp(P.tgt, 1 - Math.exp(-dt * 3.2)); C.up.lerp(P.up, 1 - Math.exp(-dt * 4)).normalize();
+  if (F.watch === 'dog' || F.watch === 'pet' || F.watch === 'street') {
+    const P = poseFor(0), q = F.watch === 'street' ? 1.9 : 1; F.camGoal = P; C.pos.lerp(P.pos, 1 - Math.exp(-dt * 2 * q)); C.tgt.lerp(P.tgt, 1 - Math.exp(-dt * 3.2 * q)); C.up.lerp(P.up, 1 - Math.exp(-dt * 4)).normalize();
     F.camT = 1; F.camFrom = { pos: C.pos.clone(), tgt: C.tgt.clone(), up: C.up.clone() };
   } else if (t && t.follow && !F.watch) {
     // follow the page across the spread as it turns
@@ -2011,7 +2153,7 @@ function onMove(e) {
   if (F.touches.has(e.pointerId)) F.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (F.pinch && F.touches.size >= 2 && !F.pinch.done) {
     const k = pinchDist() / Math.max(1, F.pinch.d0);
-    if (F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.eaten) return;
+    if (F.fly || F.burning || F.soaking || F.ashes || F.fetch || F.out || F.eaten) return;
     if (F.closed || F.cover.target < PI) { if (k > 1.18) { F.pinch.done = true; openCover(); } return; }
     if (k < .85 && !F.view.side && !F.turn) { F.pinch.done = true; closeCover(); return; }
     if (k > 1.18 && !F.view.side) { F.pinch.done = true; const L = bookLocal(F.pinch.mx, F.pinch.my); setSide(L && L.x < 0 && F.spread > 0 ? -1 : (hasRight(F.spread) ? 1 : -1)); }
@@ -2034,11 +2176,11 @@ function onMove(e) {
   if (P.mode === 'ball' && F.ballHeld && F.ballHeld.sheet) { const a = scribble(P.scr || (P.scr = {}), e.clientX, e.clientY, e.timeStamp); if (a > SCRIB1 * .8) { scrunchSheet(F.ballHeld); P.mode = 'none'; } return; }
   if (P.mark && F.mark && P.mode === 'pending' && Math.hypot(dx, dy) > 6) { P.mode = 'mark'; F.hooks.onMark('start', P.mark.p, P.mark.u, P.mark.v); }
   if (P.mode === 'mark') { const h = onSamePage(P.mark, e.clientX, e.clientY); if (h) F.hooks.onMark('move', h.p, h.u, h.v); return; }
-  if (P.mode === 'pending' && Math.hypot(dx, dy) > (F.soaking || F.burning || F.fetch ? 18 : 8)) {
+  if (P.mode === 'pending' && Math.hypot(dx, dy) > (F.soaking || F.burning || F.fetch || F.out ? 18 : 8)) {
     clearTimeout(P.hold);
     if (F.ballHeld && (F.ballHeld.sheet || dy < 0 && Math.abs(dy) > Math.abs(dx)) && !(F.closed && inBook(P.L0))) P.mode = 'ball';   // (a loose page in hand: any way you move is a throw or a scribble)
     else if (F.poker.held && !F.fly && !F.toss) { P.mode = 'poke'; F.poking = true; const t = pokerTarget(e.clientX, e.clientY); if (t) F.poker.goal = t; }
-    else if (F.burning || F.soaking || F.fetch || F.eaten) P.mode = 'none';
+    else if (F.burning || F.soaking || F.fetch || F.out || F.eaten) P.mode = 'none';
     else if (F.closed && !F.fly && !F.burning && !F.toss && !F.grounded && inBook(P.L0)) {
       // pick the closed book up
       P.mode = 'lift'; const g = F.book.grp; F.lifting = { base: g.position.clone() }; F.hooks.sfx && F.hooks.sfx('tap');
@@ -2114,11 +2256,12 @@ function onUp(e) {
     else if (dx > 50 && F.view.side > 0 && F.spread > 0) setSide(-1);
     return;
   }
-  if (P.mode !== 'pending' || performance.now() - P.t0 > (F.soaking || F.burning || F.fetch ? 1200 : 400)) return;
+  if (P.mode !== 'pending' || performance.now() - P.t0 > (F.soaking || F.burning || F.fetch || F.out ? 1200 : 400)) return;
   // a tap
   if (!F.fly && !F.toss && hitStand(e.clientX, e.clientY)) { holdPoker(!F.poker.held); return; }
   if (F.rip) return;
   if (F.poker.held && !F.burning) return;
+  if (F.out) { tapOut(e.clientX, e.clientY); return; }
   if (F.toss) return;
   if (F.grounded) { if (hitBook(e.clientX, e.clientY)) { F.grounded = null; label(''); flyHome(.8, .35); } return; }
   if (F.fetch) {
@@ -2160,7 +2303,7 @@ function tapScene(x, y) {
 
 /* ---------------- loop ---------------- */
 function isBusy(now) {
-  const b = !!(F.ptr || F.touches.size || F.turn || F.rip || F.fly || F.toss || F.glide || F.lifting || F.fetch || F.watch || F.pet || F.ballHeld || F.camT < 1 || F.cover.ang !== F.cover.target || F.balls.some(q => q.v || q.toHand || q.sog != null || q.burn != null));
+  const b = !!(F.ptr || F.touches.size || F.turn || F.rip || F.fly || F.toss || F.glide || F.lifting || F.fetch || F.out || F.watch || F.pet || F.ballHeld || F.camT < 1 || F.cover.ang !== F.cover.target || F.balls.some(q => q.v || q.toHand || q.sog != null || q.burn != null));
   if (b) F.busyT = now + 500; return b || now < (F.busyT || 0);
 }
 function frame(now) {
@@ -2179,6 +2322,8 @@ function frame(now) {
   } else if (F.env === 'park') {
     b.lamp.intensity = LOOK.park.lamp[1]; b.glow.intensity = LOOK.park.glow[1];
     stepDog(dt); F.park.update(t, dt, F.camera, F.dogs);
+  } else if (F.env === 'city') {
+    b.lamp.intensity = LOOK.city.lamp[1]; b.glow.intensity = LOOK.city.glow[1]; stepStreet(t, dt);
   } else {
   // while a book is burning, the flames in front of it part, so you can see what the fire's doing to it
   for (const m of R.flames) { const u = m.material.uniforms, front = F.burning && !F.burning.ash && m.position.z > F.book.grp.position.z - .03; u.T.value = t; u.A.value += ((front ? .2 : 1) - u.A.value) * Math.min(1, dt * 2.5); }
@@ -2273,7 +2418,7 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0;
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; if (F.env === 'park') resetDog();
+  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; F.out = null; if (F.env === 'park') resetDog(); if (F.env === 'city') { F.city.fixHydrant(); F.fun = 0; F.street.reset(true); }
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.book.turnF.visible = F.book.turnB.visible = false;   // (the last book may have been shut halfway through a page turn)
   F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
@@ -2304,6 +2449,7 @@ export function close() {
   if (F.soaking) pullOutWater();
   // left the park while he had it: he gives it back, with whatever damage he's done
   if (F.fetch) { const had = F.fetch.phase !== 'air' && F.fetch.phase !== 'ground' && F.fetch.phase !== 'eaten'; F.fetch = null; F.dj = null; F.book.grp.scale.setScalar(1); if (had) saveChew(); }
+  if (F.out) { F.out = null; saveFlat(); }
   if (F.poker.held) holdPoker(false);
   if (F.ptr) clearTimeout(F.ptr.hold);
   for (const b of F.balls) { const fate = b.burn != null ? 'burned' : b.sog != null ? 'soggy' : null; if (fate) F.hooks.onPageFate && F.hooks.onPageFate(b.leaf, fate); }
@@ -2325,7 +2471,7 @@ export function refreshPages(pages) {
 }
 export function setView(side) { if (!F) return; F.view.side = side; aimCamera(); reportPage(); }
 export { turnPage };
-export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, sheet: !!b.sheet, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, pet: F.pet && { breed: F.pet.D.breed, phase: F.pet.phase, joy: +F.pet.joy.toFixed(2), bliss: !!F.pet.bliss }, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
+export function state() { return F && { env: F.env, soaking: !!F.soaking, wet: F.wetL, crinkle: F.crinkle, rip: F.rip && { phase: F.rip.phase, k: F.rip.k, p: F.rip.p }, balls: F.balls.map(b => ({ p: b.p, sheet: !!b.sheet, held: b.held, sog: b.sog, moving: !!b.v, burn: b.burn, x: +b.m.position.x.toFixed(3), y: +b.m.position.y.toFixed(3), z: +b.m.position.z.toFixed(3) })), spread: F.spread, page: F.page, side: F.view.side, turning: !!F.turn, num: F.num, closed: F.closed, cover: F.cover.ang, burning: !!F.burning, burn: F.burnL, flying: !!F.fly, tossing: !!F.toss, grounded: !!F.grounded, zoom: F.zoom, pan: F.pan, held: F.poker.held, ashes: F.ashes, first: F.first, eaten: !!F.eaten, chew: F.chewL, bites: F.bites ? F.bites.length : 0, slob: F.slobL, fetch: F.fetch && F.fetch.phase, out: F.out && F.out.phase, flat: F.flatL || 0, tracks: F.tracks ? F.tracks.length : 0, label: F.label.textContent, pet: F.pet && { breed: F.pet.D.breed, phase: F.pet.phase, joy: +F.pet.joy.toFixed(2), bliss: !!F.pet.bliss }, dog: F.dog && { x: +F.dog.pos.x.toFixed(2), z: +F.dog.pos.z.toFixed(2), job: F.dj && F.dj.kind + ':' + F.dj.phase, mode: F.dog.ai.mode, chewMode: F.dj && F.dj.s && F.dj.s.mode, perk: F.dj && F.dj.perk > 0 } }; }
 export function active() { return !!(F && F.active); }
 // for tests: where a point on the book (in metres from the spine) shows on screen
 export function _screen(lx, ly) { const g = F.book.grp; g.updateMatrixWorld(); const v = g.localToWorld(new THREE.Vector3(lx, ly, .003)).project(F.camera); const r = F.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
@@ -2349,3 +2495,8 @@ export function _pack() { return F && F.dogs && { dogs: F.dogs.map(d => ({ breed
 export function _dogTo(x, z) { if (F && F.dog) { F.dog.pos.set(x, 0, z); } }
 export function _cam() { return F && { pos: F.camera.position.toArray().map(v => +v.toFixed(2)) }; }
 export function _open() { if (F && F.closed) openCover(); }
+export function _street() { return F && F.street && { cars: F.street.cars.map(c => ({ kind: c.kind, lane: c.lane, x: +c.x.toFixed(2), z: +c.z.toFixed(2), v: +c.v.toFixed(2), mode: c.mode, yaw: +c.yaw.toFixed(2) })), focus: F.focus && F.focus.toArray().map(v => +v.toFixed(2)), water: F.city.spouting() }; }
+export function _spawn(l, k, x) { if (F && F.street) F.street.spawn(l, k, x); }
+export function _road(x, z) { if (!F || F.env !== 'city') return; if (!F.closed) return false; F.out = { phase: 'air', t: 0, hits: 0, cars: 0 }; F.focus = new THREE.Vector3(x, 0, z); F.watch = 'street'; const { half, off } = bookSlab(), b = slab(new THREE.Vector3(x, 0, z), F.book.grp.quaternion, half, new THREE.Vector3(), new THREE.Vector3(1, 1, 1)); F.toss = { b, v: b.v, off, t: 0, inBox: false }; return true; }
+export function _crashy(v) { if (F && F.street) F.street.crashy(v); }
+export function _pick() { if (F) pickUpStreet(); }

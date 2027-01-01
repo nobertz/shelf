@@ -185,12 +185,56 @@ function chewMask(c, bites, all) {
 // how slobbery it still is: spit dries in about half a day (the bite marks don't go anywhere)
 const slobNow = d => d && d.slob ? d.slob * clamp(1 - (Date.now() - (d.slobAt || 0)) / (12 * 36e5), 0, 1) : 0;
 
+/* ============ run over: tire tracks, road grime, and everything squashed flat ============ */
+// tracks: [{u, v, a, w, k, s}]: where the wheel crossed (book coordinates, as for bites), its angle, how wide (a fraction of the
+// page's width), how hard, and a seed. flat (0 to 1) is how squashed it is: by the end the cover is black with rubber.
+let _tread = null;
+function tread() { // one length of tire tread, drawn white to be tinted
+  if (_tread) return _tread; const W = 128, H = 64, c = cvs(W, H), g = c.getContext('2d'); g.fillStyle = '#fff'; g.lineJoin = 'round';
+  for (const y of [21, 37]) g.fillRect(0, y, W, 6);   // the two ribs round the middle
+  for (let x = -32; x < W + 32; x += 16) { g.beginPath(); g.moveTo(x, 1); g.lineTo(x + 9, 1); g.lineTo(x + 17, 18); g.lineTo(x + 8, 18); g.fill(); g.beginPath(); g.moveTo(x, 63); g.lineTo(x + 9, 63); g.lineTo(x + 17, 46); g.lineTo(x + 8, 46); g.fill(); g.fillRect(x + 3, 29, 9, 6); }
+  return _tread = c;
+}
+function trackArt(c, t, alpha, col) {
+  const g = c.getContext('2d'), w = c.width, h = c.height, D = Math.hypot(w, h) * 1.2, tw = t.w * w, r = rng(t.s || 1), n = cvs(D, tw), q = n.getContext('2d'), T = tread(), L = tw * 2;
+  for (let x = -r() * L; x < D; x += L) q.drawImage(T, x, 0, L + 1, tw);
+  // worn and patchy, as rubber leaves it
+  q.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 46; i++) { const x = r() * D, y = r() * tw, R = tw * (.05 + r() * .2); const gr = q.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(0,0,0,${.25 + r() * .5})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = gr; q.fillRect(x - R, y - R, R * 2, R * 2); }
+  q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, D, tw);
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.translate(t.u * w, (1 - t.v) * h); g.rotate(-t.a); g.globalAlpha = alpha * .3; g.fillStyle = col; g.fillRect(-D / 2, -tw / 2, D, tw); g.globalAlpha = alpha; g.drawImage(n, -D / 2, -tw / 2); g.restore(); n.width = n.height = 0;
+}
+function grime(c, k, seed, n = 60) { // dirt ground in, darkest round the edges
+  const g = c.getContext('2d'), w = c.width, h = c.height, r = rng(seed); g.save(); g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < n; i++) { const e = r() < .5, x = e ? (r() < .5 ? r() * .2 : 1 - r() * .2) * w : r() * w, y = e || r() < .6 ? r() * h : (r() < .5 ? r() * .15 : 1 - r() * .15) * h, R = Math.min(w, h) * (.05 + r() * .22), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(26,23,24,${(.1 + r() * .22) * k})`); gr.addColorStop(1, 'rgba(26,23,24,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); }
+  g.restore();
+}
+function squashCreases(c, k, seed) { // where the boards gave way
+  const g = c.getContext('2d'), w = c.width, h = c.height, r = rng(seed + 9), u = Math.min(w, h); g.save(); g.globalCompositeOperation = 'source-atop'; g.lineCap = 'round';
+  for (let i = 0; i < 3 + k * 13; i++) { let x = r() * w, y = r() * h; const a = r() * 6.3, L = u * (.2 + r() * .6), p = [[x, y]]; for (let s = 0; s < 5; s++) { x += Math.cos(a + (r() - .5) * 1.1) * L / 5; y += Math.sin(a + (r() - .5) * 1.1) * L / 5; p.push([x, y]); } for (const [col, o, lw] of [[`rgba(0,0,0,${.28 + .3 * k})`, 0, .006], [`rgba(255,250,240,${.3 + .25 * k})`, .005, .0035]]) { g.strokeStyle = col; g.lineWidth = Math.max(.8, u * lw); g.beginPath(); p.forEach(([a, b], j) => j ? g.lineTo(a + o * u, b + o * u) : g.moveTo(a + o * u, b + o * u)); g.stroke(); } }
+  g.restore();
+}
+function flatCover(c, flat, tracks, seed) {
+  const g = c.getContext('2d'), w = c.width, h = c.height, f = clamp(flat || 0, 0, 1); if (!(f > 0) && !(tracks && tracks.length)) return;
+  squashCreases(c, f, seed || 1); grime(c, .5 + f * 1.1, (seed || 1) * 3 + 5, 50 + f * 60);
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(16,14,16,${.84 * Math.pow(f, 1.5)})`; g.fillRect(0, 0, w, h); g.restore();
+  // black rubber on a clean cover; on a blackened one the newest tracks show as paler dust
+  (tracks || []).forEach((t, i) => { const late = (i + 1) / tracks.length; trackArt(c, t, (.5 + .35 * (t.k || 1)) * (.55 + .45 * late) * (1 - .5 * f), 'rgb(18,16,18)'); });
+  if (f > .5) (tracks || []).slice(-3).forEach((t, i, l) => { trackArt(c, { ...t, w: t.w * 1.02 }, .5 * f, 'rgb(20,18,20)'); trackArt(c, { ...t, u: clamp(t.u + (i - 1) * .2, .1, .9), a: t.a + (i - 1) * .34, w: t.w * .8 }, (f - .4) * (.3 + .28 * (i + 1) / l.length), 'rgb(168,158,152)'); });
+}
+// a page: the same wheels, fainter the deeper into the book it is, but always light enough to read through
+function flatPage(c, p, num, mirror, flat, tracks, seed) {
+  const f = clamp(flat || 0, 0, 1); if (!(f > 0)) return; const d = p / Math.max(1, num - 1), near = 1 - Math.min(d, 1 - d) * 2, r = rng((seed || 1) + p * 77);
+  squashCreases(c, f * .5, (seed || 1) + p * 31); grime(c, .2 + .5 * f, (seed || 1) + p * 13, 34);
+  const list = tracks || [], n = near > .9 ? 2 : r() < .2 + .45 * f ? 1 : 0; for (let i = 0; i < Math.min(n, list.length); i++) { const t = list[(p * 7 + i * 3) % list.length]; trackArt(c, { ...t, u: mirror ? 1 - t.u : t.u, a: mirror ? Math.PI - t.a : t.a, v: clamp(t.v + (r() - .5) * .5, .05, .95), s: t.s + p }, .1 + .12 * f * (.4 + .6 * near), 'rgb(44,38,40)'); }
+}
+
 /* ============ persistent damage art ============ */
 async function damagedCover(coverSrc, dmg, title) {
   const burn = clamp(dmg && dmg.burn || 0, 0, 1);
   let img = null; try { if (coverSrc) img = await loadImg(coverSrc); } catch (e) { }
   const ch = charrer(img, dmg && dmg.seed || 1, title); ch.set(burn, false, 0);
   wetCover(ch.canvas, wetNow(dmg), dmg && dmg.crinkle || 0, dmg && dmg.seed || 1);
+  if (dmg && dmg.flat) flatCover(ch.canvas, dmg.flat, dmg.tracks, dmg.seed || 1);
   const bites = dmg && dmg.bites || []; chewCover(ch.canvas, bites, slobNow(dmg));
   return burn > .4 || bites.length ? ch.canvas.toDataURL('image/png') : ch.canvas.toDataURL('image/jpeg', .82);
 }
@@ -265,6 +309,7 @@ const Snd = {
     if (!this.ctx || this.fire) return;
     if (this.kind === 'rain') return this.rainStart();
     if (this.kind === 'park') return this.parkStart();
+    if (this.kind === 'city') return this.cityStart();
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .6);
     const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(); return { s, g }; };
     const rumble = loop(this.brown, 'lowpass', 380, .5, .55), hiss = loop(this.white, 'bandpass', 2600, .5, .018);
@@ -389,6 +434,39 @@ const Snd = {
       if (t > F.bell) { F.bell = t + 50 + Math.random() * 80; this.bell(bus, t + .05); }
     }, 60);
   },
+  // a city street at dusk: the steady hush of traffic a few blocks off, swelling and fading, a murmur from the café, and now and
+  // then something far away (a horn, a train). Nothing sudden: the noisy things only happen once you start throwing
+  cityStart() {
+    const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .9);
+    const loop = (buf, type, f, q, gain, pan = 0) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = .9 + Math.random() * .2; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); let o = g; if (pan && c.createStereoPanner) { o = c.createStereoPanner(); o.pan.value = pan; g.connect(o); } o.connect(bus); s.start(0, Math.random() * buf.duration); return { s, g, fl }; };
+    const loops = [loop(this.brown, 'lowpass', 240, .4, .42), loop(this.brown, 'bandpass', 520, .5, .16, -.5), loop(this.brown, 'bandpass', 760, .6, .11, .55), loop(this.white, 'bandpass', 1500, .4, .007)];
+    const t0 = c.currentTime, F = this.fire = { kind: 'city', bus, loops, iv: 0, swell: t0 + 1, talk: t0 + 2, far: t0 + 14 + Math.random() * 20 };
+    F.iv = setInterval(() => {
+      if (!this.ctx || this.fire !== F) return; const t = c.currentTime;
+      if (t > F.swell) { F.swell = t + 2.5 + Math.random() * 4; loops[0].g.gain.setTargetAtTime(.3 + Math.random() * .26, t, 1.8); loops[1].g.gain.setTargetAtTime(.08 + Math.random() * .18, t, 1.6); loops[2].g.gain.setTargetAtTime(.05 + Math.random() * .14, t, 1.5); }
+      if (t > F.talk) { F.talk = t + .12 + Math.random() * (Math.random() < .2 ? 2.6 : .3); const v = Math.random() < .5 ? 1 : 1.6, f = (118 + Math.random() * 40) * v, d = .09 + Math.random() * .1, n = this.noise(this.brown, t + .03, d, 'bandpass', 380 + Math.random() * 500, 3, .05, .03, bus); this.tone(t + .03, d, f, f * (.85 + Math.random() * .3), .006, bus, 'triangle', .35); }
+      if (t > F.far) { F.far = t + 26 + Math.random() * 45; const r = Math.random(), pan = Math.random() * 1.4 - .7;
+        if (r < .5) { const f = 330 + Math.random() * 90; for (const m of [1, 1.26]) this.tone(t + .05, .42, f * m, f * m * .99, .007, bus, 'triangle', pan); }
+        else if (r < .8) for (let i = 0; i < 9; i++) for (const q of [0, .13]) this.noise(this.brown, t + i * .62 + q, .1, 'bandpass', 210, 2, .16 * Math.sin((i + 1) / 10 * Math.PI), .01, bus);
+        else this.bell(bus, t + .05); }
+    }, 90);
+  },
+  // something driving past. dir: which way it's going
+  carPass(k = .5, dir = 1) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, d = 1.9;
+    for (const [buf, f0, f1, v] of [[this.brown, 190, 150, .5], [this.white, 900, 620, .035]]) { const s = c.createBufferSource(); s.buffer = buf; const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = .6; fl.frequency.setValueAtTime(f0 * 1.15, t); fl.frequency.linearRampToValueAtTime(f1, t + d); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * k, t + d * .42); g.gain.linearRampToValueAtTime(0, t + d); s.connect(fl); fl.connect(g); let o = g; if (c.createStereoPanner) { o = c.createStereoPanner(); o.pan.setValueAtTime(-.8 * dir, t); o.pan.linearRampToValueAtTime(.8 * dir, t + d); g.connect(o); } o.connect(this.out); s.start(t, Math.random()); s.stop(t + d + .05); }
+  },
+  honk(k = 1, p = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, long = k > .9, n = long ? [[0, .75]] : k > .65 ? [[0, .13], [.19, .3]] : [[0, .14]], fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'lowpass'; fl.frequency.value = 1700 * p; fl.Q.value = 1.5; g.gain.value = .085 * k; fl.connect(g); g.connect(this.out);
+    for (const [s, d] of n) for (const f of [392 * p, 494 * p]) { const o = c.createOscillator(), a = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * .97, t + s); o.frequency.linearRampToValueAtTime(f, t + s + .03); a.gain.setValueAtTime(0, t + s); a.gain.linearRampToValueAtTime(1, t + s + .015); a.gain.setValueAtTime(1, t + s + d); a.gain.linearRampToValueAtTime(0, t + s + d + .05); o.connect(a); a.connect(fl); o.start(t + s); o.stop(t + s + d + .08); } },
+  carHit(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; this.tone(t, .22, 150, 74, .36 * k); this.noise(this.brown, t, .18, 'bandpass', 330, 1.1, .9 * k, .001); this.tone(t, .3, 410, 396, .05 * k, null, 'triangle'); this.noise(this.white, t, .03, 'bandpass', 1900, 1, .2 * k, .001); },
+  splat(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; this.noise(this.white, t, .07, 'bandpass', 1500, .8, .5 * k, .001); this.tone(t, .16, 240, 88, .4 * k); this.noise(this.brown, t, .2, 'lowpass', 700, .8, .9 * k, .001); for (const f of [1320, 2250]) this.tone(t, .22, f, f * .98, .035 * k, null, 'triangle'); this.noise(this.white, t + .03, .22, 'bandpass', 3200, 1, .07 * k, .02); },
+  skid(k = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, d = .5 + .45 * k, g = c.createGain(), fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1150; fl.Q.value = 2.2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.06 * k, t + .05); g.gain.setValueAtTime(.06 * k, t + d * .6); g.gain.linearRampToValueAtTime(0, t + d); fl.connect(g); g.connect(this.out); for (const f of [880, 1012, 1190]) { const o = c.createOscillator(), l = c.createOscillator(), a = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.06, t); o.frequency.linearRampToValueAtTime(f * .8, t + d); l.frequency.value = 27 + Math.random() * 20; a.gain.value = f * .03; l.connect(a); a.connect(o.frequency); o.connect(fl); o.start(t); l.start(t); o.stop(t + d + .05); l.stop(t + d + .05); } this.noise(this.white, t, d, 'bandpass', 1900, 1.1, .1 * k, .04); },
+  wiper(k = .6) { if (!this.ok()) return; const t = this.ctx.currentTime, n = this.noise(this.white, t, .3, 'bandpass', 900, 2.5, .12 * k, .08); n.fl.frequency.setValueAtTime(700, t); n.fl.frequency.linearRampToValueAtTime(1500, t + .28); this.tone(t + .05, .18, 620, 880, .016 * k, null, 'sawtooth'); this.noise(this.brown, t + .29, .06, 'lowpass', 400, .7, .4 * k, .002); },
+  crunch(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, r = Math.random; this.tone(t, .4, 105, 38, .6 * k); this.noise(this.brown, t, .5, 'lowpass', 420, .8, 1.1 * k, .001); for (let i = 0; i < 12; i++) this.noise(this.white, t + Math.pow(r(), 1.7) * .4, .03 + r() * .05, 'bandpass', 700 + r() * 2600, 1.6, .34 * k, .001); for (const f of [523, 1180, 1710]) this.tone(t + .02, .55, f, f * .97, .05 * k, null, 'triangle'); for (let i = 0; i < 7; i++) { const f = 2200 + r() * 2600; this.tone(t + .1 + r() * .5, .07, f, f * .98, .025 * k, null, 'triangle'); } },
+  // the hydrant: a roar of water, and it pattering down
+  gush(k = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, d = 14.5; for (const [buf, ty, f, v] of [[this.white, 'bandpass', 1100, .1], [this.brown, 'lowpass', 600, .5], [this.white, 'highpass', 4200, .03]]) { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = ty; fl.frequency.value = f; fl.Q.value = .5; const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * k, t + .12); g.gain.setTargetAtTime(v * k * .55, t + 1, 2); g.gain.setTargetAtTime(0, t + d - 2.5, .8); s.connect(fl); fl.connect(g); g.connect(this.fire ? this.fire.bus : this.out); s.start(t, Math.random()); s.stop(t + d); } },
+  // a wheel going over a book: a double bump with a crunch of boards in it
+  runOver(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime, r = Math.random; this.tone(t, .13, 118, 50, .5 * k); this.noise(this.brown, t, .13, 'lowpass', 380, .8, 1 * k, .001); for (let i = 0; i < 6; i++) this.noise(this.white, t + r() * .08, .012 + r() * .03, 'bandpass', 1200 + r() * 2600, 1.3, .24 * k, .001); this.tone(t + .09, .1, 92, 48, .3 * k); },
   tone(t, dur, f0, f1, gain, dest, type = 'sine', pan = 0) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(.012, dur * .3)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
@@ -487,7 +565,7 @@ function charrer(img, seed, title) {
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound, kind) {
-    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' || kind === 'park' ? kind : 'fire';
+    Hearth.on = true; Snd.on = sound !== false; Snd.kind = kind === 'rain' || kind === 'park' || kind === 'city' ? kind : 'fire';
     if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
     if (Snd.ctx && Snd.on) Snd.fireStart();
   },
@@ -495,7 +573,7 @@ const Hearth = {
   setSound(on) { Snd.on = on; if (!on) Snd.fireStop(); else if (Hearth.on) { Snd.unlock(); Snd.fireStart(); } },
   swish() { Snd.swish(); },
   snd: Snd,
-  damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
+  flatCover, flatPage, damagedCover, edgeArt, creaseArt, charrer, wetCover, wetPage, wetNow, chewCover, chewPage, chewMask, slobNow,
 };
 window.Hearth = Hearth;
 document.addEventListener('visibilitychange', () => {

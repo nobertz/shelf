@@ -14,6 +14,8 @@ export const COVER_T = .003;       // one cover board
 export const REAL_H = .2394;       // height of a typical book, covers included
 // how thick the pages are, from how many there are
 export const pagesThick = n => clamp(n * .00012, .008, .033);
+// and how much of that is left of a copy that's been run over (flat: 0 to 1)
+export const flatK = f => 1 - .8 * Math.pow(clamp(f, 0, 1), .8);
 
 /* ---------------- textures ---------------- */
 // leather grain, nearly white, so each book's own colour can tint it
@@ -133,13 +135,15 @@ export function bakeBook(root, skip) {
 }
 
 /* ---------------- damage ---------------- */
-// d: {burn, wet, crinkle, slob}. Paper chars, or yellows and greys with water; the leather darkens; wet things shine
+// d: {burn, wet, crinkle, slob, flat}. Paper chars, or yellows and greys with water; the leather darkens; wet things shine
 export function damageLook(d, edge, leather, leatherBase) {
   const L = d.burn || 0, W = d.wet || 0, C = d.crinkle || 0, k = clamp(L / .7, 0, 1);
   edge.color.setRGB(1, 1, 1).lerp(new THREE.Color(.26, .17, .11), Math.pow(k, .8));
   if (L > .7) edge.color.lerp(new THREE.Color(.08, .06, .05), clamp((L - .7) / .2, 0, 1));
   leather.color.copy(leatherBase).multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.3, .22, .17), k));
   if (W || C) { edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.9, .82, .64), C * .6).lerp(new THREE.Color(.62, .62, .58), W * .8)); leather.color.multiplyScalar(1 - .45 * W); }
+  // run over: road grime ground into the edges and the leather, nearly black by the end
+  const fl = d.flat || 0; if (fl) { edge.color.multiply(new THREE.Color(1, 1, 1).lerp(new THREE.Color(.2, .19, .19), Math.pow(fl, .7))); leather.color.lerp(new THREE.Color(.02, .019, .02), fl * .88); }
   leather.roughness = lerp(.7, .3, Math.max(d.slob || 0, W * .8));
 }
 export const coverRough = d => lerp(.55, .2, Math.max(d.slob || 0, (d.wet || 0) * .8));

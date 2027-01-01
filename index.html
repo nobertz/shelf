@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=104">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=105">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -733,19 +733,19 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=104"></script>
-<script src="voice.js?v=104"></script>
-<script src="books.js?v=104"></script>
-<script src="stats.js?v=104"></script>
-<script src="repair.js?v=104"></script>
-<script src="arrange.js?v=104"></script>
-<script src="margins.js?v=104"></script>
-<script src="marks.js?v=104"></script>
-<script src="light.js?v=104"></script>
-<script src="aloud.js?v=104"></script>
-<script src="library.js?v=104"></script>
-<script src="backup.js?v=104"></script>
-<script src="lib3d.js?v=104" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=105"></script>
+<script src="voice.js?v=105"></script>
+<script src="books.js?v=105"></script>
+<script src="stats.js?v=105"></script>
+<script src="repair.js?v=105"></script>
+<script src="arrange.js?v=105"></script>
+<script src="margins.js?v=105"></script>
+<script src="marks.js?v=105"></script>
+<script src="light.js?v=105"></script>
+<script src="aloud.js?v=105"></script>
+<script src="library.js?v=105"></script>
+<script src="backup.js?v=105"></script>
+<script src="lib3d.js?v=105" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -1442,7 +1442,7 @@ addEventListener('lib3d',()=>{if(!R.open&&L3.set)render();setTimeout(warmRoom,25
 addEventListener('lib3dfail',()=>{if(!R.open)render();});setTimeout(()=>{if(!L3.tried){L3.late=true;if(!R.open)render();}},8000);
 function l3Cols(){return Math.max(3,Math.min(6,Math.floor((innerWidth-40)/125)));}
 function plateInfo(b){if(b.finished)return['Read','done'];if(!b.lastOpenedAt)return['New','new'];return[Math.max(1,Math.round((b.progress||0)*100))+'%','prog'];}
-function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,eaten:(b.damage?.chew||0)>=.999,bites:b.damage?.bites||[],slob:window.Hearth?Math.round(Hearth.slobNow(b.damage)*10)/10:0,seed:b.damage?.seed||0,clean:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
+function l3Books(list){return list.map(b=>{const [t,k]=plateInfo(b);return{id:b.id,title:b.title,cover:coverSrc(b),burn:b.damage?.burn||0,swell:Math.round((b.damage?.crinkle||0)*20)/20,wet:window.Hearth?Math.round(Hearth.wetNow(b.damage)*10)/10:0,eaten:(b.damage?.chew||0)>=.999,bites:b.damage?.bites||[],slob:window.Hearth?Math.round(Hearth.slobNow(b.damage)*10)/10:0,flat:Math.round((b.damage?.flat||0)*20)/20,seed:b.damage?.seed||0,clean:b.cover||'',pages:b.pages||200,ratio:b.coverRatio||1.45,plate:t,plateKind:k};});}
 function l3Insets(){
   if(SET.tab==='repair'){Lib3D.setInsets(...Repair.insets());return;}
   const v=$('#view');const ch=$('.chips',v)||$('.hdr',v);const top=ch?ch.getBoundingClientRect().bottom+8:120;
@@ -1566,14 +1566,14 @@ function putBack(now,keep){
 addEventListener('resize',()=>setTimeout(()=>{if($('#upb:not(.out):not(.flat)'))Lib3D.showAt(upRect());},80));
 
 /* ===== scene picker ===== */
-const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park']];
+const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park'],['city','City']];
 function pickScene(id,card){
   const b=book(id);if(!b||R.open||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#picker')?.remove();
   // nothing to choose for a copy that can't be opened, or without the 3D rooms
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=104)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div><div class="sct soon">Coming soon</div></div></section>`);
+    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=105)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}<div class="sct soon">Coming soon</div></div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -2635,7 +2635,7 @@ window.addEventListener('resize',debounce(()=>{measureSA();if(R.open){Marks.fram
 
 
 /* ================= fireplace scene + book damage ================= */
-const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||(b.damage.chew||0)>0||(b.damage.bites||[]).length||(b.damage.slob||0)>0||Object.keys(b.damage.torn||{}).length||Object.keys(b.damage.tvTorn||{}).length));
+const isDamaged=b=>!!(b&&b.damage&&((b.damage.burn||0)>0||(b.damage.crinkle||0)>0||(b.damage.chew||0)>0||(b.damage.bites||[]).length||(b.damage.slob||0)>0||(b.damage.flat||0)>0||Object.keys(b.damage.torn||{}).length||Object.keys(b.damage.tvTorn||{}).length));
 function dmgOf(b){if(!b.damage)b.damage={v:1,seed:1+Math.floor(Math.random()*1e6),burn:0,torn:{}};b.damage.torn=b.damage.torn||{};return b.damage;}
 // the damaged cover shown on the shelf. It's a picture, so it's drawn again as a wet or slobbery copy dries out
 async function redoCover(b){
@@ -2661,7 +2661,7 @@ const ashesPrompt=b=>toDesk(b,'Only Ashes Left',`“${b.title}” burned to ashe
 const isEaten=b=>(b?.damage?.chew||0)>=.999;
 const eatenPrompt=b=>toDesk(b,'The Dog Ate It',`The dog ate “${b.title}”, so there's nothing left to read. Cornelius can put it back together. He won't be happy about it.`);
 function setScene(kind){
-  SET.scene=kind==='rain'||kind==='park'?kind:kind?'fire':'';saveSettings();
+  SET.scene=kind==='rain'||kind==='park'||kind==='city'?kind:kind?'fire':'';saveSettings();
   if(!R.open)return;
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
   applyDmgReader();
@@ -2702,7 +2702,8 @@ function fsInit(){
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
       onNewCopy:()=>Repair.bring(R.book),
-      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:R.tv?(d.tvTorn||{}):d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d)};},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:R.tv?(d.tvTorn||{}):d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d),flat:d.flat||0,tracks:d.tracks||[]};},
+      flatCover:(c,f,t,seed)=>Hearth.flatCover(c,f,t,seed),
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
       chewCover:(c,bites,slob)=>Hearth.chewCover(c,bites,slob),
       chewMask:(c,bites,all)=>Hearth.chewMask(c,bites,all),
@@ -2715,6 +2716,11 @@ function fsInit(){
       onBookSoak:keep(async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>.05)Stats.wreck('soak');d.wet=Math.max(Hearth.wetNow(d),Math.min(1,L));d.wetAt=Date.now();d.crinkle=Math.max(d.crinkle||0,Math.min(1,L));
         await redoCover(b);
         await saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
+      // fetched back out of the road: squashed, and covered in tire tracks for good
+      onBookFlat:keep(async st=>{const b=R.book;if(!b)return;const d=dmgOf(b);if((st.flat||0)<=(d.flat||0)+.001&&(st.tracks||[]).length===(d.tracks||[]).length)return;d.flat=Math.max(d.flat||0,Math.min(1,st.flat||0));d.tracks=st.tracks||[];
+        await redoCover(b);
+        await saveBook(b);if(window.Fireside)Fireside.refreshPages();}),
+      onStreet:(k,n)=>Stats.wreck(k,n),
       // a leaf torn out in the room: both of its sides go with it
       onTear:leaf=>{const b=R.book;if(!b)return;Stats.wreck('torn',leaf.length);const d=dmgOf(b),at=Date.now(),TT=R.tv?(d.tvTorn=d.tvTorn||{}):d.torn;for(const q of leaf)TT[q]={fate:'torn',taped:false,at,leaf:[...leaf]};saveBook(b);applyDmgReader();},
       onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b),TT=R.tv?(d.tvTorn||{}):d.torn;let ch=false;for(const q of leaf){const t=TT[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
@@ -2761,6 +2767,7 @@ async function pageCanvasFor(p,w,o={}){
   Marks.paint(g,p,c.width,c.height);
   await charPage(c,p);
   const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
+  if(d&&d.flat)Hearth.flatPage(c,p,R.num,o.side<0,d.flat,d.tracks,d.seed);
   if(d&&((d.bites||[]).length||d.slob))Hearth.chewPage(c,p/Math.max(1,R.num-1),o.side<0,d.bites||[],Hearth.slobNow(d));
   return c;
 }

@@ -144,7 +144,7 @@ const Aloud=(()=>{
   function turnTo(p){
     if(p===R.cur||!R.open)return;mine=performance.now();
     if(in3d()){const f=Fireside.state();
-      if(f.closed||f.burning||f.soaking||f.flying||f.ashes||f.eaten||f.fetch){pause();return;}
+      if(f.closed||f.burning||f.soaking||f.flying||f.ashes||f.eaten||f.fetch||f.out){pause();return;}
       // the next leaf is turned by hand, so to speak; anywhere else it just goes there
       if(p===R.cur+1&&Fireside.turnPage&&(!f.side||f.side>0||p%2)&&sideAfter(p)&&Fireside.turnPage(1)){setTimeout(()=>{if(on&&R.cur!==p)Fireside.setPage(p);},1500);return;}
       Fireside.setPage(p);R.fsSync=true;goTo(p);R.fsSync=false;return;}

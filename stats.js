@@ -173,8 +173,8 @@ const Stats=(()=>{
     if(!NOT_CHAOS.has(k)){const d=key(),m=SET.chaosDays||(SET.chaosDays={});m[d]=(m[d]||0)+n;for(const x of Object.keys(m))if(x<add(d,-400))delete m[x];}
     saveSettings();Repair.rattle(as,n);}
   function chaosRows(){
-    const c=chaos(),t=n=>n===1?'once':`${n} times`,m=SET.chaosDays||{};let worst=['',0];for(const [k,n] of Object.entries(m))if(n>worst[1])worst=[k,n];
-    return[['Books burned',c.fire],['Soaked in the rain',c.soak],['Eaten by the dog',c.eaten],['Dog bites',c.bites],['Pages torn',c.torn],['Bookcase toppled',(c.topple||0)?t(c.topple):'0'],['Window panes broken',c.panes||0],['Hits on Cornelius',c.bonk||0],['Knocked him flat',c.kod||0],['Teeth knocked out',c.teeth||0],
+    const c=chaos(),t=n=>n===1?'once':`${n} times`,t2=n=>n?t(n):'0',m=SET.chaosDays||{};let worst=['',0];for(const [k,n] of Object.entries(m))if(n>worst[1])worst=[k,n];
+    return[['Books burned',c.fire],['Soaked in the rain',c.soak],['Eaten by the dog',c.eaten],['Dog bites',c.bites],['Pages torn',c.torn],['Run over',t2(c.run)],['Windshields hit',c.wind||0],['Car crashes caused',c.crash||0],['Bookcase toppled',(c.topple||0)?t(c.topple):'0'],['Window panes broken',c.panes||0],['Hits on Cornelius',c.bonk||0],['Knocked him flat',c.kod||0],['Teeth knocked out',c.teeth||0],
       worst[1]>0&&['Most diabolical day',`${plural(worst[1],'act')} on ${day(worst[0]).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`],['Repaired by Cornelius',c.fixed],['Baskets in Hoops',c.hoops]].filter(Boolean);
   }
   function render(v){
@@ -224,7 +224,7 @@ const Stats=(()=>{
   function resume(){if(T){T.last=T.act=T.at=Date.now();if(T.day!==key())T.day=key();}}
   function reading(){
     if(!T||document.hidden||!R.open||!R.doc)return false;if(Date.now()-T.act>IDLE)return false;
-    if(SET.scene&&window.Fireside&&Fireside.active()){const s=Fireside.state();if(s.closed||s.flying||s.tossing||s.burning||s.soaking||s.fetch||s.pet||s.ashes||s.eaten)return false;}
+    if(SET.scene&&window.Fireside&&Fireside.active()){const s=Fireside.state();if(s.closed||s.flying||s.tossing||s.burning||s.soaking||s.fetch||s.out||s.pet||s.ashes||s.eaten)return false;}
     return true;
   }
   function page(p){if(!T||p===T.p)return;const n=Date.now(),d=p-T.p;if(n-T.at>=DWELL&&n-T.at<IDLE+6e4)for(let q=T.p;q<=(d===2?T.p+1:T.p);q++)T.pages.add(q);T.p=p;T.at=n;T.act=n;}
