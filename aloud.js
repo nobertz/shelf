@@ -11,7 +11,7 @@ const Aloud=(()=>{
   const RATES=[.8,1,1.15,1.3,1.5,1.75,2];
   // joke and robot voices that phones and Macs list beside the real ones
   const JOKE=/^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|deranged|hysterical|princess|pipe organ|agnes|bruce|vicki|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
-  let on=false,playing=false,run=0,list=[],at=0,page=0,cur=null,word=-1,utt=null,raf=0,mine=0,lock=null,quietT=0,lost=0,cancelled=0,epoch=0,waiting=false,noLight=false,slowSaid=false,prog=null;
+  let on=false,playing=false,run=0,list=[],at=0,page=0,cur=null,word=-1,utt=null,raf=0,mine=0,lock=null,quietT=0,lost=0,cancelled=0,epoch=0,waiting=false,noLight=false,slowSaid=false,dry=0,prog=null,hand=0,left=null,said=new Map();const nextUp=new Map();
 
   /* ---------- what to say ---------- */
   const END=/[.!?…]["'”’)\]»]*$/,ABBR=/^["'“‘(\[]*(mr|mrs|ms|dr|st|prof|capt|col|gen|lieut|lt|sgt|rev|hon|messrs|mme|mlle|jr|sr|vs|etc|e\.g|i\.e|cf|no|vol|ch|p|pp|[a-z])\.$/i;
@@ -58,7 +58,7 @@ const Aloud=(()=>{
     return{ws,text:t,at,p:ws[0].p,pz:ws[ws.length-1].p,brk:ws.brk};
   }
   // page p's sentences. One that runs on over the page goes with this page, and the next page starts after it
-  const heads=new Map(),ahead=new Map(),forget=()=>{epoch++;heads.clear();ahead.clear();};
+  const heads=new Map(),ahead=new Map(),forget=()=>{epoch++;heads.clear();ahead.clear();nextUp.clear();};
   async function load(p,early){
     const me=run,ep=epoch,gone=()=>early?ep!==epoch||!on:me!==run,ws=await wordsOn(p);if(gone())return null;const S=sentences(ws.slice(heads.get(p)||0)),z=S[S.length-1];
     if(z&&p+1<R.num&&!END.test(z[z.length-1].t)&&!z[z.length-1].big){
@@ -85,18 +85,23 @@ const Aloud=(()=>{
   // the tap itself has to make a sound (nearly), or an iPhone never lets the voice start
   function wake(){if(who()>=0){Light.wake();if(Light.got)return;}const s=syn();if(!s||s.speaking||s.pending)return;try{s.resume();const u=new SpeechSynthesisUtterance('.');u.volume=.01;u.rate=2;s.speak(u);}catch(e){}}
   function speak(){
-    const me=++run,k=list[at];if(!k||!playing)return;cur=k;word=-1;light();reveal(k,0);if(window.Stats)Stats.touch();bar();const L=who();if(L>=0){speakLight(k,me,L);return;}
+    const me=++run,k=list[at];if(!k||!playing)return;
+    // nothing is ever said over and over: a third start of the same sentence, without you touching anything, goes on to the next one instead
+    const again=page+'|'+at+'|'+k.text,times=(said.get(again)||0)+1;said.set(again,times);if(times>2){next();return;}
+    const from=left&&left.text===k.text?left.ch:0;left=null;   // (paused halfway: go on from that word)
+    cur=k;word=-1;light();reveal(k,0);if(window.Stats)Stats.touch();bar();const L=who();if(L>=0){speakLight(k,me,L,from);return;}
     const go=(tries=0)=>{
-      if(me!==run||!playing)return;const s=syn(),u=utt=new SpeechSynthesisUtterance(k.text),v=voice();if(v){u.voice=v;u.lang=v.lang;}else u.lang=navigator.language||'en-US';
+      if(me!==run||!playing)return;const s=syn(),u=utt=new SpeechSynthesisUtterance(from?k.text.slice(from):k.text),v=voice();if(v){u.voice=v;u.lang=v.lang;}else u.lang=navigator.language||'en-US';
       u.rate=SET.voiceRate||1;let started=0,heard=false;
       u.onstart=()=>{started=performance.now();lost=0;};
-      u.onboundary=e=>{if(me!==run||e.name&&e.name!=='word')return;heard=true;let i=k.at.length-1;while(i>0&&k.at[i]>e.charIndex)i--;word=i;over(k,i);};
+      u.onboundary=e=>{if(me!==run||e.name&&e.name!=='word')return;heard=true;let i=k.at.length-1;while(i>0&&k.at[i]>e.charIndex+from)i--;word=i;over(k,i);if(!started)started=performance.now();};
       u.onend=()=>{if(me!==run)return;clearTimeout(quietT);next();};
       u.onerror=e=>{if(me!==run)return;clearTimeout(quietT);if(e.error==='interrupted'||e.error==='canceled'){return;}if(tries<1){setTimeout(()=>go(tries+1),250);return;}stuck(e.error);};
       s.resume();s.speak(u);
       // no word from it at all: try once more, then say so. A voice that doesn't report words still turns the page about on time
       const t0=performance.now(),len=Math.max(900,k.text.length*62/u.rate);
-      (function watch(){if(me!==run||utt!==u)return;const now=performance.now();
+      let idle=0;(function watch(){if(me!==run||utt!==u)return;const now=performance.now();if(!started&&s.speaking&&!s.pending&&now-t0>400)started=now;   // (some iPhones never say that it started, or that it's done)
+        if(started&&!s.speaking&&!s.pending){idle=idle||now;if(now-idle>900){next();return;}}else idle=0;
         if(!started&&now-t0>3500&&!s.speaking){if(tries<1){s.cancel();cancelled=now;setTimeout(()=>go(tries+1),260);}else stuck('silent');return;}
         if(started&&!heard&&k.pz!==k.p){const f=(now-started)/len,i=k.ws.findIndex(w=>w.p!==k.p);if(f>i/k.ws.length)over(k,i);}
         quietT=setTimeout(watch,240);})();
@@ -104,17 +109,19 @@ const Aloud=(()=>{
     const w=150-(performance.now()-cancelled);w>0?setTimeout(go,w):go();
   }
   // the light voices: this sentence now, and the next few made ready while it's being said, over the page too
-  function speakLight(k,me,L){
+  function speakLight(k,me,L,from){
     const rate=SET.voiceRate||1,mine=()=>me===run&&playing,fresh=!Light.has(k.text,L,rate);if(fresh)Light.clear();
     if(!Light.got)getting(0);
     const c=Light.clip(k.text,L,rate,fresh);let n=k.text.length,i=at+1;
-    for(;i<list.length&&i<at+6&&n<420;i++){n+=list[i].text.length;Light.clip(list[i].text,L,rate,fresh&&i===at+1);}
-    if(i>=list.length&&n<420&&page+1<R.num){const q=page+1,ep=epoch;if(!ahead.has(q))ahead.set(q,load(q,true).catch(()=>null));ahead.get(q).then(l=>{if(ep===epoch&&on&&playing&&who()===L&&l)for(const x of l.slice(0,3))Light.clip(x.text,L,rate);});}
+    // about a minute and a half is kept ready, so a phone that's warm or busy with a room has something in hand
+    for(;i<list.length&&i<at+16&&n<1300;i++){n+=list[i].text.length;Light.clip(list[i].text,L,rate,fresh&&i===at+1);}
+    if(i>=list.length&&n<1300&&page+1<R.num){const q=page+1,ep=epoch;if(!ahead.has(q))ahead.set(q,load(q,true).catch(()=>null));ahead.get(q).then(l=>{if(ep!==epoch||!on||!playing||who()!==L||!l)return;nextUp.set(q,l[0]);let c=n;for(const x of l.slice(0,14)){if(c>1300)break;c+=x.text.length;Light.clip(x.text,L,rate);}});}
     let waits=0;
-    Light.play(c,{gap:k.brk?.5:.26,
+    Light.play(c,{gap:k.brk?.5:.26,from,
+      then:()=>{const x=at+1<list.length?list[at+1]:nextUp.get(page+1);return x&&Light.has(x.text,L,rate)?Light.clip(x.text,L,rate):null;},
       word:ch=>{if(!mine())return;gotIt();let i=k.at.length-1;while(i>0&&k.at[i]>ch)i--;word=i;over(k,i);},
-      wait:y=>{if(!mine())return;waiting=y;bar();if(!y)gotIt();},
-      end:()=>{if(!mine())return;if(!slowSaid&&Light.slow>1.05){slowSaid=true;toast('This voice is hard work for this phone. If it keeps stopping, try one of the phone’s own under Voice',{ms:5200});}next();},
+      wait:y=>{if(!mine())return;if(y)dry++;waiting=y;bar();if(!y)gotIt();},
+      end:()=>{if(!mine())return;if(!slowSaid&&Light.slow>1&&dry>1){slowSaid=true;toast('This voice is a lot for your phone',{ms:9000,action:{label:'Use Phone’s Voice',on:()=>{SET.voice='phone';saveSettings();Light.clear();if(playing){hush();run++;forget();wake();speak();}bar();}}});}next();},
       bad:why=>{if(!mine())return;console.warn('light voice:',why);gotIt();if(why==='sound'){pause();setChrome(true);toast('The sound was interrupted. Press play to carry on',{ms:3600});return;}
         const net=!Light.got;noLight=true;Light.clear();waiting=false;toast(net?'Couldn’t get the reading voices, so this is your phone’s voice for now':'That voice wouldn’t start, so this is your phone’s voice for now',{ms:4600});speak();}});
   }
@@ -191,7 +198,7 @@ const Aloud=(()=>{
     noLight=false;if(who()>=0&&!Light.got&&navigator.onLine===false){noLight=true;toast('The reading voices need the internet once, to download. This is your phone’s voice',{ms:4200});}
     if(who()>=0&&Light.tries()>=2){noLight=true;toast('That voice was too much for this phone last time, so this is the phone’s own. You can try it again under Voice',{ms:5200});}
     wake();if(Marks.on)Marks.toggle(false);if(R.inkMode)toggleInk(false);if(R.searchOpen)closeSearch();
-    on=playing=true;list=[];at=0;forget();cur=null;setChrome(true);bar();awake(true);
+    on=playing=true;said.clear();dry=0;list=[];at=0;forget();cur=null;setChrome(true);bar();awake(true);
     let p=Math.max(0,R.cur);if(in3d()){const f=Fireside.state();if(f.closed&&Fireside._open)Fireside._open();if(!f.side){for(const q of [p-1])if(q>=0&&!sideAfter(q)&&q<p)p=q;}}   // (sitting back, both pages can be seen: from the left one)
     open(p,1,0);clearTimeout(R.hideT);R.hideT=setTimeout(()=>{if(on&&playing&&!R.panel)setChrome(false);},3200);
   }
@@ -200,11 +207,11 @@ const Aloud=(()=>{
     const v=await ask({title:'Read with better voices?',message:`Bella and Bruno sound more like people than your phone’s own voice. They’re a ${Light.MB} MB download, once, and then they work offline.`,buttons:[{label:'Phone’s voice',value:'phone'},{label:'Download',value:'light',bold:true}]});
     SET.voiceAsked=1;if(v==='phone'){if(!SET.voice||/^light:/.test(SET.voice))SET.voice='phone';}else if(!/^light:/.test(SET.voice||''))SET.voice='light:0';saveSettings();start();
   }
-  function stop(){if(!on)return;run++;on=playing=false;hush();gotIt();Light.rest();forget();cur=null;list=[];light();awake(false);bar();const b=$('#aloudbar');if(b)b._k='';shown='';}
-  function pause(){if(!playing)return;run++;playing=false;hush();gotIt();Light.rest();word=-1;awake(false);bar();}
-  function play(){if(!on)return start();if(playing)return;wake();playing=true;awake(true);bar();if(list.length&&(list[at].p===R.cur||list[at].pz===R.cur||in3d()&&!sideAfter(list[at].p)))speak();else open(R.cur,1,0);clearTimeout(R.hideT);R.hideT=setTimeout(()=>{if(on&&playing&&!R.panel)setChrome(false);},2200);}
+  function stop(){if(!on)return;run++;on=playing=false;left=null;hush();gotIt();Light.rest();forget();cur=null;list=[];light();awake(false);bar();const b=$('#aloudbar');if(b)b._k='';shown='';}
+  function pause(){if(!playing)return;run++;left=cur&&word>0&&cur.at[word]?{text:cur.text,ch:cur.at[word]}:null;playing=false;hush();gotIt();Light.rest();word=-1;awake(false);bar();}
+  function play(){if(!on)return start();if(playing)return;wake();said.clear();playing=true;awake(true);bar();if(list.length&&(list[at].p===R.cur||list[at].pz===R.cur||in3d()&&!sideAfter(list[at].p)))speak();else open(R.cur,1,0);clearTimeout(R.hideT);R.hideT=setTimeout(()=>{if(on&&playing&&!R.panel)setChrome(false);},2200);}
   function skip(d){
-    if(!on)return;hush();run++;wakeSoon();const n=at+d;
+    if(!on)return;hush();run++;left=null;wakeSoon();const n=at+d;
     if(n>=0&&n<list.length){at=n;const p=list[at].p;if(p!==R.cur)turnTo(p);if(playing)speak();else{cur=list[at];word=-1;light();reveal(cur);}}
     else if(d>0)open(page+1,1,0);else if(page>0)open(page-1,-1,-1);else{at=0;if(playing)speak();}
   }
@@ -225,10 +232,15 @@ const Aloud=(()=>{
     const m=openMenu(b,[...light,...v.map(x=>({label:niceName(x)+(place(x)?' · '+place(x):''),checked:!!now&&x.voiceURI===now.voiceURI,on:pick(x.voiceURI)})),!all&&voices(true).length>v.length&&'sep',!all&&voices(true).length>v.length&&{label:'Other languages…',checked:false,on:()=>{more=true;setTimeout(()=>voiceMenu(b,true),0);}}],{title:light.length?'':v.length?'Voice':'No voices found on this phone',onClose:()=>{if(!more)R.panel=false;wakeSoon();}});
     m.el.querySelector('.ck svg')?.closest('.mi')?.scrollIntoView({block:'center'});
   }
+  for(const e of ['pointerdown','pointerup','pointercancel','touchend','wheel','keydown'])addEventListener(e,()=>{hand=performance.now();said.clear();},{capture:true,passive:true});
+  // (scrolling down) the sentence is still on the screen
+  function inSight(k){if(in3d()||!SET.vertical||!R.pgs[k.p])return false;const w=k.ws[k.ws.length-1],pg=R.pgs[w.p];if(!pg)return false;const r=pg.getBoundingClientRect(),c=cropOf(w.p)||WHOLE,y=r.top+(w.y-c.y)/c.h*r.height;return y>SA.top&&y<innerHeight-30;}
   // you turned the page yourself: carry on from there
   let moveT=0;
   function moved(){
     if(!on||!R.open)return;const k=list[at];if(k&&(R.cur===k.p||R.cur===k.pz)||performance.now()-mine<1700)return;
+    // only if it really was you: a slow page turn of its own, or the page under the one being read, used to look like one and start the page over
+    if(performance.now()-hand>6000||k&&inSight(k))return;
     clearTimeout(moveT);moveT=setTimeout(()=>{const k=list[at];if(!on||!R.open||k&&(R.cur===k.p||R.cur===k.pz))return;if(in3d()&&k&&!sideAfter(k.p))return;hush();run++;forget();list=[];cur=null;light();open(R.cur,1,0);},playing?650:250);
   }
   // the text was laid out again (a new size): find the same sentence

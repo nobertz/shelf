@@ -23,6 +23,7 @@ def red(t,x,y,w,rot=0,size=15.5,al='left'): return f'<p class="red abs" style="l
 def arrow(x,y,d,w=60,h=40): return f'<svg class="ink" style="left:{x}pt;top:{y}pt" width="{w}pt" height="{h}pt" viewBox="0 0 {w} {h}"><path d="{d}"/></svg>'
 def img(n,w,st=''): return f'<img class="img" src="img/{n}.jpg" style="width:{w}pt;{st}">'
 P=[]
+MORE_ROOMS=False   # the City and the Bay Window (MORE_SCENES in index.html)
 def page(title,body): P.append((title,body))
 page('Cover',f'''<div class="abs" style="inset:0;background:#17402f"></div><div class="abs" style="inset:0 auto 0 0;width:17pt;background:linear-gradient(90deg,#0c241a,#1c4c38 70%,#0f2f22)"></div><div class="abs" style="left:32pt;right:18pt;top:20pt;bottom:20pt;border:1.6pt solid #d9ab52"></div><div class="abs" style="left:37pt;right:23pt;top:25pt;bottom:25pt;border:.6pt solid #d9ab52"></div>
 <div class="abs" style="left:62pt;right:48pt;top:70pt;height:330pt;background:#f5ecd6;border:1pt solid #b98a36"></div>
@@ -42,7 +43,7 @@ page('Where everything is',f'''<h2>Where everything is</h2><p>There’s one big 
 page('Getting books',f'''<h2>Getting books</h2><p><b>Free Books</b>, at my desk, has a hundred classics. Pick one, press Check Out, and it’s yours to keep.</p>{img('free',206)}
 <p><b>New Book</b>, or the <b>+</b> on the Shelf, fetches your own files: PDF, EPUB, Kindle, Word, text and comics. A zip full of books works too.</p><p>Books with copy protection, like most from the Kindle shop, can’t be opened here.</p>
 {red('Start with<br>something<br>spooky',9,150,66,-9,15)}''')
-page('Taking a book down',f'''<h2>Taking a book down</h2><div class="row"><div style="flex:1.05"><p>Tap a book and it floats off the shelf.</p><ul><li>The <b>star</b> puts it on your Want to Read list.</li><li><b>Add to Collection</b> sorts it.</li><li>The <b>three dots</b> have everything else: its cover, its title, sharing, starting again.</li></ul><p>Press <b>Start Reading</b> and choose where to sit: the plain page, by the fire, in the window seat, in the park and so on.</p><p>Tap beside the book to put it back.</p></div><div style="flex:.95">{img('book',142,'margin:2pt 0 0')}</div></div>
+page('Taking a book down',f'''<h2>Taking a book down</h2><div class="row"><div style="flex:1.05"><p>Tap a book and it floats off the shelf.</p><ul><li>The <b>star</b> puts it on your Want to Read list.</li><li><b>Add to Collection</b> sorts it.</li><li>The <b>three dots</b> have everything else: its cover, its title, sharing, starting again.</li></ul><p>Press <b>Start Reading</b> and choose where to sit: the plain page, by the fire, in the garden or in the park.</p><p>Tap beside the book to put it back.</p></div><div style="flex:.95">{img('book',142,'margin:2pt 0 0')}</div></div>
 {red('Poke it. It spins.<br>Keep poking.',198,348,140,-5,18)}{arrow(240,302,'M22 44 C10 32 10 18 22 4 M12 12 L22 3 L30 13',44,46)}
 {red('Or skip the reading and just THROW it.<br>Flick it up off the shelf.',26,482,308,-2,17,'center')}''')
 page('Turning pages',f'''<h2>Reading</h2><p>Tap the middle of the page to bring the buttons back, and again to hide them.</p>{img('top',292,'margin:8pt 0 10pt')}
@@ -57,7 +58,7 @@ page('Being read to',f'''<h2>Being read to</h2><p>Tap the <b>headphones</b>. The
 page('Writing in books',f'''<h2>Writing in books</h2><div class="row"><div style="flex:1.05"><p>I don’t approve. But if you must, tap the <b>pen</b>.</p><p><b>Draw</b> gives you a pen, a marker and an eraser.</p><p><b>Highlight</b>: drag across the words.</p><p><b>Note</b>: tap the page to stick a small note at the edge. Tap the note to read it.</p><p>On the plain page you can also hold a finger on the words to highlight them, and notes are in the same tray as the pens.</p></div><div style="flex:.95">{img('marks',140,'margin:2pt 0 0')}</div></div>
 <p style="margin-top:8pt">Everything is kept, and listed under Contents.</p>{red('Draw a moustache on somebody.',30,462,300,-3,19,'center')}
 {arrow(140,496,'M4 14 C14 2 26 2 38 12 C50 2 62 2 74 14 C62 24 48 22 38 14 C28 22 14 24 4 14',80,28)}''')
-page('Five places to read',f'''<h2>Five places to read</h2><p>Choose one when you start a book, or in AA.</p><div class="row" style="gap:5pt">{img('fire',55,'margin:4pt 0')}{img('rain',55,'margin:4pt 0')}{img('park',55,'margin:4pt 0')}{img('city',55,'margin:4pt 0')}{img('yard',55,'margin:4pt 0')}</div>
+page('Places to read',f'''<h2>{"Five" if MORE_ROOMS else "Three"} places to read</h2><p>Choose one when you start a book, or in AA.</p><div class="row" style="gap:5pt">{"".join(img(n,55 if MORE_ROOMS else 92,'margin:4pt 0') for n in (['fire','rain','park']+(['city','yard'] if MORE_ROOMS else [])))}</div>
 <ul style="margin-top:6pt"><li><b>Lean in</b>: tap the page, or pinch to zoom. Slide the page about with a finger.</li><li><b>Sit back</b>: swipe down quickly, or tap above the page.</li><li><b>Shut the book</b>: pinch it closed while you’re sitting back.</li><li><b>Open it</b>: tap it.</li></ul>
 <p>They’re there to keep you company. They’ll wait quietly until you want something to do.</p>{red('Shut the book FIRST. Then the fun starts.<br>Next page. Quick.',26,468,308,-2,17.5,'center')}{arrow(258,506,'M2 20 C20 26 36 22 52 8 M40 6 L53 7 L50 20',60,30)}''')
 page('Tearing',f'''<h2>{strike('Please don’t tear')} the pages</h2><p>Paper is delicate. A page that is held down firmly for a moment and then pulled will come away, so do be careful.</p>
@@ -77,11 +78,11 @@ page('The dog',f'''<h2>The dog</h2><p>There’s a Scottie in the park. He’s fr
 {red('He also EATS BOOKS.',26,334,308,-2,25,'center')}
 <div class="red" style="position:absolute;left:44pt;top:378pt;width:276pt;font-size:17.5pt;line-height:1.16"><p style="margin:0 0 7pt">Shut the book and throw it. He’ll fetch it, then chew it.</p><p style="margin:0 0 7pt">Tap to whistle. Sometimes he pretends he didn’t hear.</p><p style="margin:0">Wait long enough and there’s no book left.</p></div>
 <p class="abs" style="left:32pt;bottom:26pt;font-style:italic">We’ve spoken about this.</p>''')
-page('The street',f'''<h2>Road safety</h2><p>There’s a nice view from the front steps in the evening. Mind the traffic. Hold on to your book.</p>{img('crash',184)}
+if MORE_ROOMS: page('The street',f'''<h2>Road safety</h2><p>There’s a nice view from the front steps in the evening. Mind the traffic. Hold on to your book.</p>{img('crash',184)}
 {red('Shut it. Throw it at the STREET.',26,322,308,-2,20,'center')}
 <div class="red" style="position:absolute;left:40pt;top:356pt;width:284pt;font-size:17pt;line-height:1.14"><p style="margin:0 0 6pt">Bikes: get it in the spokes. Cars: windshield. People: hats come off.</p><p style="margin:0 0 6pt">Leave it in the road and it gets run over till it’s FLAT and BLACK. Tap it to get it back.</p><p style="margin:0">If somebody walks off with it, shout.</p></div>
 <p class="abs" style="left:32pt;bottom:26pt;font-style:italic">I can mend flat. I’ve got a bicycle pump.</p>''')
-page('The window seat',f'''<h2>The window seat</h2><p>It’s always autumn in the bay window. Slide the window up for some air. The cat likes to be stroked.</p>{img('rake',178)}
+if MORE_ROOMS: page('The window seat',f'''<h2>The window seat</h2><p>It’s always autumn in the bay window. Slide the window up for some air. The cat likes to be stroked.</p>{img('rake',178)}
 {red('Open it. Shut the book. THROW.',26,314,308,-2,20,'center')}
 <div class="red" style="position:absolute;left:40pt;top:347pt;width:284pt;font-size:16.5pt;line-height:1.13"><p style="margin:0 0 6pt">He’s spent all day on those leaves. Aim for the middle. The pumpkins on his steps are good too.</p><p style="margin:0 0 6pt">Annoy him three times and see what he fetches.</p><p style="margin:0">Lift the book slowly and let go: it stays on the sill. Now watch the cat.</p></div>
 <p class="abs" style="left:32pt;bottom:26pt;font-style:italic">I keep finding seeds in the bindings.</p>''')

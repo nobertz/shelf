@@ -120,6 +120,9 @@ Tap a book and pick **Fireplace** (or, in a book, **Aa → Scene → Fireplace**
 
 ## Bay Window
 
+*Put away for the first release: set `MORE_SCENES` in `index.html` to bring it back.*
+
+
 **Aa → Scene → Bay Window** is a cushioned window seat upstairs on a warm autumn afternoon, with a cat asleep beside you. Stroke her with a finger and she purrs. Outside, the road goes off to the left, and straight ahead the neighbor is raking the leaves from his maple. Slide the window up, shut your book and flick it at his leaves, his pumpkins or him. He shakes his rake at you and brings it back; after three times he fetches the leaf blower. Lift the book slowly and let go and it stays on the sill, where the cat will push it out. Pumpkin and leaves stay in the book until Cornelius mends it.
 
 ## Park

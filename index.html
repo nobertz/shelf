@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=107">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=108">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -202,8 +202,8 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #scroller.paged{scrollbar-width:none}
 #scroller.paged::-webkit-scrollbar{display:none}
 @media (pointer:fine){#scroller{scrollbar-width:none}#scroller::-webkit-scrollbar{display:none}}
-#pages{transform-origin:0 0;padding:var(--st) 0 calc(var(--sb) + 40px);will-change:transform}
-.slot{position:relative;margin:0 auto 10px}
+#pages{position:relative;transform-origin:0 0;padding:0 0 calc(var(--sb) + 40px);box-sizing:content-box}
+.slot{position:absolute}
 .pg{position:relative;background:#fff;overflow:hidden;margin:0 auto}
 .pg .pnum{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;font:600 15px -apple-system,sans-serif}
 .pg.ready .pnum{display:none}
@@ -240,8 +240,8 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .textLayer mark{background:rgba(255,214,10,.55);color:transparent;border-radius:2px;padding:0}
 .textLayer mark.cur{background:rgba(255,149,0,.8)}
 #scroller.paged{overflow-y:hidden;scroll-snap-type:x mandatory}
-#scroller.paged #pages{display:flex;height:100%;padding:0;width:max-content!important}
-#scroller.paged .slot{flex:none;height:100%;margin:0;scroll-snap-align:start;scroll-snap-stop:always;display:flex;overflow:auto;padding:calc(var(--st) + 6px) 0 calc(var(--sb) + 6px);scrollbar-width:none}
+#scroller.paged #pages{height:100%;padding:0!important}
+#scroller.paged .slot{box-sizing:border-box;top:0;height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;overflow:auto;padding:calc(var(--st) + 6px) 0 calc(var(--sb) + 6px);scrollbar-width:none}
 #scroller.paged .slot::-webkit-scrollbar{display:none}
 #scroller.paged .pg{margin:auto;flex:none}
 #reader.th-sepia .pc{filter:sepia(.5) brightness(.96) contrast(.97)}
@@ -301,7 +301,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .rs-item b{color:#fff;background:rgba(255,214,10,.3);font-weight:600;border-radius:2px}
 .endcard{margin:26px auto 10px;padding:26px 20px 30px;text-align:center;color:var(--sub);font-size:16px;box-sizing:border-box}
 .endcard b{display:block;color:#fff;font:700 26px/1.2 var(--serif);margin-bottom:6px}.endcard .pbtn{margin-top:16px}.endcard .done{display:inline-flex;align-items:center;gap:6px;margin-top:16px;color:var(--green);font-weight:600}.endcard .done svg{width:20px;height:20px}
-#scroller.paged .endcard{flex:none;margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start;scroll-snap-stop:always}
+#scroller.paged .endcard{position:absolute;top:0;margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start;scroll-snap-stop:always}
 #marks{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply;opacity:.6}
 #reader [data-r=mark]{display:none}#reader.scene [data-r=mark]{display:grid}#reader [data-r=mark].on{color:var(--accent)}
 .markbar{padding:0 4px;gap:0;font-size:15px;white-space:nowrap}
@@ -362,7 +362,7 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 #reader.marking .markbar.tray{bottom:var(--sb);height:74px;overflow:hidden;border-radius:0}
 #reader.marking .markbar,#reader.marking #selbar{box-sizing:border-box;background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .bkup p{margin:0 0 10px;line-height:1.45}.bkup .s{color:var(--sub);font-size:15px}.bkup h3{margin:26px 0 4px;font-size:17px}.bkup .sbtn.go{background:var(--accent);color:#000;font-weight:700}.bkup .sbtn:disabled{opacity:.4}
-.d-row.stack{display:block}.d-row.stack .seg{display:flex;margin-top:9px}.d-row.stack .seg button{flex:1 1 auto;padding:6px 4px;white-space:nowrap}.d-row.stack .seg.six{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.d-row.stack{display:block}.d-row.stack .seg{display:flex;margin-top:9px}.d-row.stack .seg button{flex:1 1 auto;padding:6px 4px;white-space:nowrap}.d-row.stack .seg.six{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.d-row.stack .seg.four{display:grid;grid-template-columns:repeat(2,1fr);gap:2px}
 .finbar{bottom:calc(var(--sb) + 70px)}
 .finbar span{font-size:15px;padding:0 6px;white-space:nowrap}
 .finbar{width:max-content}.finbar .pbtn{padding:8px 14px;font-size:14px;white-space:nowrap}
@@ -467,6 +467,7 @@ body.opening3d #view,body.opening3d #tabbar{opacity:0;transition:opacity .35s;po
 .pk-theme svg{width:19px;height:19px}
 .pk-b{margin:2px 0 12px 50px;color:var(--ink2);font:italic 500 15px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pk-g{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:14px;max-width:620px;max-height:680px;width:100%;margin:0 auto}
+.pk-g.four{grid-template-rows:repeat(2,1fr);max-height:560px}
 .sct{position:relative;border-radius:24px;overflow:hidden;background:#2a180c center/cover no-repeat;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 0 1px rgba(240,196,106,.28);transition:transform .15s}
 [data-sc=rain].sct{background-position:12% 50%}[data-sc=park].sct{background-position:82% 50%}
 .sct:active{transform:scale(.97)}
@@ -733,19 +734,19 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=107"></script>
-<script src="voice.js?v=107"></script>
-<script src="books.js?v=107"></script>
-<script src="stats.js?v=107"></script>
-<script src="repair.js?v=107"></script>
-<script src="arrange.js?v=107"></script>
-<script src="margins.js?v=107"></script>
-<script src="marks.js?v=107"></script>
-<script src="light.js?v=107"></script>
-<script src="aloud.js?v=107"></script>
-<script src="library.js?v=107"></script>
-<script src="backup.js?v=107"></script>
-<script src="lib3d.js?v=107" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=108"></script>
+<script src="voice.js?v=108"></script>
+<script src="books.js?v=108"></script>
+<script src="stats.js?v=108"></script>
+<script src="repair.js?v=108"></script>
+<script src="arrange.js?v=108"></script>
+<script src="margins.js?v=108"></script>
+<script src="marks.js?v=108"></script>
+<script src="light.js?v=108"></script>
+<script src="aloud.js?v=108"></script>
+<script src="library.js?v=108"></script>
+<script src="backup.js?v=108"></script>
+<script src="lib3d.js?v=108" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -865,7 +866,7 @@ const DB={db:null,mem:null,
       });
   },
   kp(s){return s==='kv'?'k':'id';},
-  once(s,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(s,mode);const r=fn(t.objectStore(s));t.oncomplete=()=>res(r?r.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});},
+  once(s,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(s,mode);let why=null;const no=()=>rej(t.error||why||new Error('storage'));const r=fn(t.objectStore(s));t.oncomplete=()=>res(r?r.result:undefined);t.onerror=e=>{why=e.target&&e.target.error||why;no();};t.onabort=()=>no();});},
   // iPhones drop the connection to the storage when the app has been in the background. Connect again, and try once more
   again:null,
   async req(s,mode,fn){
@@ -875,7 +876,9 @@ const DB={db:null,mem:null,
       this.again=this.again||this.connect().finally(()=>{this.again=null;});await this.again;return this.once(s,mode,fn);
     }
   },
-  async get(s,k){if(this.mem)return this.mem[s].get(k);return this.req(s,'readonly',o=>o.get(k));},
+  async get(s,k){if(this.mem)return this.mem[s].get(k);const r=await this.req(s,'readonly',o=>o.get(k));if(r&&s==='files'&&!r.blob&&r.buf)r.blob=new Blob([r.buf],{type:r.type||''});return r;},
+  // the book's file. Some phones (and private tabs) won't keep a file as a file, so then it's kept as plain bytes
+  async putFile(id,blob){try{await this.put('files',{id,blob});}catch(e){if(e&&e.name==='QuotaExceededError')throw e;await this.put('files',{id,buf:await blob.arrayBuffer(),type:blob.type});}},
   async all(s){if(this.mem)return[...this.mem[s].values()];return this.req(s,'readonly',o=>o.getAll());},
   async put(s,v){if(this.mem){this.mem[s].set(v[this.kp(s)],v);return;}return this.req(s,'readwrite',o=>{o.put(v);});},
   async putAll(s,l){if(!l.length)return;if(this.mem){for(const v of l)this.mem[s].set(v[this.kp(s)],v);return;}return this.req(s,'readwrite',o=>{for(const v of l)o.put(v);});},
@@ -884,7 +887,7 @@ const DB={db:null,mem:null,
 };
 const DEF={rfs:1,rfont:'serif',sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library',scene:'',sceneSound:true};
 let SET={...DEF};
-async function loadSettings(){try{const r=await DB.get('kv','settings');if(r)SET={...DEF,...r.v};}catch(e){}}
+async function loadSettings(){try{const r=await DB.get('kv','settings');if(r)SET={...DEF,...r.v};}catch(e){}if(!hasScene(SET.scene||''))SET.scene='';}
 function saveSettings(){DB.put('kv',{k:'settings',v:SET}).catch(()=>{});}
 
 let BOOKS=[],COLLS=[];
@@ -988,8 +991,9 @@ function cleanTitle(t,fname){
 /* books: PDFs go through pdf.js; EPUB, text, Markdown, HTML and comics through books.js, which hands back a pdf.js-like document */
 const bookFmt=b=>(b&&b.fmt)||'pdf';
 const FMT_NAME={pdf:'PDF',epub:'EPUB',txt:'text file',md:'Markdown file',html:'web page',cbz:'comic',cbr:'comic',cbt:'comic',mobi:'Kindle book',docx:'Word document',odt:'document',rtf:'document',fb2:'FictionBook'};
-const openErr=(e,fname)=>e&&e.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':`Couldn’t open this ${fname}`;
-const importErr=(e,name)=>e&&e.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:e&&e.empty?`There’s nothing to read in ${name}`:e&&e.offline?'Free books need the internet to download. Try again when you’re connected':e&&e.pass?`${name} is locked with a password`:e&&e.backup?`${name} is a backup. Bring it back from Storage & Backup`:e&&e.name==='QuotaExceededError'?`There isn’t enough space on your phone for ${name}`:`Couldn’t import ${name}`;
+const why=e=>{if(!e)return{};const n=e.name;return{drm:!!e.drm,pass:!!e.pass||n==='PasswordException',broken:!!e.broken||n==='InvalidPDFException'||n==='MissingPDFException',empty:!!e.empty,offline:!!e.offline,backup:!!e.backup,full:n==='QuotaExceededError'};};
+const openErr=(e,fname)=>{const w=why(e);return w.drm?'This book is copy-protected (DRM), so Bad Books can’t open it':w.pass?`This ${fname} is locked with a password`:w.broken?`This ${fname} looks damaged. Try getting it again`:`Couldn’t open this ${fname}`;};
+const importErr=(e,name)=>{const w=why(e);return w.drm?`“${name}” is copy-protected (DRM), so Bad Books can’t open it`:w.empty?`There’s nothing to read in ${name}`:w.offline?'Free books need the internet to download. Try again when you’re connected':w.pass?`${name} is locked with a password`:w.backup?`${name} is a backup. Bring it back from Storage & Backup`:w.full?`There isn’t enough space on your phone for ${name}`:w.broken?`${name} looks damaged or only partly downloaded. Try getting it again`:`Couldn’t import ${name}`;};
 const readOpts=b=>({size:SET.rfs||1,font:SET.rfont||'serif',lh:SET.rlh||1.42,mg:SET.rmg||1,name:b&&b.fileName});
 async function openDocument(buf,fmt,opt){
   if(fmt==='pdf'){const lib=await ensurePdfjs();return lib.getDocument(docOpts(buf)).promise;}
@@ -1012,7 +1016,7 @@ async function importFiles(files,{quiet=false,step=null}={}){
   if(!files.length){if(!quiet)toast('Choose books: PDF, EPUB, Kindle (MOBI/AZW3), Word, text or comics');return out;}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const t=quiet?{set(){},close(){}}:toast('Importing…',{sticky:true});let added=0,dup=0,relinked=0;
-  const flop=async(e,name)=>{console.error(e);out.bad.push({name,drm:!!(e&&e.drm),empty:!!(e&&e.empty),pass:!!(e&&e.pass),offline:!!(e&&e.offline),backup:!!(e&&e.backup),full:!!(e&&e.name==='QuotaExceededError')});if(quiet)return;toast(importErr(e,name));await new Promise(r=>setTimeout(r,1500));};
+  const flop=async(e,name)=>{console.error(e);out.bad.push({name,...why(e)});if(quiet)return;toast(importErr(e,name));await new Promise(r=>setTimeout(r,1500));};
   // zips and other archives first: a folder of books counts as that many files
   if(files.some(f=>Books.packed(f.name,f.type))){t.set('Unpacking…');const all=[];for(const f of files){try{all.push(...await Books.unbox(f));}catch(e){await flop(e,f.name);}}files=all;}
   for(let n=0;n<files.length;n++){
@@ -1035,7 +1039,7 @@ async function importFiles(files,{quiet=false,step=null}={}){
         if(doc.key)b.lay=doc.key;
         added++;
       }
-      await DB.put('files',{id,blob});await DB.put('books',b);
+      await DB.putFile(id,blob);await DB.put('books',b);
       const i=BOOKS.findIndex(x=>x.id===id);if(i>=0)BOOKS[i]=b;else BOOKS.push(b);
       (ex?out.back:out.added).push(id);doc.destroy();
     }catch(e){await flop(e,f.name);}
@@ -1566,14 +1570,18 @@ function putBack(now,keep){
 addEventListener('resize',()=>setTimeout(()=>{if($('#upb:not(.out):not(.flat)'))Lib3D.showAt(upRect());},80));
 
 /* ===== scene picker ===== */
-const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park'],['city','City'],['yard','Bay Window']];
+/* (v108, user) The City and the Bay Window are finished but put away for the first release. To bring them back: set MORE_SCENES to
+   true, add their two pictures to CORE in sw.js, and build the guide again (MORE_ROOMS in tools/guide/guide.py). Nothing else was
+   removed: books they damaged still show it, and Cornelius still mends it. */
+var MORE_SCENES=false;
+const SCENES=[['','Normal'],['fire','Fireplace'],['rain','Zen Garden'],['park','Park'],...(MORE_SCENES?[['city','City'],['yard','Bay Window']]:[])],hasScene=k=>SCENES.some(s=>s[0]===k);
 function pickScene(id,card){
   const b=book(id);if(!b||R.open||$('#picker:not(.out)')||document.body.classList.contains('opening3d'))return;$('#picker')?.remove();
   // nothing to choose for a copy that can't be opened, or without the 3D rooms
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=107)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}</div></section>`);
+    <div class="pk-g${SCENES.length>4?'':' four'}">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=108)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}</div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1695,7 +1703,7 @@ async function openBookNow(id,page){
   if(!rec){b.hasFile=false;await saveBook(b);render();toast(`The ${fname} is missing — tap the book to re-add it`);return;}
   if(!$('#scroller'))buildReaderDOM();
   const tok=R.tok=(R.tok||0)+1,left=()=>R.tok!==tok||!R.open;
-  Object.assign(R,{open:true,opening:false,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
+  Object.assign(R,{open:true,opening:false,book:b,doc:null,num:0,sizes:[],slots:[],pgs:[],cssW:[],cssH:[],offsets:[],cur:-1,zoom:1,vis:new Set(),rendered:new Set(),got:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),
     annots:[],thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null,inkMode:false,undo:[],ptrs:new Map(),stroke:null,pan:null,
     trim:fmt==='pdf'&&!b.tv&&b.trim||null,tv:false,pdf:null,trimSeen:new Set(),pageSize:null,words:new Map(),fit:new Map(),atEnd:false,finOff:false,hit:null,openedAt:Date.now(),chrome:true,pendingSel:null,loopRunning:false,gen:0});
   const rd=$('#reader');rd.hidden=false;rd.className='th-'+SET.theme+(rd.classList.contains('reveal')?' reveal':'')+(SET.scene?' scene':'');$('#view').hidden=true;$('#tabbar').hidden=true;closeOverlays();if(toastEl&&!toastEl._sticky)toastEl.remove();
@@ -1734,11 +1742,8 @@ async function openBookNow(id,page){
   buildPages();layout();
   const start=page!=null?clamp(page,0,R.num-1):home;
   goTo(start,page!=null||R.tv?0:(b.lastOffset||0));
-  R.io=new IntersectionObserver(es=>{for(const e of es){const i=+e.target.dataset.i;if(e.isIntersecting)R.vis.add(i);else R.vis.delete(i);}schedule();},{root:$('#scroller'),rootMargin:'100% 60%'});
-  R.slots.forEach(s=>R.io.observe(s));
   setLoading(false);buildScrubber();updateUI();
   applyDmgReader();if(SET.scene)startFireside();
-  for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
   b.lastOpenedAt=Date.now();countPages(b);saveBook(b);
   loadSizes(doc);if(!R.tv)borrowMarks(an);
   R.hideT=setTimeout(()=>{if(R.open&&!R.panel)setChrome(false);},2500);
@@ -1746,11 +1751,12 @@ async function openBookNow(id,page){
 // every page's real size, checked once per book (b.psz keeps the ones that differ). It only lays the book out again right away for a page near the one you're on;
 // the rest wait (at most every 3 s), because laying out 1,300 pages 45 times made big books crawl
 async function loadSizes(doc){
-  const b=R.book,keep=!R.trim&&!R.tv&&bookFmt(b)==='pdf';
+  const b=R.book,keep=!R.trim&&!R.tv&&bookFmt(b)==='pdf';if(doc.reflow)return;   // (pages we set ourselves are all one size)
   if(keep&&b.psz&&b.psz.n===R.num){   // known: just put every page back to its own size (after Trim Margins is switched off)
     const z=b.psz;let ch=false;
     for(let i=0;i<R.num;i++){const v=z.x[i]||z.d,s=R.sizes[i];if(Math.abs(v[0]-s.w)>1||Math.abs(v[1]-s.h)>1){R.sizes[i]={w:v[0],h:v[1]};ch=true;}}
     if(ch)relayout();return;}
+  if(doc.measure)try{await doc.measure(()=>doc===R.doc);}catch(e){}if(doc!==R.doc)return;
   let far=false,at=performance.now();const x={},s0=R.sizes[0];
   if(keep&&(Math.abs(s0.w-R.pageSize.w)>1||Math.abs(s0.h-R.pageSize.h)>1))x[0]=[s0.w,s0.h];
   for(let i=1;i<R.num;i++){
@@ -1763,15 +1769,39 @@ async function loadSizes(doc){
   if(far)relayout();
   if(keep&&doc===R.doc&&R.book===b&&Object.keys(x).length<=R.num/2){b.psz={n:R.num,d:[R.pageSize.w,R.pageSize.h],x};saveBook(b);}
 }
+/* Only the pages near you exist on the screen (v108). Every page used to have its own box, with its own scroller: a long book in big
+   text is 18,000 pages, and building them all took more memory than an iPhone gives an app, so it shut the book (and the app) down.
+   Pages sit at worked-out places, so the scrolling, the page you're on and the scrubber don't notice. `fill` adds the ones you're
+   getting close to and takes away the ones you've left. */
+const NEAR=5,FAR=8;
 function buildPages(){
-  const frag=document.createDocumentFragment();R.slots=[];R.pgs=[];
-  for(let i=0;i<R.num;i++){
-    const slot=document.createElement('div');slot.className='slot';slot.dataset.i=i;
-    const pg=document.createElement('div');pg.className='pg';pg.dataset.p=i;pg.innerHTML=`<div class="hl"></div><div class="pnum">${i+1}</div>`;
-    slot.append(pg);frag.append(slot);R.slots.push(slot);R.pgs.push(pg);
-  }
-  frag.append(el('<div class="endcard"></div>'));
-  $('#pages').append(frag);drawEnd();
+  R.slots=[];R.pgs=[];R.vis=new Set();R.got=new Set();
+  const pe=$('#pages');pe.innerHTML='';pe.append(el('<div class="endcard"></div>'));drawEnd();
+}
+function makePage(i){
+  const slot=document.createElement('div'),pg=document.createElement('div');slot.className='slot';slot.dataset.i=i;
+  pg.className='pg';pg.dataset.p=i;pg.innerHTML=`<div class="hl"></div><div class="pnum">${i+1}</div>`;slot.append(pg);
+  R.slots[i]=slot;R.pgs[i]=pg;R.got.add(i);placePage(i);$('#pages').append(slot);drawHL(i);drawRibbon(i);
+  if(!SET.vertical&&R.zoom>1.01&&R.slotF)applySlotFrac(i,R.slotF);
+}
+function dropPage(i){const t=R.tasks.get(i);if(t)try{t.cancel();}catch(e){}unrender(i);const s=R.slots[i];if(s)s.remove();delete R.slots[i];delete R.pgs[i];R.got.delete(i);R.vis.delete(i);}
+function placePage(i){
+  const slot=R.slots[i],pg=R.pgs[i],vert=SET.vertical,cw=R.cssW[i],ch=R.cssH[i],S=slot.style;
+  pg.style.width=cw+'px';pg.style.height=ch+'px';pg.style.setProperty('--scale-factor',String(cw/R.sizes[i].w));
+  if(vert){S.width=cw+'px';S.height=ch+'px';S.top=R.offsets[i]+'px';S.left=Math.max(0,(R.W*R.zoom-cw)/2)+'px';}else{S.width=R.W+'px';S.height=S.top='';S.left=i*R.W+'px';}
+  if(R.trim||pg._cut){placeWhole(pg.querySelector('.hl'),i);pg._cut=!!R.trim;}
+}
+const pageFrom=y=>{let lo=0,hi=R.num-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R.offsets[m]<=y)lo=m;else hi=m-1;}return lo;};
+// `to`: a page about to be jumped to, which has to be there before the scroller can stop at it
+function fill(to){
+  if(!R.open||!R.num||!R.cssW.length)return;const sc=$('#scroller');let a,b;
+  if(SET.vertical){const y=to!=null?R.offsets[to]:sc.scrollTop,h=R.H||1;a=pageFrom(y-h*.9);b=pageFrom(y+h*1.9);}
+  else{const p=to!=null?to:clamp(Math.round(sc.scrollLeft/(R.W||1)),0,R.num-1);a=p-1;b=p+2;}
+  a=clamp(a,0,R.num-1);b=clamp(b,0,R.num-1);R.vis=new Set();for(let i=a;i<=b;i++)R.vis.add(i);
+  let need=false;for(let i=Math.max(0,a-2);i<=Math.min(R.num-1,b+2);i++)if(!R.slots[i]){need=true;break;}
+  if(!need)return;
+  for(let i=Math.max(0,a-NEAR);i<=Math.min(R.num-1,b+NEAR);i++)if(!R.slots[i])makePage(i);
+  if(to==null)for(const i of [...R.got])if(i<a-FAR||i>b+FAR)dropPage(i);
 }
 // after the last page, so it never covers the words
 function drawEnd(){const c=$('#pages .endcard');if(c)c.innerHTML=`<b>The End</b>You’ve reached the end of “${esc(R.book.title)}”.<br>${R.book.finished?`<span class="done">${I.checkc}Finished</span>`:'<button class="pbtn" data-r="finyes">Mark as Finished</button>'}`;}
@@ -1782,22 +1812,19 @@ function layout(){
   sc.classList.toggle('paged',!vert);
   const W=sc.clientWidth,H=sc.clientHeight;R.W=W;R.H=H;
   const avH=H-SA.top-SA.bottom-12;
-  pe.style.width=vert?(W*R.zoom)+'px':'';
+  let y=SA.top;R.offsets=[];
   for(let i=0;i<R.num;i++){
     const {w,h}=R.sizes[i];let cw,ch;
-    if(vert){cw=W*R.zoom;ch=cw*h/w;}else{const f=Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
-    const pg=R.pgs[i],slot=R.slots[i];
-    pg.style.width=cw+'px';pg.style.height=ch+'px';pg.style.setProperty('--scale-factor',String(cw/w));
-    if(vert){slot.style.width=cw+'px';slot.style.height=ch+'px';}else{slot.style.width=W+'px';slot.style.height='';}
+    if(vert){cw=W*R.zoom;ch=cw*h/w;R.offsets.push(y);y+=ch+10;}else{const f=Math.min(W/w,avH/h);cw=w*f*R.zoom;ch=h*f*R.zoom;}
     if(R.cssW[i]&&Math.abs(R.cssW[i]-cw)>.5&&R.rendered.has(i))R.dirty.add(i);
-    if(R.trim||pg._cut){placeWhole(pg.querySelector('.hl'),i);pg._cut=!!R.trim;}
     R.cssW[i]=cw;R.cssH[i]=ch;
   }
-  const ec=$('.endcard',pe);if(ec)ec.style.width=W+'px';
-  R.offsets=vert?R.slots.map(s=>s.offsetTop):[];
+  pe.style.width=(vert?W*R.zoom:(R.num+1)*W)+'px';pe.style.paddingTop=vert?y+'px':'';
+  for(const i of R.got)placePage(i);
+  const ec=$('.endcard',pe);if(ec){ec.style.width=W+'px';ec.style.left=vert?'':R.num*W+'px';}
   R.gen++;
   for(const i of R.rendered)if(!R.dirty.has(i))sizeInk(i);
-  schedule();
+  fill();schedule();
 }
 function getPos(){
   const sc=$('#scroller');const p=Math.max(0,R.cur);
@@ -1814,10 +1841,11 @@ function syncNeighbors(){
   if(R.slotF)for(const i of [R.cur-1,R.cur+1])applySlotFrac(i,R.slotF);
 }
 function goTo(p,f=0,smooth=false){
-  p=clamp(p|0,0,R.num-1);const sc=$('#scroller');
+  p=clamp(p|0,0,R.num-1);const sc=$('#scroller');fill(p);
   if(!SET.vertical&&R.zoom>1.01&&R.slots[R.cur]){const fr=slotFrac(R.slots[R.cur]);for(const i of [p-1,p,p+1])applySlotFrac(i,fr);}
   if(SET.vertical){sc.scrollTo({top:R.offsets[p]-SA.top+f*R.cssH[p],behavior:smooth?'smooth':'auto'});R.sent=smooth?null:{y:sc.scrollTop,p};}
   else sc.scrollTo({left:p*R.W,behavior:smooth?'smooth':'auto'});
+  if(!smooth)fill();
   if(!smooth&&p!==R.cur){R.cur=p;onPageChange();}
   schedule();
 }
@@ -1828,13 +1856,13 @@ function turn(d){
   goTo(R.cur+d,0,!SET.vertical);
 }
 function onScroll(){
-  if(!R.open)return;Stats.touch();const sc=$('#scroller');let p;
-  if(SET.vertical){const y=sc.scrollTop+R.H*.4;let lo=0,hi=R.num-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R.offsets[m]<=y)lo=m;else hi=m-1;}p=lo;
+  if(!R.open)return;R.movedAt=performance.now();Stats.touch();fill();const sc=$('#scroller');let p;
+  if(SET.vertical){p=pageFrom(sc.scrollTop+R.H*.4);
     // near the end there may be no more room to scroll: the bottom is the last page (wide slides), and a page you were sent to is that page
     if(R.sent&&Math.abs(sc.scrollTop-R.sent.y)<2)p=R.sent.p;else{R.sent=null;const room=sc.scrollHeight-sc.clientHeight;if(room>4&&sc.scrollTop>=room-3)p=R.num-1;}}
   else p=Math.round(sc.scrollLeft/R.W);
   p=clamp(p,0,R.num-1);
-  if(p!==R.cur){R.cur=p;onPageChange();}
+  if(p!==R.cur){R.cur=p;onPageChange();}else schedule();
   if(R.userScroll&&!R.scrubbing&&R.chrome&&!R.panel&&!R.inkMode&&!R.searchOpen)setChrome(false);
   saveProgress();
 }
@@ -1871,15 +1899,20 @@ async function renderLoop(){
       R.loopAgain=false;
       const want=[...R.vis].sort((a,b)=>Math.abs(a-R.cur)-Math.abs(b-R.cur));
       evict();
-      const next=want.find(i=>!R.rendered.has(i)||R.dirty.has(i));
-      if(next===undefined)break;
-      await renderPage(next);
+      // (v108) what's on the screen comes first. Pages next door, and the invisible text you select from, wait until the page has
+      // stopped moving: drawing them in the middle of a swipe made it stutter
+      const todo=i=>!R.rendered.has(i)||R.dirty.has(i),next=want.find(i=>todo(i)&&onScreen(i))??want.find(todo),text=next===undefined?want.find(i=>!R.textBuilt.has(i)):undefined;
+      if(next===undefined&&text===undefined)break;
+      if((next===undefined||!onScreen(next))&&performance.now()-(R.movedAt||0)<160){await new Promise(r=>setTimeout(r,60));continue;}
+      if(next!==undefined)await renderPage(next);
+      else{const doc=R.doc,page=await doc.getPage(text+1);if(doc===R.doc)await buildText(text,page);R.textBuilt.add(text);}
     }
   }catch(e){console.warn(e);}
   finally{R.loopRunning=false;if(R.loopAgain&&R.open)schedule();}
 }
+const onScreen=i=>{const sc=$('#scroller');if(SET.vertical){const y=sc.scrollTop,t=R.offsets[i];return t<y+R.H&&t+R.cssH[i]>y;}return Math.abs(sc.scrollLeft-i*R.W)<R.W-2;};
 function evict(){
-  const keep=R.zoom>1.5?4:7;if(R.rendered.size<=keep)return;
+  const keep=R.zoom>1.5?5:7;if(R.rendered.size<=keep)return;
   const far=[...R.rendered].filter(i=>!R.vis.has(i)).sort((a,b)=>Math.abs(b-R.cur)-Math.abs(a-R.cur));
   while(R.rendered.size>keep&&far.length)unrender(far.shift());
 }
@@ -1890,7 +1923,7 @@ function unrender(i){
   R.textBuilt.delete(i);R.rendered.delete(i);R.dirty.delete(i);pg.classList.remove('ready');
 }
 async function renderPage(i){
-  const doc=R.doc;if(R.trim)await Margins.check(i);if(doc!==R.doc)return;const page=await doc.getPage(i+1);if(doc!==R.doc)return;
+  const doc=R.doc;if(R.trim)await Margins.check(i);if(doc!==R.doc||!R.pgs[i])return;const page=await doc.getPage(i+1);if(doc!==R.doc||!R.pgs[i])return;
   const cw=R.cssW[i];const vp1=page.getViewport({scale:1});const scale=cw/vp1.width;
   const dpr=Math.min(window.devicePixelRatio||1,3);let rs=scale*dpr;
   const maxPx=R.zoom>1.05?7e6:4.5e6;if(vp1.width*vp1.height*rs*rs>maxPx)rs=Math.sqrt(maxPx/(vp1.width*vp1.height));
@@ -1900,16 +1933,15 @@ async function renderPage(i){
   try{const task=page.render({canvasContext:ctx,viewport:vp});R.tasks.set(i,task);await task.promise;}
   catch(e){if(e&&e.name!=='RenderingCancelledException')console.warn('render',i,e);}
   finally{R.tasks.delete(i);}
-  if(doc!==R.doc||!R.open){c.width=c.height=0;return;}
-  const pg=R.pgs[i];const old=pg.querySelector('canvas.pc');
+  const pg=R.pgs[i];if(doc!==R.doc||!R.open||!pg){c.width=c.height=0;return;}
+  const old=pg.querySelector('canvas.pc');
   if(old){old.replaceWith(c);old.width=old.height=0;}else pg.prepend(c);
   R.rendered.add(i);if(Math.abs(R.cssW[i]-cw)<.5)R.dirty.delete(i);
   pg.classList.add('ready');
   sizeInk(i);
-  if(!R.textBuilt.has(i))buildText(i,page);
 }
 async function buildText(i,page){
-  const pg=R.pgs[i];R.textBuilt.add(i);
+  const pg=R.pgs[i];if(!pg)return;R.textBuilt.add(i);
   const tl=document.createElement('div');tl.className='textLayer';pg.append(tl);
   try{
     const sf=parseFloat(pg.style.getPropertyValue('--scale-factor'));
@@ -1994,7 +2026,7 @@ async function addAnnot(a){if(R.tv&&a.type!=='bookmark'){a.tv=true;a.pdfPage=tvT
 // (v101) a mark made in the other view (Text View or the PDF) is shown here as a copy that knows its own place there (`home`), and that's what is saved
 function putAnnot(a){const {home,...x}=a;return DB.put('annots',home?Object.assign(x,home):x);}
 async function delAnnot(a){R.annots=R.annots.filter(x=>x.id!==a.id);await DB.del('annots',a.id);}
-function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
+function nearPages(){const out=[];for(let i=Math.max(0,R.cur-3);i<=Math.min(R.num-1,R.cur+3);i++)if(R.pgs[i])out.push([i,R.pgs[i].getBoundingClientRect()]);return out;}
 function collectRects(range){
   const near=nearPages(),out=[];
   for(const r of range.getClientRects()){
@@ -2078,7 +2110,7 @@ async function toggleBookmark(p=R.cur){
 function onPageTap(e){
   if(!R.open||R.inkMode||e.target.closest('.endcard button'))return;
   if(e.target.closest('.sticky'))return;
-  if(R.noteMode){const pg=e.target.closest('.pg');if(pg){const i=R.pgs.indexOf(pg),r=pg.getBoundingClientRect();if(i>=0){const fy=(e.clientY-r.top)/r.height,fx=(e.clientX-r.left)/r.width;placeSticky(i,fx,fy);}}return;}
+  if(R.noteMode){const pg=e.target.closest('.pg');if(pg){const i=+pg.dataset.p,r=pg.getBoundingClientRect();if(i>=0){const fy=(e.clientY-r.top)/r.height,fx=(e.clientX-r.left)/r.width;placeSticky(i,fx,fy);}}return;}
   if(e.target.closest('.nbadge')){const a=R.annots.find(x=>x.id===e.target.closest('.nbadge').dataset.note);if(a)editNote(a);return;}
   const sel=getSelection();if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
   if(Date.now()<(R.noTapUntil||0))return;
@@ -2094,7 +2126,7 @@ function singleTap(x,y){
 }
 function pageAt(cx,cy){for(const [i,pr] of nearPages())if(cx>=pr.left&&cx<=pr.right&&cy>=pr.top&&cy<=pr.bottom)return{i,pr};return null;}
 function zoomTo(z,cx,cy){
-  z=clamp(z,1,5);if(Math.abs(z-R.zoom)<.01){z=R.zoom;}
+  z=clamp(z,1,SET.vertical?clamp(3e7*R.zoom/Math.max(1,R.offsets[R.num-1]||1),1,5):5);if(Math.abs(z-R.zoom)<.01){z=R.zoom;}
   const sc=$('#scroller');if(cx==null){cx=R.W/2;cy=R.H/2;}
   const hit=pageAt(cx,cy);
   const fx=hit?(cx-hit.pr.left)/hit.pr.width:.5,fy=hit?(cy-hit.pr.top)/hit.pr.height:.5,pi=hit?hit.i:R.cur;
@@ -2104,20 +2136,22 @@ function zoomTo(z,cx,cy){
   if(!SET.vertical)syncNeighbors();
   const zl=$('.zoom span');if(zl)zl.textContent=Math.round(R.zoom*100)+'%';
 }
+// what follows your fingers in a pinch: one page on its own, or the whole strip when it scrolls down
+const pinchEl=()=>!SET.vertical&&R.slots[R.cur]||$('#pages');
 function onTouchStart(e){
   R.userScroll=true;clearTimeout(R.usT);
   if(e.touches.length===2&&!R.inkMode){
-    const [a,b]=e.touches;const mx=(a.clientX+b.clientX)/2,my=(a.clientY+b.clientY)/2;const pr=$('#pages').getBoundingClientRect();
-    R.pinch={d0:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,mx,my,s:1};$('#pages').style.transformOrigin=`${mx-pr.left}px ${my-pr.top}px`;
+    const [a,b]=e.touches;const mx=(a.clientX+b.clientX)/2,my=(a.clientY+b.clientY)/2;const pe=pinchEl(),pr=pe.getBoundingClientRect();
+    R.pinch={pe,d0:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1,mx,my,s:1};pe.style.transformOrigin=`${mx-pr.left}px ${my-pr.top}px`;
   }
 }
 function onTouchMove(e){
   if(R.pinch&&e.touches.length===2){e.preventDefault();const [a,b]=e.touches;
-    const s=clamp(Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/R.pinch.d0,.6/R.zoom,5/R.zoom);R.pinch.s=s;$('#pages').style.transform=`scale(${s})`;}
+    const s=clamp(Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/R.pinch.d0,.6/R.zoom,5/R.zoom);R.pinch.s=s;R.pinch.pe.style.transform=`scale(${s})`;}
 }
 function onTouchEnd(e){
   R.usT=setTimeout(()=>R.userScroll=false,700);
-  if(R.pinch&&e.touches.length<2){const p=R.pinch;R.pinch=null;$('#pages').style.transform='';R.noTapUntil=Date.now()+350;if(Math.abs(p.s-1)>.02)zoomTo(R.zoom*p.s,p.mx,p.my);}
+  if(R.pinch&&e.touches.length<2){const p=R.pinch;R.pinch=null;p.pe.style.transform='';R.noTapUntil=Date.now()+350;if(Math.abs(p.s-1)>.02)zoomTo(R.zoom*p.s,p.mx,p.my);}
 }
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('dblclick',e=>e.preventDefault());
@@ -2190,7 +2224,7 @@ function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
-    <div class="d-row stack"><span>Scene</span><div class="seg six">${SCENES.map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
+    <div class="d-row stack"><span>Scene</span><div class="seg ${SCENES.length>4?'six':'four'}">${SCENES.map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
     ${R.doc&&R.doc.reflow?`<div class="d-row"><span>Text Size</span><div class="zoom"><button data-fs="-1" aria-label="Smaller text">A−</button><span id="fsv">${Math.round((SET.rfs||1)*100)}%</span><button data-fs="1" aria-label="Larger text">A+</button></div></div>
     <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>
@@ -2247,12 +2281,19 @@ function openContents(tab){
     const seg=`<div class="seg">${[['pages','Pages'],['contents','Contents'],['bookmarks','Bookmarks'],['notes','Notes']].map(([k,l])=>`<button class="${t===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
     if(t==='pages'){
       const bms=new Set(R.annots.filter(a=>a.type==='bookmark').map(a=>a.page));let h='';
-      for(let i=0;i<R.num;i++){const z=R.sizes[i]||R.sizes[0];const u=R.gthumbs.get(i)||R.thumbs.get(i);
-        h+=`<button class="pgc${i===R.cur?' cur':''}" data-p="${i}" data-gt="${i}" style="aspect-ratio:${z.w}/${z.h}${u?`;background-image:url(${u})`:''}" aria-label="Page ${i+1}">${bms.has(i)?'<i class="bmk"></i>':''}<span class="n">${i+1}</span></button>`;}
-      sh.body.innerHTML=seg+`<div class="pgrid">${h}</div>`;
-      gio=new IntersectionObserver(es=>{for(const e of es){const p=+e.target.dataset.gt;if(e.isIntersecting){R.gvis.add(p);reqGThumb(p);}else R.gvis.delete(p);}},{root:sh.body,rootMargin:'300px 0px'});
-      $$('.pgc',sh.body).forEach(c=>gio.observe(c));
-      sh.body.querySelector('.pgc.cur')?.scrollIntoView({block:'center'});
+      const cell=i=>{const z=R.sizes[i]||R.sizes[0],u=R.gthumbs.get(i)||R.thumbs.get(i);
+        return`<button class="pgc${i===R.cur?' cur':''}" data-p="${i}" data-gt="${i}" style="aspect-ratio:${z.w}/${z.h}${u?`;background-image:url(${u})`:''}" aria-label="Page ${i+1}">${bms.has(i)?'<i class="bmk"></i>':''}<span class="n">${i+1}</span></button>`;};
+      // (v108) sixty pages at a time, only around where you've scrolled to
+      const BIT=60,bits=Math.ceil(R.num/BIT),z0=R.pageSize||R.sizes[0];
+      for(let k=0;k<bits;k++)h+=`<div class="pgrid" data-bit="${k}"></div>`;
+      sh.body.innerHTML=seg+h;const first=sh.body.querySelector('.pgrid'),cs=first&&getComputedStyle(first),cols=cs?cs.gridTemplateColumns.split(' ').length:3,gap=cs?parseFloat(cs.rowGap)||0:0,cw=cs?parseFloat(cs.gridTemplateColumns)||100:100,pad=cs?parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom):0;
+      $$('.pgrid',sh.body).forEach((g,k)=>{const rows=Math.ceil(Math.min(BIT,R.num-k*BIT)/cols);g.style.minHeight=rows*cw*z0.h/z0.w+(rows-1)*gap+pad+'px';});
+      const put=(g,on)=>{const k=+g.dataset.bit;if(on===!!g.firstChild)return;if(on){let x='';for(let i=k*BIT;i<Math.min(R.num,k*BIT+BIT);i++)x+=cell(i);g.innerHTML=x;$$('.pgc',g).forEach(c=>gio.observe(c));}else{$$('.pgc',g).forEach(c=>{gio.unobserve(c);R.gvis.delete(+c.dataset.gt);});g.innerHTML='';}};
+      const pio=new IntersectionObserver(es=>{for(const e of es)put(e.target,e.isIntersecting);},{root:sh.body,rootMargin:'900px 0px'});
+      const see=new IntersectionObserver(es=>{for(const e of es){const p=+e.target.dataset.gt;if(e.isIntersecting){R.gvis.add(p);reqGThumb(p);}else R.gvis.delete(p);}},{root:sh.body,rootMargin:'300px 0px'});
+      gio={observe:x=>see.observe(x),unobserve:x=>see.unobserve(x),disconnect(){see.disconnect();pio.disconnect();}};
+      const mine=sh.body.querySelector(`[data-bit="${Math.floor(Math.max(0,R.cur)/BIT)}"]`);if(mine){put(mine,true);mine.querySelector('.pgc.cur')?.scrollIntoView({block:'center'});}
+      $$('.pgrid',sh.body).forEach(g=>pio.observe(g));
     }else if(t==='contents'){
       sh.body.innerHTML=seg+'<div class="empty-s">Loading…</div>';
       const o=await loadOutline();if(R.tocTab!=='contents')return;
@@ -2304,7 +2345,11 @@ async function runBookSearch(q){
   if(q.length<2){res.innerHTML=q?'<div class="rs-status">Type at least 2 letters</div>':'';res.hidden=!q;return;}
   res.innerHTML='<div class="rs-status">Searching…</div><div class="rs-list"></div>';
   const st=$('.rs-status',res),list=$('.rs-list',res),ql=q.toLowerCase();let html='';
-  for(let i=0;i<R.num;i++){
+  const whole=R.doc.reflow&&R.doc.chars?R.doc.chars():'',low=whole.toLowerCase(),quick=whole&&!whole.includes('\u00ad')&&low.length===whole.length,qq=ql.replace(/\s+/g,' ');
+  if(quick){await new Promise(r=>setTimeout(r,0));if(token!==R.searchToken||!R.open)return;
+    for(let k,from=0;(k=low.indexOf(qq,from))!==-1;from=k+qq.length){const n=R.search.hits.length,p=R.doc.pageOf(k);R.search.hits.push({p});
+      if(n<400)html+=`<button class="rs-item" data-h="${n}"><div class="p">Page ${p+1}</div><div class="s">${k>50?'…':''}${esc(whole.slice(Math.max(0,k-50),k))}<b>${esc(whole.substr(k,qq.length))}</b>${esc(whole.slice(k+qq.length,k+qq.length+70))}…</div></button>`;}}
+  else for(let i=0;i<R.num;i++){
     if(token!==R.searchToken||!R.open)return;
     const t=await pageText(i);const tl=t.toLowerCase();let from=0,k;
     while((k=tl.indexOf(ql,from))!==-1){
@@ -2317,7 +2362,7 @@ async function runBookSearch(q){
   if(html)list.insertAdjacentHTML('beforeend',html);
   const n=R.search.hits.length;st.textContent=n?`${n} result${n>1?'s':''}${n>400?' (showing first 400)':''}`:`No results for “${q}”`;
   $('#rcount').textContent=n?`${n}`:'0';
-  for(const i of R.textBuilt){const tl=R.pgs[i].querySelector('.textLayer');if(tl)markText(tl,q);}
+  for(const i of R.textBuilt){const tl=R.pgs[i]?.querySelector('.textLayer');if(tl)markText(tl,q);}
 }
 // Every word can be its own piece of the page, so look through all of them joined up, then color the parts that match
 function markText(tl,q){
@@ -2334,10 +2379,10 @@ function jumpHit(n){
   $('#rcount').textContent=`${n+1} of ${S2.hits.length}`;
   let occ=0;for(let k=n-1;k>=0&&S2.hits[k].p===h.p;k--)occ++;R.markOcc=occ;
   goTo(h.p,0);
-  if(R.textBuilt.has(h.p)&&R.pgs[h.p].querySelector('.textLayer mark'))focusMark(h.p);else R.pendingMark=h.p;
+  if(R.textBuilt.has(h.p)&&R.pgs[h.p]?.querySelector('.textLayer mark'))focusMark(h.p);else R.pendingMark=h.p;
 }
 function focusMark(i){
-  const marks=[...R.pgs[i].querySelectorAll('.textLayer mark')];$$('#pages mark.cur').forEach(m=>m.classList.remove('cur'));
+  const marks=[...(R.pgs[i]?.querySelectorAll('.textLayer mark')||[])];$$('#pages mark.cur').forEach(m=>m.classList.remove('cur'));
   const last=marks.reduce((n,m)=>Math.max(n,+m.dataset.k),0),mine=marks.filter(m=>+m.dataset.k===Math.min(R.markOcc||0,last)),m=mine[0];if(!m)return;mine.forEach(x=>x.classList.add('cur'));
   const sc=$('#scroller'),r=m.getBoundingClientRect();
   if(SET.vertical)sc.scrollTop+=r.top-R.H*.35;else{const s=R.slots[i];s.scrollTop+=r.top-R.H*.35;}
@@ -2486,23 +2531,19 @@ async function reflowNow(){
   const b=R.book,old=R.doc,pos=getPos();
   const doc=Books.relayout(old,readOpts(b));if(doc.key===old.key){doc.destroy();return;}
   // the character at the top of the screen, so the same words stay in view
-  const p=clamp(pos.p,0,old.numPages-1),a=old.pageStart(p),z=p+1<old.numPages?old.pageStart(p+1):a,cs=a+Math.round(clamp(pos.f||0,0,1)*(z-a));
+  const p=clamp(pos.p,0,old.numPages-1),a=old.pageStart(p),z=p+1<old.numPages?old.pageStart(p+1):a,held=R.held&&R.held.p===p&&R.held.doc===old?R.held.cs:null,cs=held!=null?held:a+Math.round(clamp(pos.f||0,0,1)*(z-a));   // (several sizes in a row: the spot you started from, so it doesn't creep back)
   saveProgress.now();
   if(R.tv)await migrateTV(b,doc);else await migrateLayout(b,doc);
   for(const t of R.tasks.values())try{t.cancel();}catch(e){}
-  R.io&&R.io.disconnect();
-  const keep=$$('#pages .pg canvas');
-  Object.assign(R,{doc,num:doc.numPages,slots:[],pgs:[],cssW:[],cssH:[],offsets:[],vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),words:new Map(),fit:new Map(),
+  for(const i of [...R.got])dropPage(i);
+  Object.assign(R,{doc,num:doc.numPages,slots:[],pgs:[],got:new Set(),cssW:[],cssH:[],offsets:[],vis:new Set(),rendered:new Set(),dirty:new Set(),textBuilt:new Set(),tasks:new Map(),words:new Map(),fit:new Map(),
     thumbs:new Map(),gthumbs:new Map(),gq:[],gvis:new Set(),tq:[],tqBusy:false,textCache:[],search:null,outline:null});
   const v1=(await doc.getPage(1)).getViewport({scale:1});R.sizes=Array.from({length:R.num},()=>({w:v1.width,h:v1.height}));
   R.annots=viewAnnots(await DB.byBook('annots',b.id));
-  $('#pages').innerHTML='';keep.forEach(c=>{c.width=c.height=0;});
-  buildPages();layout();
+  buildPages();R.cur=-1;layout();
   const np=doc.pageOf(cs),ns=doc.pageStart(np),ne=np+1<doc.numPages?doc.pageStart(np+1):ns;
-  Stats.moved(np);R.cur=-1;goTo(np,SET.vertical&&ne>ns?clamp((cs-ns)/(ne-ns),0,.95):0);
-  R.slots.forEach(s=>R.io.observe(s));
+  R.held={doc,p:np,cs};Stats.moved(np);R.cur=-1;goTo(np,SET.vertical&&ne>ns?clamp((cs-ns)/(ne-ns),0,.95):0);
   buildScrubber();updateUI();applyDmgReader();
-  for(let i=0;i<R.num;i++)drawHL(i);R.annots.filter(a=>a.type==='bookmark').forEach(a=>drawRibbon(a.page));
   countPages(b);saveBook(b);
   try{old.destroy();}catch(e){}
   // the 3D rooms build their book from the page count, so rebuild it there
@@ -2601,11 +2642,11 @@ async function setTextView(on){
   await closeReader();openBook(id);
 }
 async function migrateLayout(b,doc){
-  const old=Books.relayout(doc,Books.parseKey(b.lay));
-  const mapPage=p=>doc.pageOf(old.pageStart(clamp(p|0,0,old.numPages-1)));
+  const {doc:old,to}=await Books.asBefore(doc,b.lay),there=c=>to?to(c):c;
+  const mapPage=p=>doc.pageOf(there(old.pageStart(clamp(p|0,0,old.numPages-1))));
   b.lastPage=mapPage(b.lastPage||0);b.lastOffset=0;b.progress=doc.numPages?(b.lastPage+1)/doc.numPages:0;b.pages=doc.numPages;
   for(const a of await DB.byBook('annots',b.id)){if(a.tv)continue;
-    if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(r[0],r[1]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}
+    if(a.type==='hl'&&a.rects&&a.rects.length){const r=old.rangeOfRects(a.rects);if(r){const nr=doc.rectsFor(there(r[0]),there(r[0])+r[1]-r[0]);if(nr.length){a.rects=nr;a.page=nr[0].p;}}else a.page=mapPage(a.page);}
     else a.page=mapPage(a.page);
     await DB.put('annots',a);
   }
@@ -2623,8 +2664,8 @@ async function closeReader(){
   R.tok++;saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);if(R.noteMode)toggleNotes(false);
   stopFireside();
-  R.open=false;R.io&&R.io.disconnect();for(const t of R.tasks.values())try{t.cancel();}catch(e){}
-  $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
+  R.open=false;for(const t of R.tasks.values())try{t.cancel();}catch(e){}
+  $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';R.slots=[];R.pgs=[];R.got=new Set();R.vis=new Set();R.rendered=new Set();$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
   const d=R.doc,pd=R.pdf;R.doc=null;R.pdf=null;try{d&&await d.destroy();}catch(e){}try{pd&&await pd.destroy();}catch(e){}
   R.thumbs=new Map();R.gthumbs=new Map();R.gq=[];R.textCache=[];
@@ -2661,7 +2702,7 @@ const ashesPrompt=b=>toDesk(b,'Only Ashes Left',`“${b.title}” burned to ashe
 const isEaten=b=>(b?.damage?.chew||0)>=.999;
 const eatenPrompt=b=>toDesk(b,'The Dog Ate It',`The dog ate “${b.title}”, so there's nothing left to read. Cornelius can put it back together. He won't be happy about it.`);
 function setScene(kind){
-  SET.scene=['rain','park','city','yard'].includes(kind)?kind:kind?'fire':'';saveSettings();
+  SET.scene=kind&&hasScene(kind)?kind:kind?'fire':'';saveSettings();
   if(!R.open)return;
   if(SET.scene){Hearth.unlock();startFireside();}else stopFireside();
   applyDmgReader();

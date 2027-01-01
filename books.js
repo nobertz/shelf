@@ -52,7 +52,7 @@
     const u8 = new Uint8Array(buf), dv = new DataView(buf);
     let eocd = -1;
     for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-    if (eocd < 0) throw new Error('not a zip');
+    if (eocd < 0) throw Object.assign(new Error('not a zip'), { broken: true });
     const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
     const files = new Map(), dec = new TextDecoder();
     for (let k = 0; k < n && dv.getUint32(p, true) === 0x02014b50; k++) {
@@ -62,21 +62,28 @@
       if (!name.endsWith('/')) files.set(name, { method, csize, size, off });
       p += 46 + nl + xl + cl;
     }
-    const cache = new Map();
     async function read(name) {
       const f = files.get(name); if (!f) return null;
-      if (cache.has(name)) return cache.get(name);
       const nl = dv.getUint16(f.off + 26, true), xl = dv.getUint16(f.off + 28, true), s = f.off + 30 + nl + xl;
       const raw = u8.subarray(s, s + f.csize);
-      const out = f.method === 0 ? raw : await inflate(raw);
-      if (out.length < 2e6) cache.set(name, out);
-      return out;
+      return f.method === 0 ? raw : inflate(raw);
     }
     // case-insensitive lookup (EPUBs are sloppy about this)
     const lower = new Map(); for (const k of files.keys()) lower.set(k.toLowerCase(), k);
     const find = name => files.has(name) ? name : lower.get((name || '').toLowerCase()) || null;
-    return { names: [...files.keys()], read: async name => { const k = find(name); return k ? read(k) : null; }, has: name => !!find(name), text: async name => { const b = await read(find(name)); return b ? new TextDecoder().decode(b) : null; } };
+    return { names: [...files.keys()], read: async name => { const k = find(name); return k ? read(k) : null; }, has: name => !!find(name), text: async name => { const b = await read(find(name)); return b ? decodeMarkup(b) : null; } };
   }
+  // text in the encoding it says it's in (older ebooks aren't all UTF-8)
+  function decodeMarkup(u8) {
+    const two = u8[0] === 0xff && u8[1] === 0xfe ? 'utf-16le' : u8[0] === 0xfe && u8[1] === 0xff ? 'utf-16be' : ''; if (two) return new TextDecoder(two).decode(u8);
+    let top = ''; for (let i = 0; i < Math.min(u8.length, 200); i++) top += String.fromCharCode(u8[i]);
+    const m = /^\s*<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(top);
+    if (m && !/^utf-?(8|16)$/i.test(m[1])) try { return new TextDecoder(m[1]).decode(u8); } catch (e) { }
+    return new TextDecoder().decode(u8);
+  }
+  // does a job for each thing, a few at a time, so a book with hundreds of pictures doesn't unpack them all at once
+  async function few(list, n, f) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; await f(list[k], k); } })); }
+  async function sizeUp(images, z, dropBad) { await few([...images], 6, async ([k, v]) => { const b = await z.read(k).catch(() => null), s = b && imgSize(b); v.w = s && s.w || 600; v.h = s && s.h || 800; if (dropBad) v.bad = !s; }); }
 
   /* ---------------- images ---------------- */
   function imgSize(b) {
@@ -113,24 +120,61 @@
 
   /* ---------------- HTML → blocks ---------------- */
   // A tiny stylesheet reader: enough to catch centered titles, italic/bold classes, hidden things, indents and page breaks.
-  function parseCSS(text, rules) {
-    text = (text || '').replace(/\/\*[\s\S]*?\*\//g, '');
-    const re = /([^{}@]+)\{([^{}]*)\}/g; let m;
+  // (v108) A rule like `header p {text-align: center}` used to go by its last part only, so it centered every paragraph in the
+  // book. Now the whole selector has to match. `old` still answers the old way: books laid out before v108 need it once, to
+  // carry your place, highlights and bookmarks over to the new pages. `changed` says whether the two ever disagree.
+  const LOOKS = ['display', 'visibility', 'font-weight', 'font-style', 'font-variant', 'page-break-before', 'break-before', 'text-align', 'text-indent', 'margin-left', 'padding-left'];
+  function Styles(legacy) { return { old: new Map(), by: new Map(), n: 0, legacy: !!legacy, changed: false, memo: new Map() }; }
+  const propsOf = t => { const o = {}; for (const d of t.split(';')) { const i = d.indexOf(':'); if (i > 0) o[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).replace(/!\s*important/i, '').trim().toLowerCase(); } return o; };
+  // leaves out rules that aren't for a screen: @media print, or a particular Kindle
+  function forScreen(t) {
+    let out = '', i = 0; const re = /@media\b([^{]*)\{/gi; let m;
+    while ((re.lastIndex = i, m = re.exec(t))) { out += t.slice(i, m.index); let d = 1, j = re.lastIndex; while (j < t.length && d) { const c = t.charCodeAt(j++); if (c === 123) d++; else if (c === 125) d--; } if (!/\bprint\b|amzn-|\bspeech\b|prefers-color-scheme\s*:\s*dark/i.test(m[1]) || /\bnot\s+(print|amzn)/i.test(m[1])) out += t.slice(re.lastIndex, j - 1); i = j; }
+    return out + t.slice(i);
+  }
+  function parseCSS(text, R) {
+    text = (text || '').replace(/\/\*[\s\S]*?\*\//g, ''); let m; R.memo.clear();
+    const re = /([^{}@]+)\{([^{}]*)\}/g;
     while ((m = re.exec(text))) {
       const props = {}; for (const d of m[2].split(';')) { const i = d.indexOf(':'); if (i > 0) props[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).trim().toLowerCase(); }
       for (let sel of m[1].split(',')) {
         sel = sel.trim().split(/\s+/).pop(); const mm = sel.match(/^([a-z0-9]*)((?:\.[\w-]+)*)$/i); if (!mm) continue;
         const key = (mm[1] || '').toLowerCase() + (mm[2] || '');
-        rules.set(key, Object.assign(rules.get(key) || {}, props));
+        R.old.set(key, Object.assign(R.old.get(key) || {}, props));
+      }
+    }
+    if (R.legacy) return;
+    const now = forScreen(text); re.lastIndex = 0;
+    while ((m = re.exec(now))) {
+      const props = propsOf(m[2]); if (!LOOKS.some(k => k in props)) continue;
+      for (const raw of m[1].split(',')) {
+        const sel = raw.trim().replace(/\s+/g, ' '); if (!sel || /::|:(hover|active|focus|visited|link|before|after|first-letter|first-line)/i.test(sel)) continue;
+        const last = sel.split(/[\s>+~]+/).pop(), c = /\.([\w-]+)/.exec(last), id = /#([\w-]+)/.exec(last), t = /^[a-z][a-z0-9]*/i.exec(last); if (!c && !id && !t) continue;
+        const key = c ? '.' + c[1] : id ? '#' + id[1] : t[0].toLowerCase();
+        const r = { sel: /^[a-z][a-z0-9]*$|^\.[\w-]+$/i.test(sel) ? null : sel, w: (sel.match(/#/g) || []).length * 1e4 + (sel.match(/[.:[]/g) || []).length * 100 + sel.split(/[\s>+~]+/).filter(x => /^[a-z]/i.test(x)).length, n: R.n++, props };
+        if (!R.by.has(key)) R.by.set(key, []); R.by.get(key).push(r);
       }
     }
   }
-  function styleOf(el, rules) {
-    const tag = el.tagName.toLowerCase(), out = {};
-    const add = k => { const r = rules.get(k); if (r) Object.assign(out, r); };
-    add(tag);
-    for (const c of (el.getAttribute('class') || '').split(/\s+/)) if (c) { add('.' + c); add(tag + '.' + c); }
+  const inlineStyle = (el, out) => { const st = el.getAttribute('style'); if (st) Object.assign(out, propsOf(st)); return out; };
+  function oldStyleOf(el, R) {
+    const tag = el.tagName.toLowerCase(), out = {}, add = k => { const r = R.old.get(k); if (r) Object.assign(out, r); };
+    add(tag); for (const c of (el.getAttribute('class') || '').split(/\s+/)) if (c) { add('.' + c); add(tag + '.' + c); }
     const st = el.getAttribute('style'); if (st) for (const d of st.split(';')) { const i = d.indexOf(':'); if (i > 0) out[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).trim().toLowerCase(); }
+    return out;
+  }
+  function styleOf(el, R) {
+    if (!R.old.size && !R.by.size) return inlineStyle(el, {});
+    if (R.legacy) return oldStyleOf(el, R);
+    const tag = el.tagName.toLowerCase(), cls = el.getAttribute('class') || '', id = el.id, memo = tag + '|' + cls + '|' + id; let got = R.memo.get(memo);
+    if (!got) { const l = [...(R.by.get(tag) || [])]; for (const c of new Set(cls.split(/\s+/))) if (c) l.push(...(R.by.get('.' + c) || [])); if (id) l.push(...(R.by.get('#' + id) || [])); l.sort((a, b) => a.w - b.w || a.n - b.n); R.memo.set(memo, got = { l, plain: l.every(r => !r.sel), one: null }); }
+    let out; if (got.plain && got.one) out = { ...got.one };
+    else {
+      out = {}; for (const r of got.l) { if (r.sel) { if (r.dead) continue; let y = false; try { y = el.matches(r.sel); } catch (e) { r.dead = true; } if (!y) continue; } Object.assign(out, r.props); }
+      if (got.plain) got.one = { ...out };
+    }
+    inlineStyle(el, out);
+    if (!R.changed) { const o = oldStyleOf(el, R); for (const k of LOOKS) if ((o[k] || '').replace(/\s*!important/, '') !== (out[k] || '')) { R.changed = true; break; } }
     return out;
   }
   const BLOCK = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'aside', 'nav', 'main', 'body', 'blockquote', 'li', 'ul', 'ol', 'dl', 'dt', 'dd', 'pre', 'table', 'tbody', 'thead', 'tfoot', 'tr', 'figure', 'figcaption', 'center', 'hgroup', 'address', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'caption']);
@@ -139,7 +183,7 @@
 
   // Walks a parsed document and appends blocks. `img(src)` resolves an image reference to a key.
   function htmlBlocks(doc, out, opts) {
-    const rules = opts.rules || new Map(), anchors = opts.anchors, path = opts.path || '';
+    const rules = opts.rules || Styles(), anchors = opts.anchors, path = opts.path || '';
     let para = null;
     const flush = () => {
       if (para && para.runs.some(r => r.br || /\S/.test(r.s))) {
@@ -171,7 +215,7 @@
       if (el.getAttribute('epub:type') === 'pagebreak' || el.getAttribute('role') === 'doc-pagebreak') return;
       // <mbp:pagebreak/> in Kindle books: a browser treats it as a tag that wraps everything after it, so keep walking inside
       if (tag === 'pagebreak') { flush(); out.push({ t: 'pb' }); for (let c = el.firstChild; c; c = c.nextSibling) walk(c, st); return; }
-      const id = el.getAttribute('id') || (tag === 'a' && el.getAttribute('name'));
+      const id0 = el.getAttribute('id') || (tag === 'a' && el.getAttribute('name')), id = id0 && (path ? path + '#' + id0 : id0);
       if (id && anchors) { if (para) para.ids.push(id); else pendingIds.push(id); }
       const s2 = Object.assign({}, st);
       if (/bold|[6-9]00/.test(css['font-weight'] || '')) s2.b = true; else if (/normal|[1-4]00/.test(css['font-weight'] || '')) s2.b = false;
@@ -237,27 +281,44 @@
     for (const p of parts) { if (p === '..') out.pop(); else if (p !== '.' && p !== '') out.push(p); }
     return out.join('/');
   }
-  const xmlText = t => new DOMParser().parseFromString(t, 'application/xml');
-  const byTag = (d, name) => [...d.getElementsByTagName('*')].filter(e => e.localName === name);
-  async function parseEPUB(buf) {
+  // a stray & or a blank line at the top makes strict XML readers give up on the whole file, so tidy up and try again, then read it loosely
+  function xmlText(t) {
+    if (t == null) throw new Error('missing part of the file');
+    const go = (x, as) => new DOMParser().parseFromString(x, as), broke = d => d.getElementsByTagName('parsererror').length > 0; let d = go(t, 'application/xml'); if (!broke(d)) return d;
+    t = t.replace(/^[^<]+/, '').replace(/<!DOCTYPE[^>[]*(\[[^\]]*\])?[^>]*>/i, '').replace(/&(#\d+;|#x[\da-f]+;|[a-z][a-z0-9]*;)?/gi, (m, e) => { if (!e) return '&amp;'; if (/^(#|(amp|lt|gt|quot|apos);)/.test(e)) return m; const v = go(m, 'text/html').body.textContent; return v && v !== m ? '&#' + v.codePointAt(0) + ';' : '&amp;' + e; }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    d = go(t, 'application/xml'); return broke(d) ? go(closed(t).text, 'text/html') : d;
+  }
+  // (read loosely, a name keeps its prefix: "dc:title")
+  const byTag = (d, name) => { const low = name.toLowerCase(); return [...d.getElementsByTagName('*')].filter(e => e.localName === name || (e.ownerDocument.contentType === 'text/html' && e.localName.replace(/^.*:/, '') === low)); };
+  // XHTML may close an empty tag inside itself: <title/>, <script src=".."/>, <i/>. Read as a web page, it stays open and swallows
+  // the rest of the chapter, so write the closing tag out
+  const VOID = /^(?:area|base|br|col|embed|hr|img|image|input|link|meta|param|source|track|wbr)$/i;
+  function closed(t) { let odd = false; const text = t.replace(/<([a-z][\w:-]*)((?:\s+[^<>"']*(?:"[^"]*"|'[^']*'))*\s*)\/>/gi, (m, tag, at) => { if (VOID.test(tag) || /^(svg|path|rect|circle|use|g|line|polygon|polyline|ellipse|stop)$/i.test(tag)) return m; if (!/^a$/i.test(tag)) odd = true; return `<${tag}${at}></${tag}>`; }); return { text, odd }; }
+  async function parseEPUB(buf, legacy) {
     const z = openZip(buf);
-    const cont = await z.text('META-INF/container.xml'); if (!cont) throw new Error('not an epub');
-    const opfPath = byTag(xmlText(cont), 'rootfile')[0]?.getAttribute('full-path'); if (!opfPath) throw new Error('no opf');
+    // bought from a store that locks its books: the chapters are scrambled, so say so instead of showing nonsense. (Scrambled fonts are harmless)
+    const enc = z.has('META-INF/encryption.xml') ? await z.text('META-INF/encryption.xml').catch(() => '') : '';
+    if (z.has('META-INF/rights.xml') && /adept|adobe/i.test(await z.text('META-INF/rights.xml').catch(() => '') || '') || z.has('META-INF/sinf.xml') || z.has('META-INF/license.lcpl') || [...(enc || '').matchAll(/<(?:\w+:)?CipherReference[^>]*URI=["']([^"']+)["']/gi)].some(m => /\.(x?html?|xml|opf|css)$/i.test(m[1]))) throw Object.assign(new Error('drm'), { drm: true });
+    const cont = await z.text('META-INF/container.xml') || (z.names.some(n => /\.opf$/i.test(n)) ? '<container/>' : ''); if (!cont) throw new Error('not an epub');
+    let opfPath = byTag(xmlText(cont), 'rootfile')[0]?.getAttribute('full-path') || ''; try { opfPath = z.has(opfPath) ? opfPath : decodeURIComponent(opfPath); } catch (e) { } if (!z.has(opfPath)) opfPath = z.names.find(n => /\.opf$/i.test(n)); if (!opfPath) throw new Error('no opf');
     const opf = xmlText(await z.text(opfPath));
     const meta = n => byTag(opf, n)[0]?.textContent?.trim() || '';
     const title = meta('title'), author = byTag(opf, 'creator').map(e => e.textContent.trim()).filter(Boolean).join(', ');
     const manifest = new Map(); for (const it of byTag(opf, 'item')) manifest.set(it.getAttribute('id'), { href: resolve(opfPath, it.getAttribute('href')), type: it.getAttribute('media-type') || '', props: it.getAttribute('properties') || '' });
     const spineEl = byTag(opf, 'spine')[0];
-    const spine = byTag(opf, 'itemref').filter(r => r.getAttribute('linear') !== 'no').map(r => manifest.get(r.getAttribute('idref'))).filter(x => x && /html|xml/.test(x.type || 'html'));
+    let spine = byTag(opf, 'itemref').filter(r => r.getAttribute('linear') !== 'no').map(r => manifest.get(r.getAttribute('idref'))).filter(x => x && x.href && /html|xml/.test(x.type || 'html'));
+    // the list of chapters is missing or points at nothing: read the pages in the order they come
+    if (!spine.some(x => z.has(x.href))) spine = [...manifest.values()].filter(x => x.href && /html/.test(x.type) && z.has(x.href) && !/\bnav\b/.test(x.props));
+    if (!spine.length) spine = z.names.filter(n => /\.x?html?$/i.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(href => ({ href, type: 'text/html', props: '' }));
     // cover image
     let coverHref = null;
     for (const v of manifest.values()) if (/cover-image/.test(v.props)) coverHref = v.href;
     if (!coverHref) { const id = byTag(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content'); const it = id && (manifest.get(id) || [...manifest.values()].find(v => v.href && v.href.endsWith(id))); if (it && /image/.test(it.type)) coverHref = it.href; }
     if (!coverHref) for (const [id, v] of manifest) if (/image/.test(v.type) && /cover/i.test(id + v.href)) { coverHref = v.href; break; }
     // stylesheets
-    const rules = new Map();
+    const rules = Styles(legacy);
     // read everything at once: each wait can cost a frame, so one at a time adds up on long books
-    const cssTexts = await Promise.all([...manifest.values()].filter(v => /css/.test(v.type)).map(v => z.text(v.href).catch(() => null)));
+    const cssTexts = await Promise.all([...manifest.values()].filter(v => /css/.test(v.type) && v.href).map(v => z.text(v.href).catch(() => null)));
     for (const t of cssTexts) if (t) try { parseCSS(t, rules); } catch (e) { }
     const spineTexts = await Promise.all(spine.map(it => z.text(it.href).catch(() => null)));
     const images = new Map(); // key -> {name}
@@ -265,8 +326,10 @@
     const imgKey = base => src => { const p = resolve(base, src); if (!p || !z.has(p)) return null; images.set(p, { name: p }); return p; };
     let coverDone = false;
     for (let si = 0; si < spine.length; si++) {
-      const item = spine[si]; const text = spineTexts[si]; if (text == null) continue;
-      const doc = parseHTML(text);
+      const item = spine[si]; let text = spineTexts[si]; spineTexts[si] = null;
+      if (text == null) { if (z.has(item.href)) blocks.push({ t: 'pb' }, { t: 'p', al: 'c', i: true, runs: [run('This part of the book’s file is damaged, so it can’t be shown.')] }); continue; }
+      if (!legacy) { const c = closed(text); text = c.text; if (c.odd) rules.changed = true; }
+      const doc = parseHTML(text); text = null;
       for (const st of doc.querySelectorAll('style')) parseCSS(st.textContent, rules);
       const part = [];
       htmlBlocks(doc, part, { rules, anchors, path: item.href, img: imgKey(item.href) });
@@ -298,8 +361,8 @@
       } catch (e) { }
     }
     // image sizes (read from the file headers, so nothing big is decoded yet)
-    await Promise.all([...images].map(async ([k, v]) => { const bytes = await z.read(k).catch(() => null); const s = bytes && imgSize(bytes); v.w = s ? s.w : 600; v.h = s ? s.h : 800; }));
-    return { title, author, blocks, toc, anchors, fileStart, images, readImage: k => z.read(k), cover: coverHref };
+    await sizeUp(images, z);
+    return { title, author, blocks, toc, anchors, fileStart, images, readImage: k => z.read(k), cover: coverHref, ...(rules.changed ? { v: 3, older: () => parseEPUB(buf, true) } : {}) };
   }
 
   /* ---------------- plain text, Markdown, HTML ---------------- */
@@ -364,7 +427,7 @@
     return { title: title || cleanName(name), author: '', blocks, toc, anchors, images: new Map() };
   }
   async function parseHTMLFile(buf, name) {
-    const doc = parseHTML(decodeText(buf)); const rules = new Map();
+    const doc = parseHTML(decodeText(buf)); const rules = Styles();
     for (const st of doc.querySelectorAll('style')) parseCSS(st.textContent, rules);
     const images = new Map(), datas = new Map(); let n = 0;
     const blocks = [], anchors = new Map();
@@ -498,7 +561,7 @@
     const blocks = [], anchors = new Map();
     const doc = parseHTML(html);
     htmlBlocks(doc, blocks, {
-      rules: new Map(), anchors, path: '', img: src => {
+      rules: Styles(), anchors, path: '', img: src => {
         let m = /^recindex:(\d+)/.exec(src || ''); if (m) return imgRec(+m[1] - 1);
         m = /kindle:embed:([0-9A-V]+)/i.exec(src || ''); if (m) return imgRec(parseInt(m[1], 32) - 1);
         return null;
@@ -579,7 +642,7 @@
       }
     };
     walkBody(body);
-    await Promise.all([...images].map(async ([k, v]) => { const b = await z.read(k).catch(() => null); const s = b && imgSize(b); v.w = s ? s.w : 600; v.h = s ? s.h : 800; v.bad = !s; }));
+    await sizeUp(images, z, true);
     return { title: title || cleanName(name), author, blocks: blocks.filter(b => b.t !== 'img' || !images.get(b.key).bad), toc: [], anchors: new Map(), images, readImage: k => z.read(k) };
   }
   async function parseODT(buf, name) {
@@ -624,7 +687,7 @@
       }
     }
     walk(byTag(doc, 'text')[0] || doc.documentElement, 0);
-    await Promise.all([...images].map(async ([k, v]) => { const b = await z.read(k).catch(() => null); const s = b && imgSize(b); v.w = s ? s.w : 600; v.h = s ? s.h : 800; v.bad = !s; }));
+    await sizeUp(images, z, true);
     return { title: title || cleanName(name), author, blocks: blocks.filter(b => b.t !== 'img' || !images.get(b.key).bad), toc: [], anchors: new Map(), images, readImage: k => z.read(k) };
   }
   function parseRTF(buf, name) {
@@ -756,7 +819,9 @@
     const names = [...ex.getFileList().fileHeaders].filter(h => !h.flags.directory).map(h => h.name);
     let chain = Promise.resolve();
     const read = n => (chain = chain.then(async () => { const e = await mk(); const { files } = e.extract({ files: [n] }); for (const f of files) return f.extraction || null; return null; }).catch(() => null));
-    return { names, read, text: async n => { const b = await read(n); return b ? new TextDecoder().decode(b) : null; } };
+    // every file once, in one go through the archive (opening it again for each page is slow, and much slower for a "solid" one)
+    const each = async f => { const e = await mk(); let k = 0; for (const x of e.extract({ files: names }).files) { if (f(x.fileHeader.name, x.extraction) === false) return; if (++k % 4 === 0) await new Promise(r => setTimeout(r)); } };
+    return { names, read, each, text: async n => { const b = await read(n); return b ? new TextDecoder().decode(b) : null; } };
   }
 
   /* ---------------- archives with books in them ---------------- */
@@ -832,12 +897,11 @@
 
   /* ---------------- typesetting ---------------- */
   const mctx = document.createElement('canvas').getContext('2d');
-  const wcache = new Map();
-  function measure(font, s) {
-    const k = font + '\u0000' + s; let w = wcache.get(k);
-    if (w == null) { mctx.font = font; w = mctx.measureText(s).width; if (wcache.size > 60000) wcache.clear(); wcache.set(k, w); }
-    return w;
-  }
+  // how wide a word is, remembered per font (v108: the key used to be the whole font name glued to the word, for every word of a long book)
+  const wcache = new Map(); let wfont = '', wsize = 0;
+  const widths = font => { let m = wcache.get(font); if (!m) { if (wsize > 90000 || wcache.size > 200) { wcache.clear(); wsize = 0; } wcache.set(font, m = new Map()); } return m; };
+  function measureIn(m, font, s) { let w = m.get(s); if (w === undefined) { if (wfont !== font) { mctx.font = font; wfont = font; } w = mctx.measureText(s).width; m.set(s, w); wsize++; } return w; }
+  const measure = (font, s) => measureIn(widths(font), font, s);
   function fontFor(r, fs, family, blk) {
     const b = r.b || blk.b, i = r.i || blk.i, fam = r.m ? FONTS.mono : family;
     const size = fs * (r.sup || r.sub ? .7 : 1) * (r.m ? .9 : 1) * (r.sz || 1) * (r.caps ? .82 : 1);
@@ -849,7 +913,7 @@
     for (const r of blk.runs) {
       if (r.br) { out.push({ br: true, cs: off, ce: off, ind: r.ind || 0 }); continue; }
       let s = r.caps ? r.s.toUpperCase() : r.s;
-      const f = fontFor(r, fs, family, blk);
+      const f = fontFor(r, fs, family, blk), W = widths(f.css), spw = measureIn(W, f.css, ' ');
       const parts = blk.pre ? s.split(/( )/) : s.split(/(\s+)/);
       for (const p of parts) {
         if (!p) continue;
@@ -858,7 +922,7 @@
         const sub = p.length > 12 ? p.split(/(?<=[-–—\/])(?=.)/) : [p];
         for (const q of sub) {
           const clean = q.replace(/\u00ad/g, '');
-          out.push({ s: clean, raw: q, f, w: measure(f.css, clean), cs: off, ce: off + q.length, sp: false, spw: measure(f.css, ' ') });
+          out.push({ s: clean, raw: q, f, w: measureIn(W, f.css, clean), cs: off, ce: off + q.length, sp: false, spw });
           off += q.length;
         }
       }
@@ -867,39 +931,44 @@
   }
   function blockLen(b) { return b.t === 'p' ? b.runs.reduce((n, r) => n + (r.br ? 0 : r.s.length), 0) : 1; }
 
+  /* Lays a whole book out, but only remembers where each page starts (v108). Les Misérables at the biggest text size is 18,000 pages:
+     keeping every word's place on all of them took more memory than a phone gives an app. Now the first pass only finds the page
+     breaks. `at(i)` sets page i again when it's wanted, from the paragraph that was under way when it began, through the same
+     code, so it always comes out the same. The last few pages are kept. */
   function typeset(model, opt) {
     const fs = (opt.v === 1 ? 15.5 : 14.5) * (opt.size || 1), family = FONTS[opt.font] || FONTS.serif, lh = opt.lh || 1.42;
     // (v98) line spacing (opt.lh) and margins (opt.mg, a scale of the usual ones), both part of the layout key
     const mg = opt.mg || 1, M_L = Math.round(30 * mg), M_R = M_L, M_T = Math.round(40 * Math.sqrt(mg)), M_B = Math.round(46 * Math.sqrt(mg)), CW = PAGE_W - M_L - M_R, CH = PAGE_H - M_T - M_B;
-    const pages = []; let page = null, y = 0, off = 0, prevType = 'start';
-    const newPage = () => { page = { words: [], lines: [], imgs: [], rules: [], cs: off, ce: off, fill: null }; pages.push(page); y = M_T; };
-    const blank = () => !page || (!page.words.length && !page.imgs.length && !page.rules.length && !page.title);
+    const starts = [], marks = [], n = model.blocks.length;   // (starts: each page's first character; marks: where to begin to set it again)
+    let page = null, pi = -1, y = 0, off = 0, prevType = 'start', want = -1, stop = false, mark = null;   // (want: the page being set again, or -1 for the first pass)
+    const newPage = () => {
+      if (want >= 0 && pi === want) { stop = true; return; }
+      pi++; page = { words: [], lines: [], imgs: [], rules: [], cs: off, ce: off, fill: null, nw: 0, nl: 0 }; y = M_T; if (want < 0) { starts.push(off); marks.push(mark); }
+    };
+    const blank = () => !page || (!page.nw && !page.imgs.length && !page.rules.length && !page.title);
     const anchorOff = new Map(); // block index -> char offset
-    // title page when there's no cover picture
-    if (!model.blocks.some(b => b.t === 'img' && b.full)) {
-      newPage(); page.title = { title: model.title || 'Untitled', author: model.author || '', hue: hashHue(model.title || '') }; page.fill = true;
-      newPage(); // the text always starts on the next page
-    }
-    for (let bi = 0; bi < model.blocks.length; bi++) {
+    let broken = null;   // (a very long paragraph's lines, so its pages don't each break it again)
+    function set(from) {
+    for (let bi = from; bi < n && !stop; bi++) {
       const b = model.blocks[bi];
-      anchorOff.set(bi, off);
-      if (b.t === 'pb') { if (!blank()) newPage(); prevType = 'pb'; continue; }
+      if (want < 0) { anchorOff.set(bi, off); mark = { bi, pi, y, off, prevType, cs: page ? page.cs : 0, nw: page ? page.nw : 0, nl: page ? page.nl : 0, ni: page ? page.imgs.length : 0, nr: page ? page.rules.length : 0, title: page && page.title || null }; }
+      if (b.t === 'pb') { if (!blank()) newPage(); if (stop) return; prevType = 'pb'; continue; }
       if (!page) newPage();
       if (b.t === 'hr') {
-        if (y + fs * 2 > M_T + CH) newPage();
+        if (y + fs * 2 > M_T + CH) newPage(); if (stop) return;
         y += fs * .9; page.rules.push({ x: PAGE_W / 2 - 40, y, w: 80 }); y += fs * .9; prevType = 'hr'; off += 1; page.ce = off; continue;
       }
       if (b.t === 'img') {
         const im = model.images.get(b.key) || { w: 600, h: 800 };
         if (b.full) {
-          if (!blank()) newPage();
+          if (!blank()) newPage(); if (stop) return;
           const s = Math.min(PAGE_W / im.w, PAGE_H / im.h), w = im.w * s, h = im.h * s;
           page.imgs.push({ key: b.key, x: (PAGE_W - w) / 2, y: (PAGE_H - h) / 2, w, h, cs: off }); page.full = true;
           off += 1; page.ce = off; newPage(); prevType = 'pb'; continue;
         }
         let w = im.f ? CW * im.f : Math.min(CW, im.w * .75), h = im.h * w / im.w; const under = b.cap ? fs * 2.6 : 0;   // (room for the start of its caption)
         if (h > CH - under) { h = CH - under; w = im.w * h / im.h; }
-        if (y + h + under > M_T + CH && !blank()) newPage();
+        if (y + h + under > M_T + CH && !blank()) newPage(); if (stop) return;
         if (prevType !== 'pb' && !blank()) y += fs * .4;
         page.imgs.push({ key: b.key, x: M_L + (CW - w) / 2, y, w, h, cs: off });
         y += h + fs * .4; off += 1; page.ce = off; prevType = 'img'; continue;
@@ -908,16 +977,16 @@
       const sz = b.sz || 1, bfs = fs * sz, lineH = bfs * lh * (b.head ? 1.05 : 1);
       const ml = (b.ml || 0) * fs, width = CW - ml - (b.mr || 0) * fs;
       const ind = b.head || b.bullet || b.al === 'c' ? 0 : b.ind != null ? b.ind * fs : b.gap != null ? 0 : (prevType === 'p' ? fs * 1.2 : 0);
-      const { toks, end } = tokens(b, bfs, family, off);
+      const kept = broken && broken.bi === bi ? broken : null, { toks, end } = kept || tokens(b, bfs, family, off);
       if (b.head) {
         if (prevType === 'pb' || blank()) y += fs * (+b.head[1] <= 2 ? 3 : 1.2); else y += fs * 1.3;
       } else if (b.gap != null) { if (prevType !== 'pb' && !blank()) y += fs * b.gap; }
       else if (b.bullet || b.ml) y += fs * .15; else if (prevType !== 'p' && prevType !== 'pb' && prevType !== 'start') y += fs * .35;
       // break into lines
-      const lines = []; let cur = [], lw = 0, first = true, lead = 0, hang = 0;   // (lead: how far a verse line is set in; hang: the rest of one too long for the page)
+      const lines = kept ? kept.lines : []; let cur = [], lw = 0, first = true, lead = 0, hang = 0;   // (lead: how far a verse line is set in; hang: the rest of one too long for the page)
       const inset = () => (first ? ind : lead) + hang, avail = () => width - inset();
       const pushLine = (last) => { lines.push({ toks: cur, last, first, inset: inset() }); cur = []; lw = 0; if (b.verse && !last && !hang) { if (first) lead = ind; hang = fs * 1.4; } first = false; };
-      for (let k = 0; k < toks.length; k++) {
+      if (!kept) for (let k = 0; k < toks.length; k++) {
         const t = toks[k];
         if (t.br) { pushLine(true); lead = (t.ind || 0) * fs; hang = 0; continue; }
         const gap = cur.length && cur[cur.length - 1].sp ? cur[cur.length - 1].spw : 0;
@@ -947,14 +1016,17 @@
         }
         lw += (cur.length ? gap : 0) + t.w; cur.push(t);
       }
-      if (cur.length || !lines.length) pushLine(true);
+      if (!kept && (cur.length || !lines.length)) pushLine(true);
+      if (!kept && lines.length > 120) broken = { bi, toks, end, lines };
       // keep a heading with the next couple of lines
-      if (b.head && y + lineH * 3 > M_T + CH && !blank()) { newPage(); y += fs * (+b.head[1] <= 2 ? 3 : 1); }
+      if (b.head && y + lineH * 3 > M_T + CH && !blank()) { newPage(); if (stop) return; y += fs * (+b.head[1] <= 2 ? 3 : 1); }
       for (let li = 0; li < lines.length; li++) {
         const L = lines[li];
-        if (y + lineH > M_T + CH + 1) newPage();
+        if (y + lineH > M_T + CH + 1) { newPage(); if (stop) return; }
         // a page that starts mid-paragraph starts at its first word, not at the paragraph
-        if (!page.lines.length && !page.imgs.length && L.toks.length) page.cs = Math.max(page.cs, L.toks[0].cs);
+        if (!page.nl && !page.imgs.length && L.toks.length) { page.cs = Math.max(page.cs, L.toks[0].cs); if (want < 0) starts[pi] = page.cs; }
+        page.nl++; page.nw += L.toks.length + (L.first && b.bullet ? 1 : 0);
+        if (pi !== want) { y += lineH; if (L.toks.length) page.ce = L.toks[L.toks.length - 1].ce; continue; }   // (finding the breaks, or not at the page that's wanted yet)
         const base = y + bfs * .95 + (lineH - bfs * lh) / 2 + (lineH - bfs) * .22;
         const x0 = M_L + ml + L.inset, av = width - L.inset;
         let natural = 0; L.toks.forEach((t, j) => { natural += t.w + (j < L.toks.length - 1 && t.sp ? t.spw : 0); });
@@ -977,7 +1049,26 @@
       off = end + 1; page.ce = Math.max(page.ce, off); prevType = b.head ? 'head' : 'p';
       if (b.head) y += fs * .5;
     }
-    if (!pages.length) newPage();
+    }
+    // title page when there's no cover picture
+    const cloth = !model.blocks.some(b => b.t === 'img' && b.full);
+    if (cloth) { newPage(); page.title = { title: model.title || 'Untitled', author: model.author || '', hue: hashHue(model.title || '') }; page.fill = true; newPage(); }   // (the text always starts on the next page)
+    set(0); if (pi < 0) newPage(); page = null; broken = null;
+    const near = new Map();
+    function at(i) {
+      let P = near.get(i); if (P) { near.delete(i); near.set(i, P); return P; }
+      if (!(i >= 0 && i < starts.length)) return null;
+      if (cloth && i === 0) P = { words: [], lines: [], imgs: [], rules: [], cs: 0, ce: 0, fill: true, title: { title: model.title || 'Untitled', author: model.author || '', hue: hashHue(model.title || '') } };
+      else {
+        const m = marks[i]; want = i; stop = false;
+        if (m) { ({ pi, y, off, prevType } = m); page = pi < 0 ? null : { words: [], lines: [], imgs: new Array(m.ni).fill(0), rules: new Array(m.nr).fill(0), cs: m.cs, ce: m.off, fill: null, title: m.title, nw: m.nw, nl: m.nl }; set(m.bi); }
+        else { pi = i - 1; off = 0; prevType = 'start'; page = null; newPage(); set(0); }   // (the page after the cloth title page, or a book with nothing in it)
+        P = page || { words: [], lines: [], imgs: [], rules: [], cs: starts[i], ce: starts[i], fill: null }; want = -1; page = null;
+      }
+      near.set(i, P); while (near.size > 24) near.delete(near.keys().next().value);
+      return P;
+    }
+    const pages = { length: starts.length, at, cs: i => starts[i] };
     // where each anchor and chapter starts
     const anchorAt = new Map();
     model.blocks.forEach((b, bi) => { if (b.ids) for (const id of b.ids) anchorAt.set(id, anchorOff.get(bi)); });
@@ -1031,8 +1122,8 @@
 
   function reflowDoc(model, opt) {
     const T = typeset(model, opt), pages = T.pages, imgs = makeImageCache(model.readImage || (async () => null));
-    const key = layoutKey(opt);
-    function pageOf(cs) { let lo = 0, hi = pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages[m].cs <= cs) lo = m; else hi = m - 1; } return lo; }
+    const key = layoutKey(!opt.v && model.v ? { ...opt, v: model.v } : opt);
+    function pageOf(cs) { let lo = 0, hi = pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pages.cs(m) <= cs) lo = m; else hi = m - 1; } return lo; }
     const pdfStart = i => (T.anchorOff.get(model.pageBlock[i]) || 0) + (model.pageOff ? model.pageOff[i] || 0 : 0);   // where PDF page i starts (Text View)
     const styleKey = f => f.fam === FONTS.mono ? 'mono' : f.fam === FONTS.sans ? 'sans' : 'serif';
     let _chars = null;
@@ -1043,7 +1134,7 @@
       pdfPageOff: model.pageBlock ? i => { i = Math.max(0, Math.min(model.pageBlock.length - 1, i)); return pdfStart(i); } : null,
       pdfPageAt: model.pageBlock ? off => { const pb = model.pageBlock; let lo = 0, hi = pb.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pdfStart(m) <= off) lo = m; else hi = m - 1; } return lo; } : null,
       async getPage(n) {
-        const P = pages[n - 1]; if (!P) throw new Error('no page ' + n);
+        const P = pages.at(n - 1); if (!P) throw new Error('no page ' + n);
         return {
           pageNumber: n, picture: P.full ? P.imgs[0] : null,
           getViewport: ({ scale = 1 } = {}) => pageViewport(PAGE_W, PAGE_H, scale),
@@ -1082,7 +1173,7 @@
           let cs = null;
           if (t.href) {
             const [file, frag] = t.href.split('#');
-            if (frag && T.anchorAt.has(frag)) cs = T.anchorAt.get(frag);
+            if (frag && T.anchorAt.has(t.href)) cs = T.anchorAt.get(t.href); else if (frag && T.anchorAt.has(frag)) cs = T.anchorAt.get(frag);
             else if (model.fileStart && model.fileStart.has(file)) cs = T.anchorOff.get(model.fileStart.get(file));
           }
           const it = { title: t.title, dest: cs == null ? null : [pageOf(cs)], items: [] };
@@ -1094,12 +1185,12 @@
       async getDestination(d) { return d; }, async getPageIndex(r) { return r; },
       destroy() { imgs.clear(); return Promise.resolve(); },
       // character positions: what lets highlights and your place survive a text-size change
-      pageStart: i => pages[clamp(i, 0, pages.length - 1)].cs,
+      pageStart: i => pages.cs(clamp(i, 0, pages.length - 1)),
       pageOf,
       rangeOfRects(rects) {
         let cs = Infinity, ce = -Infinity;
         for (const r of rects) {
-          const P = pages[r.p]; if (!P) continue;
+          const P = pages.at(r.p); if (!P) continue;
           const x0 = r.x * PAGE_W, x1 = (r.x + r.w) * PAGE_W, y0 = r.y * PAGE_H, y1 = (r.y + r.h) * PAGE_H;
           for (const w of P.words) { if (w.deco) continue; const cy = w.top + w.h / 2, cx = w.x + w.w / 2; if (cy >= y0 && cy <= y1 && cx >= x0 && cx <= x1) { cs = Math.min(cs, w.cs); ce = Math.max(ce, w.ce); } }
         }
@@ -1107,8 +1198,8 @@
       },
       rectsFor(cs, ce) {
         const out = [];
-        for (let p = pageOf(cs); p < pages.length && pages[p].cs <= ce; p++) {
-          for (const L of pages[p].lines) {
+        for (let p = pageOf(cs); p < pages.length && pages.cs(p) <= ce; p++) {
+          for (const L of pages.at(p).lines) {
             const ws = L.words.filter(w => w.ce > cs && w.cs < ce); if (!ws.length) continue;
             const a = ws[0], z = ws[ws.length - 1];
             out.push({ p, x: +(a.x / PAGE_W).toFixed(5), y: +((L.top + L.h * .08) / PAGE_H).toFixed(5), w: +((z.x + z.w - a.x) / PAGE_W).toFixed(5), h: +((L.h * .86) / PAGE_H).toFixed(5) });
@@ -1136,6 +1227,8 @@
     if (ci) try { const x = xmlText(await z.text(ci)); title = byTag(x, 'Title')[0]?.textContent || byTag(x, 'Series')[0]?.textContent || title; author = byTag(x, 'Writer')[0]?.textContent || ''; } catch (e) { }
     return {
       numPages: names.length, fixed: true,
+      // every page's size at once, where that's quicker than one by one
+      measure: z.each ? async on => { const at = new Map(names.map((n, i) => [n, i])); await z.each((n, b) => { const i = at.get(n), s = i != null && b && imgSize(b); if (i != null && !sizes[i]) sizes[i] = { w: (s ? s.w : 1000) * .75, h: (s ? s.h : 1500) * .75 }; return on(); }); } : null,
       async getPage(n) {
         const i = n - 1, s = await sizeOf(i);
         return {
@@ -1158,7 +1251,7 @@
     if (model.toc && model.toc.length) return;
     const toc = []; let n = 0;
     for (const b of model.blocks) if (b.t === 'p' && b.head && +b.head[1] <= 3) { const id = 'auto' + (n++); b.ids = (b.ids || []).concat(id); toc.push({ title: b.runs.map(r => r.s || '').join('').replace(/\s+/g, ' ').trim().slice(0, 80), href: '#' + id, d: +b.head[1] - 1 }); }
-    if (toc.length >= 2 && toc.length < 400) { const minD = Math.min(...toc.map(t => t.d)); toc.forEach(t => t.d -= minD); model.toc = toc; }
+    if (toc.length >= 2 && toc.length < 1500) { const minD = Math.min(...toc.map(t => t.d)); toc.forEach(t => t.d -= minD); model.toc = toc; }
   }
 
   /* ---------------- entry points ---------------- */
@@ -1690,6 +1783,12 @@
   }
   // A second layout of the same book with older settings, to carry positions across a text-size change
   function relayout(doc, opt) { return reflowDoc(doc.model, opt); }
+  // the same, for a layout saved by an older version, which may have read the book's styles differently. `to` turns a place in it into a place in `doc`
+  async function asBefore(doc, key) {
+    const o = parseKey(key), m = doc.model; if (o.v >= 3 || !m.older) return { doc: reflowDoc(m, o), to: null };
+    const was = await m.older(); headingsToc(was); const d = reflowDoc(was, o), A = d.chars(), B = doc.chars(); if (A === B) return { doc: d, to: null };
+    return { doc: d, to: c => { const bit = A.substr(c, 48); if (bit.length > 20) for (const far of [400, 20000]) { const i = B.indexOf(bit, Math.max(0, c - far)); if (i >= 0 && i <= c + far) return i; } const f = find(B, A.slice(c, c + 60), c / Math.max(1, A.length) * B.length); return f ? f[0] : Math.min(B.length, Math.round(c / Math.max(1, A.length) * B.length)); } };
+  }
 
-  window.Books = { TV_VER, find, pdfPic, formatOf, packed, unbox, replica, MIME, FILE_EXT, open, relayout, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
+  window.Books = { TV_VER, find, pdfPic, formatOf, packed, unbox, replica, MIME, FILE_EXT, open, relayout, asBefore, pdfModel, fromModel, layoutKey, parseKey, comic: f => f === 'cbz' || f === 'cbr' || f === 'cbt', PAGE_W, PAGE_H, reflowable: fmt => fmt && fmt !== 'pdf' && !/^cb[zrt]$/.test(fmt) };
 })();

@@ -65,7 +65,7 @@ const Backup={
       const want=at?(d.files||[]).filter(x=>{const b=save.find(b=>b.id===x.id);return b&&!b.hasFile;}):[];
       if(want.length)try{navigator.storage.persist();}catch(e){}
       for(const x of want){busy.set(`Restoring book ${back+bad+1} of ${want.length}…`);const z=at(x.name);
-        try{if(!z)throw new Error('missing');const b=save.find(b=>b.id===x.id),buf=await Zip.get(f,z);if(z.size&&buf.byteLength!==z.size)throw new Error('cut short');await DB.put('files',{id:x.id,blob:new Blob([buf],{type:Books.MIME[bookFmt(b)]||'application/octet-stream'})});b.hasFile=true;await DB.put('books',b);back++;}
+        try{if(!z)throw new Error('missing');const b=save.find(b=>b.id===x.id),buf=await Zip.get(f,z);if(z.size&&buf.byteLength!==z.size)throw new Error('cut short');await DB.putFile(x.id,new Blob([buf],{type:Books.MIME[bookFmt(b)]||'application/octet-stream'}));b.hasFile=true;await DB.put('books',b);back++;}
         catch(e){if(e&&e.name==='QuotaExceededError')throw e;console.warn(x.name,e);bad++;}}
       await reloadBooks();await Stats.load();busy.close();render();
       toast(bad?`Restored, but ${bad} book${bad>1?'s':''} couldn’t be read from the backup`:back?`Everything’s back, with ${back} book${back>1?'s':''}`:'Backup restored',{ms:3200});return true;
@@ -76,6 +76,7 @@ const Backup={
 // On a new phone, or a fresh copy of the app, how you like everything set up comes back too
 function restoreRecords(s,fresh){
   if(fresh)for(const [k,v] of Object.entries(s))if(!['tab','coll','wreck','panes','far','loose','nerves','cross','hurt','racks','slots','ords','chaos','gone','hoopBest'].includes(k))SET[k]=v;
+  if(!hasScene(SET.scene||''))SET.scene='';
   for(const k of ['goalMin','goalDays','goalBooks'])if(!SET[k]&&s[k])SET[k]=s[k];
   if((s.hoopBest||0)>(SET.hoopBest||0)){SET.hoopBest=s.hoopBest;if(L3.ok)Lib3D.setHoopBest(SET.hoopBest);}
   if(s.chaos){const c=Stats.chaos();for(const [k,n] of Object.entries(s.chaos))c[k]=Math.max(c[k]||0,n||0);}
