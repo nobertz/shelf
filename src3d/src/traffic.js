@@ -174,7 +174,7 @@ export function buildTraffic(city, hooks) {
   function land(c) {
     c.hitAt = time; c.mode = 'splat'; c.t = 0; c.side = Math.random() < .5 ? 1 : -1; c.rv += 1.4 * c.side; sfx('splat', 1); sfx('skid', .8); setTimeout(() => honk(c, 1), 260); setTimeout(() => c.mode === 'splat' && honk(c, .8), 1050);
     const s = screen(c, {}); c.body.add(wip); wip.position.copy(s.p); wip.quaternion.copy(s.q); wip.visible = true; c.wl = s.len; arms.forEach(a => a.position.set(a.userData.s * .3 - .1, -s.len / 2 + .05, .035));
-    const go = CT.hydrant.x - .92 * c.S.L / 2 - .1; c.doom = c.lane === 0 && !city.spouting() && c.kind !== 'bus' && c.x < go - 1.2 && c.x > go - 5.2 && Math.random() < oops;
+    const go = CT.hydrant.x - .92 * c.S.L / 2 - .1; c.doom = c.lane === 0 && !city.spouting() && c.kind !== 'bus' && c.x < go - 1.2 && c.x > go - 5.2 && (!hooks.clear || hooks.clear()) && Math.random() < oops;
     return s;
   }
   function splat(c, dt) {

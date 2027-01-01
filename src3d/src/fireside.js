@@ -8,6 +8,7 @@ import { buildPark, PK, ginghamTex, blobShadow } from './park.js';
 import { buildDog, BREEDS } from './dog.js';
 import { buildCity, CT, groundY, inRoad, throwTex } from './city.js';
 import { buildTraffic } from './traffic.js';
+import { buildPeople } from './people.js';
 import * as BM from './bookmodel.js';
 import { slab, stepSlab } from './rigid.js';
 import { governor } from './perf.js';
@@ -1853,7 +1854,12 @@ function updateBiteMask() {
 const TRACKS = 16;
 function buildStreet() {
   F.city = buildCity(F.scene, F.renderer, F.assetBase);
-  F.street = buildTraffic(F.city, { sfx, onFling: flungOff, onCrash: c => { const p = new THREE.Vector3(c.S.L / 2 - .5, .95, 0).applyQuaternion(c.g.quaternion).add(c.g.position); F.city.puff(p, 26, { up: .9, size: .5, col: [.9, .88, .9], life: 2.6 }); sfx('gush', 1); act('crash'); } });
+  const wait = b => { const c = F.street.cars.find(q => q.mode === 'crash' || (q.mode === 'splat' && q.doom)); return (!!c && (!b || b.x < CT.hydrant.x + .5)) || F.folk.bikes.some(q => q !== b && !['ride', 'wobble', 'off'].includes(q.mode) && (!b || b.x < q.x)); };
+  F.folk = buildPeople(F.city, { sfx, act, stopBike: wait, onFree: outOfSpokes, onShown: b => { if (F.out && F.out.show === b) F.out.show = null; },
+    bookFor: w => { const O = F.out; if (!O || O.phase !== 'walk' || O.by !== w) return null; const r = Math.random(); return r < (F.kind == null ? .45 : F.kind) ? 'throw' : r < (F.kind == null ? .72 : 2) ? 'read' : null; }, bookAt: () => F.out && F.out.phase === 'walk' ? F.out.c : null,
+    onTake: w => { const O = F.out; if (!O) return; O.phase = 'held'; O.w = w; O.t = 0; label('They’ve picked it up…'); sfx('tap'); }, onRead: () => { label('Hey! They’re walking off with it. Tap to shout', shoutAt); act('stolen'); }, onBored: () => label('Not their kind of book. Here it comes…'), onReturn: thrownBack });
+  F.folk.prepare();
+  F.street = buildTraffic(F.city, { sfx, clear: () => !F.folk.bikes.some(b => b.x > -3 && b.x < 5), onFling: flungOff, onCrash: c => { const p = new THREE.Vector3(c.S.L / 2 - .5, .95, 0).applyQuaternion(c.g.quaternion).add(c.g.position); F.city.puff(p, 26, { up: .9, size: .5, col: [.9, .88, .9], life: 2.6 }); sfx('gush', 1); act('crash'); } });
 }
 const act = (k, n = 1) => F.hooks.onStreet && F.hooks.onStreet(k, n);
 const busyStreet = () => F.time < (F.fun || 0);
@@ -1871,8 +1877,8 @@ function aimCity(from, vxPx, vyPx, tall) {
   return new THREE.Vector3(vz * dir, vz * k, -vz);
 }
 function streetTargets(ball) {
-  if (ball) return [{ kind: 'can', p: new THREE.Vector3(CT.can.x, CT.gy + .86, CT.can.z), v: 0, w: .62, far: 2.6 }];
-  return F.street.targets();
+  if (ball) return [...F.folk.targets(true), { kind: 'can', p: new THREE.Vector3(CT.can.x, CT.gy + .86, CT.can.z), v: 0, w: .62, far: 2.6 }];
+  return [...F.street.targets(), ...F.folk.targets()];
 }
 function citySurfaces(p, hit) {
   const y = groundY(p.x, p.z), up = y - p.y;
@@ -1882,7 +1888,18 @@ function citySurfaces(p, hit) {
 }
 // does it hit something that's moving? True if it's stuck to it now
 function meetStreet(T) {
-  const B = T.b, h = F.street.strike(B.p, .1); if (!h) return false; const c = h.car;
+  const B = T.b, who = F.folk.strike(B.p, .1), O = F.out;
+  if (who && who.b) {
+    const b = who.b; O.show = b;
+    if (who.zone === 'spokes') { F.toss = null; O.phase = 'spoke'; O.b = b; O.t = 0; F.flap.coverVel = .8; label('Right in the spokes!'); F.folk.jam(b, who.wheel, true); rideAlong(); return true; }
+    if (Math.random() < .5) { F.folk.jam(b, 1, false); label('Down they go!'); } else { F.folk.knock(b, B.v); label('So close'); setTimeout(() => { if (F.out && F.out.show === b) F.out.show = null; }, 1500); }
+    act('rider'); B.v.set(B.v.x * .3 + b.v * .4, 1.4, Math.abs(B.v.z) * .12 * (Math.random() < .5 ? -1 : 1)); B.w.set(6, 4, -7); return false;
+  }
+  if (who && who.w) {
+    const w = who.w; F.folk.bonk(w, B.v, false); O.by = w; O.show = w.far ? null : w; act('person'); label(who.zone === 'head' ? 'Bonk! Right on the head' : 'Bonk!');
+    B.v.set(B.v.x * .15 + w.dir * .3, 1.5 + Math.random() * .6, w.far ? .9 : .25 + Math.random() * .5); B.p.z += .16; B.w.set((Math.random() - .5) * 10, (Math.random() - .5) * 8, (Math.random() - .5) * 10); return false;
+  }
+  const h = F.street.strike(B.p, .1); if (!h) return false; const c = h.car;
   if (h.zone === 'wind') {
     F.toss = null; F.out.phase = 'wind'; F.out.car = c; F.out.t = 0; F.out.scr = F.street.land(c); F.flap.coverVel = .9; label('Right on the windshield!'); act('wind'); rideAlong(0); return true;
   }
@@ -1892,8 +1909,9 @@ function meetStreet(T) {
   B.w.set((Math.random() - .5) * 12, (Math.random() - .5) * 9, (Math.random() - .5) * 12); return false;
 }
 // plastered across the glass, pushed about by the wipers
-const _wq = new THREE.Quaternion(), _wz = new THREE.Quaternion(), _ZAX = new THREE.Vector3(0, 0, 1);
+const _wp = new THREE.Vector3(), _wq = new THREE.Quaternion(), _wz = new THREE.Quaternion(), _ZAX = new THREE.Vector3(0, 0, 1);
 function rideAlong() {
+  if (F.out.phase !== 'wind') { const O = F.out, g = F.book.grp, { off } = bookSlab(); if (O.phase === 'spoke') F.folk.wheelSpot(O.b, _v1, _wq); else F.folk.handSpot(O.w, _v1, _wq); g.quaternion.copy(_wq); g.position.copy(_v1).sub(off.applyQuaternion(_wq)); return; }
   const O = F.out, c = O.car, s = O.scr, g = F.book.grp, w = F.street.wipeOf(c), { half, off } = bookSlab(); c.g.updateMatrixWorld(true); c.body.getWorldQuaternion(_wq).multiply(s.q).multiply(_wz.setFromAxisAngle(_ZAX, .22 - w * .7));
   const p = s.p.clone().add(new THREE.Vector3(w * .42 - .02, .02 + Math.abs(w) * .05, half.z + .012).applyQuaternion(s.q)); c.body.localToWorld(p); g.quaternion.copy(_wq); g.position.copy(p).sub(off.applyQuaternion(_wq));
 }
@@ -1901,6 +1919,14 @@ function flungOff(c, v) {
   const O = F.out; if (!O || O.phase !== 'wind' || O.car !== c) return; const { half, off } = bookSlab(), b = slab(bookMid(), F.book.grp.quaternion, half, v, new THREE.Vector3(5, 3, -7)); b.p.y += .1;
   c.hitAt = F.time; O.phase = 'air'; O.car = null; F.toss = { b, v: b.v, off, t: 0, inBox: false, near: [] }; F.flap.coverVel += .6; label(''); sfx('swish');
 }
+// the bike's on its side, and the book comes out of the wheel: one thin tire mark, and off across the road
+function outOfSpokes(b) {
+  const O = F.out; if (!O || O.phase !== 'spoke' || O.b !== b) return; const { half, off } = bookSlab(), q = slab(bookMid(), F.book.grp.quaternion, half, new THREE.Vector3(.5 + Math.random() * 1.2, 2.0, -.2 - Math.random() * 2.6), new THREE.Vector3(5, -4, 6));
+  O.phase = 'air'; O.b = null; F.toss = { b: q, v: q.v, off, t: 0, inBox: false, near: [] }; F.flap.coverVel += .5; bikeMark(.05); label(''); sfx('swish');
+}
+function bikeMark(k) { F.flatL = Math.min(1, F.flatL + k); F.tracks.push({ u: +(.3 + Math.random() * .4).toFixed(3), v: .5, a: +(Math.random() * 3).toFixed(3), w: .17, k: 1, s: Math.random() * 1e5 | 0 }); while (F.tracks.length > TRACKS) F.tracks.splice(1, 1); F.out.dirty = true; flatLook(); }
+function shoutAt() { const O = F.out; if (!O || O.phase !== 'held' || O.w.mode !== 'read') return; sfx('yell', 'hey', 1.1); label('That got their attention'); setTimeout(() => { if (F && F.out === O && O.phase === 'held') F.folk.shout(O.w); }, 260); }
+function thrownBack(w) { const O = F.out; if (!O || O.w !== w) return; F.out = null; F.fun = F.time + 12; label(''); flyHome(.8, .75); F.fly.spin = 5; F.watch = null; aimCamera(); if (O.dirty) saveFlat(); setTimeout(() => { if (F && F.active && !F.out) tempLabel('They threw it back!'); }, 700); }
 function landedStreet(T) {
   const O = F.out, g = F.book.grp, mid = T.b.p; O.t = 0;
   // flat on its back or its face, whichever way up it landed
@@ -1910,7 +1936,7 @@ function landedStreet(T) {
     // it skids the last bit, into the path of the wheels (or nothing would ever run over one on the center line)
     if (mid.z < CT.edge + .05) O.toZ = CT.lanes.flatMap(z => [z - .74, z + .74]).sort((p, q) => Math.abs(p - mid.z) - Math.abs(q - mid.z))[0];
     label(roadLabel(), pickUpStreet); }
-  else { O.phase = 'walk'; label('Missed!'); }
+  else { O.phase = 'walk'; if (!O.by) label('Missed!'); }
 }
 const roadLabel = () => { const O = F.out, n = O.cars, f = F.flatL; return !n ? 'It’s in the road! Tap the book to get it back' : f >= .999 ? 'Flat as a pancake. Tap the book to peel it off the road' : `Run over ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'} · ${Math.round(f * 100)}% flat. Tap the book to get it back`; };
 // a wheel goes over it: flatter, blacker, and another track across the cover
@@ -1929,26 +1955,32 @@ function pickUpStreet() {
   const O = F.out; if (!O || !(O.phase === 'road' || O.phase === 'walk')) return; F.out = null; F.fun = F.time + 12; label(''); sfx('tap'); flyHome(.95, .7); F.watch = null; aimCamera();
   if (O.dirty) { const f = F.flatL; saveFlat(); setTimeout(() => { if (F && F.active && !F.out) tempLabel(f >= .999 ? 'It’s about as thick as a pancake now' : f > .5 ? 'That’s a lot of tire tracks' : 'Tire tracks. They’ll never come out'); }, 950); }
 }
-function tapOut(x, y) { const O = F.out; if (O.phase === 'road' || O.phase === 'walk') { if (hitBook(x, y, 95)) pickUpStreet(); } }
+function tapOut(x, y) { const O = F.out; if (O.phase === 'held') { shoutAt(); return; } if (O.show && O.show.B && O.phase !== 'spoke' && !F.toss) { O.show = null; return; } if (O.phase === 'road' || O.phase === 'walk') { if (hitBook(x, y, 95)) pickUpStreet(); } }
 function stepStreet(t, dt) {
   if (F.closed || F.lifting || F.ballHeld || F.out) F.fun = Math.max(F.fun || 0, t + 8);
   const O = F.out; F.city.update(t, dt, F.camera);
-  F.street.update(dt, t, { cam: F.camera, lively: busyStreet(), book: O && O.phase === 'road' && O.h < .12 ? { p: O.c, hit: runOver } : null });
+  F.street.update(dt, t, { cam: F.camera, lively: busyStreet(), book: O && O.phase === 'road' && !O.show && O.h < .12 ? { p: O.c, hit: runOver } : null });
+  F.folk.update(dt, t, { cam: F.camera, lively: busyStreet(), show: O && O.show, book: O && O.phase === 'road' && !O.show && O.h < .1 ? { p: O.c, bike: b => { b.v *= .8; O.vh = .8; O.spin = 3; bikeMark(.03); sfx('runOver', .4); act('run'); O.cars++; label(roadLabel(), pickUpStreet); } } : null });
   for (const b of F.balls) if (!b.held && !b.v && !b.squashed && inRoad(b.m.position.z)) for (const c of F.street.cars) if (Math.abs(b.m.position.z - c.z) < c.S.W / 2 && Math.abs(b.m.position.x - c.x) < c.S.wb / 2) { b.squashed = true; if (!b.sheet) b.m.scale.set(R_BALL * 1.5, R_BALL * .16, R_BALL * 1.35); b.m.position.y = CT.ry + .006; sfx('tap'); break; }
   if (!O) return; O.t += dt; const g = F.book.grp;
-  if (O.phase === 'wind') rideAlong();
+  if (F.out !== O) return;
+  if (O.phase === 'held' && (!F.folk.walkers.includes(O.w) || O.t > 30)) { thrownBack(O.w); return; }   // (whatever happens, it comes back)
+  if (O.phase === 'wind' || O.phase === 'spoke' || O.phase === 'held') rideAlong();
   else if (O.phase === 'road' || O.phase === 'walk') {
     O.vh -= 9.8 * dt; O.h += O.vh * dt; if (O.h <= 0) { O.h = 0; if (O.vh < -.6) sfx('thud', .25); O.vh = 0; O.sx *= Math.pow(.002, dt); O.spin *= Math.pow(.002, dt); }
     if (O.toZ != null) O.c.z += (O.toZ - O.c.z) * Math.min(1, dt * 3.2);
     O.c.x = clamp(O.c.x + O.sx * dt, -CT.x + .5, CT.x - .5); if (Math.abs(O.spin) > .01) O.q.premultiply(_wq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), O.spin * dt));
     const { half, off } = bookSlab(); g.quaternion.slerp(O.q, Math.min(1, dt * 9)); _v1.copy(O.c); _v1.y = (O.phase === 'road' ? CT.ry : O.c.y - half.z * 0) + O.h + (O.phase === 'road' ? half.z + .004 : 0); g.position.copy(_v1).sub(off.applyQuaternion(g.quaternion));
-    if (O.phase === 'walk' && O.t > .9) pickUpStreet();
+    // (if it hit somebody, it waits to see what they do about it)
+    if (O.phase === 'walk' && O.t > .9 && !(O.by && F.folk.walkers.includes(O.by) && O.t < 9 && ['bonk', 'who', 'fist', 'fetch'].includes(O.by.mode))) { pickUpStreet(); return; }
   }
-  const P = O.phase === 'road' ? _v1.copy(O.c).setY(CT.ry) : bookMid(); F.focus.lerp(P, 1 - Math.exp(-dt * 9));
+  const S = O.show || (O.phase === 'held' ? O.w : null), P = S ? S.B ? _v1.copy(F.folk.riderAt(S)).lerp(_wp.set(S.B.g.position.x + .3, 0, CT.bike), .25) : _v1.set(S.x, CT.gy + 1.2, S.z) : O.phase === 'road' ? _v1.copy(O.c).setY(CT.ry) : bookMid(); F.focus.lerp(P, 1 - Math.exp(-dt * 9));
 }
 // standing up to see over the steps, and out at the curb when it's lying in the road
 function streetPose() {
   const f = F.focus, O = F.out, up = new THREE.Vector3(0, 1, 0);
+  if (O && O.show && O.show.B) return { pos: new THREE.Vector3(f.x - .25, 1.0, -2.55), tgt: new THREE.Vector3(f.x + .1, lerp(f.y, -.2, .55), -6.7), up };
+  if (O && (O.show || O.phase === 'held')) { const far = f.z < CT.far; return { pos: new THREE.Vector3(f.x * .8, far ? 1.1 : .78, far ? -9.6 : -.9), tgt: new THREE.Vector3(f.x, CT.gy + 1.08, f.z), up }; }
   // lying in the road: right down beside it, just out of the way of the lane it's in, so the wheels go by in front of you
   if (O && O.phase === 'road') { const bike = f.z > CT.edge, lane = f.z > CT.mid ? CT.lanes[0] : CT.lanes[1]; const d = bike ? 0 : lane === CT.lanes[0] ? 1 : -1; return { pos: new THREE.Vector3(f.x + d * 1.75, bike ? .72 : .02, bike ? -5.85 : lane + 1.5), tgt: new THREE.Vector3(f.x - d * .22, CT.ry + .16, f.z), up }; }
   // on a windshield: in close, until he heads for the hydrant
@@ -1967,6 +1999,7 @@ function stepBallPhysCity(b, dt) {
     const nn = collide(p, v, r, .4, _hitN, CT.cols); if (nn && nn.y > .5) contact = true;
     if (p.z < CT.wall + r) { p.z = CT.wall + r; v.z = Math.abs(v.z) * .3; } if (Math.abs(p.x) > CT.x) { p.x = Math.sign(p.x) * CT.x; v.x *= -.3; } if (p.z > .8) { p.z = .8; v.z *= -.3; }
   }
+  const ow = F.folk.strike(p, r); if (ow && ow.w) { F.folk.bonk(ow.w, v, true); act('paper'); if (b.thrown) tempLabel(ow.zone === 'head' ? 'Right on the head!' : 'Got them!'); b.thrown = false; v.set(v.x * .2, 1.1, .5); p.z += .1; }
   const hit = F.street.strike(p, r); if (hit) { const c = hit.car; sfx('tap'); if (hit.zone === 'side') { p.z = c.z + hit.n.z * (c.S.W / 2 + r + .03); v.z = hit.n.z * (Math.abs(v.z) * .3 + .4); v.x = v.x * .3 + c.v * c.dir * .4; } else { v.y = Math.abs(v.y) * .4 + .8; v.x = v.x * .4 + c.v * c.dir * .6; v.z = v.z * .3 + (Math.random() - .5) * 2; p.y += .05; } c.hitAt = F.time - .1; }
   const hs = Math.hypot(v.x, v.z);
   if (contact) { v.x *= Math.pow(.1, dt); v.z *= Math.pow(.1, dt); b.w.multiplyScalar(Math.pow(.02, dt)); if (hs > .01) b.m.rotateOnWorldAxis(new THREE.Vector3(v.z, 0, -v.x).normalize(), hs / r * dt); } else if (b.w.lengthSq() > 1e-4) b.m.rotateOnWorldAxis(b.w.clone().normalize(), b.w.length() * dt);
@@ -2418,7 +2451,7 @@ export function open(info) {
   for (const [, v] of F.cache) { if (v.tex) v.tex.dispose(); if (v.old) v.old.dispose(); } F.cache.clear(); F.pq.length = 0;
   for (const [, t] of F.stale) t.dispose(); F.stale.clear();
   clearStubs(); for (const [, e] of F.stubTex) if (e.t) e.t.dispose(); F.stubTex = new Map(); F.tornNow = new Set();
-  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; F.out = null; if (F.env === 'park') resetDog(); if (F.env === 'city') { F.city.fixHydrant(); F.fun = 0; F.street.reset(true); }
+  setEnv(info.env); F.soaking = null; pondLight(); F.fetch = null; F.dj = null; F.side = null; F.dogQueue = []; F.eaten = false; F.out = null; if (F.env === 'park') resetDog(); if (F.env === 'city') { F.city.fixHydrant(); F.fun = 0; F.street.reset(true); F.folk.reset(true); }
   F.num = info.num; F.first = info.skipFirst && info.num > 2 ? 1 : 0; F.turn = null; F.book.turnF.visible = F.book.turnB.visible = false;   // (the last book may have been shut halfway through a page turn)
   F.fly = null; F.burning = null; F.lifting = null; F.toss = null; F.grounded = null; F.flap = BM.newFlaps(); F.flare = 0; F.watch = null; label(''); F.zoom = clamp(info.zoom || 1, ZMIN, ZMAX); F.pan = info.pan ? { x: +info.pan.x || 0, y: +info.pan.y || 0 } : { x: 0, y: 1 };
   F.cover.ang = F.cover.target = PI; F.closed = false; F.closing = false; F.ashes = false; F.bookFire = 0; F.bookVel.set(0, 0, 0); F.bookSpin = 0; F.poking = false; F.poker.held = true; holdPoker(false); F.ash.visible = false; F.viewBefore = 0; F.hooks.sfx && F.hooks.sfx('fireLevel', 0); F.book.grp.visible = true; F.book.grp.scale.setScalar(1);
@@ -2500,3 +2533,8 @@ export function _spawn(l, k, x) { if (F && F.street) F.street.spawn(l, k, x); }
 export function _road(x, z) { if (!F || F.env !== 'city') return; if (!F.closed) return false; F.out = { phase: 'air', t: 0, hits: 0, cars: 0 }; F.focus = new THREE.Vector3(x, 0, z); F.watch = 'street'; const { half, off } = bookSlab(), b = slab(new THREE.Vector3(x, 0, z), F.book.grp.quaternion, half, new THREE.Vector3(), new THREE.Vector3(1, 1, 1)); F.toss = { b, v: b.v, off, t: 0, inBox: false }; return true; }
 export function _crashy(v) { if (F && F.street) F.street.crashy(v); }
 export function _pick() { if (F) pickUpStreet(); }
+export function _folk() { return F && F.folk && { walkers: F.folk.walkers.map(w => ({ mode: w.mode, x: +w.x.toFixed(2), z: +w.z.toFixed(2), far: w.far, hat: !!w.R.hatOff })), bikes: F.folk.bikes.map(b => ({ mode: b.mode, x: +b.x.toFixed(2), v: +b.v.toFixed(2) })) }; }
+export function _add(what, x, i) { if (!F || !F.folk) return; return what === 'bike' ? !!F.folk.addBike(x, i) : !!F.folk.addWalker(i, x); }
+export function _kind(v) { if (F) F.kind = v; }
+export function _bookAt() { const v = bookMid().project(F.camera), r = F.canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
+export function _mkball() { const b = makeBall(null, 3, [3, 4]); b.m.position.copy(handPos()); b.held = true; F.ballHeld = b; }

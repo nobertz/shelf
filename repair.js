@@ -179,6 +179,8 @@ const Repair=(()=>{
     torn:['I thought I heard a page tear. Tell me I didn’t.','I heard it RIP! I felt it in my TEETH!'],
     run:['I heard tires. I’m hoping that was nothing to do with us.','In the ROAD?! You left a BOOK in the ROAD?!'],
     crash:['There’s a fire hydrant on the news. Were you near a fire hydrant?','You caused a CAR CRASH?! With a BOOK?!'],
+    bike:['A cyclist came in. He asked where you live. I said I didn’t know.','You put a book in somebody’s SPOKES?! On PURPOSE?!'],
+    person:['A gentleman was in earlier, holding his hat. Was that you?','You’re throwing them at PEOPLE now?!'],
     wind:['A taxi driver telephoned. He used some words I had to look up.','They’ve got WINDSHIELDS for a REASON! Not for BOOKS!'],
     throw:['One went past me just now. They’re not really meant to fly.','They’re not BIRDS! Stop THROWING them!'],
     knock:['Somebody’s been knocking on the bookcase. It doesn’t like it.','Please stop HITTING it! It’s OLD!'],
@@ -211,7 +213,7 @@ const Repair=(()=>{
 
   /* ---------- his nerves: 0 is calm, 1 is as bad as it gets ---------- */
   // Every way of wrecking things winds him up a little, half of it wears off every 40 minutes, and mending something helps
-  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,run:.05,crash:.08,wind:.03,car:.012,bonk:.05,rack:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.04,ham:.06,throw:.012,knock:.004},HALF=24e5;
+  const UPSET={topple:.35,eaten:.3,fire:.22,soak:.15,run:.05,crash:.08,bike:.06,person:.03,wind:.03,car:.012,bonk:.05,rack:.12,torn:.03,bites:.025,glass:.015,panes:.035,kod:.04,ham:.06,throw:.012,knock:.004},HALF=24e5;
   const nerves=()=>{const q=SET.nerves;return q&&q.v>0?Math.min(1,q.v*Math.pow(.5,Math.max(0,Date.now()-q.at)/HALF)):0;};
   const level=(n=nerves())=>n<.28?0:n<.62?1:2;
   function rattle(k,n=1){
