@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Bad Books">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=110">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=111">
 <title>Bad Books</title>
 <style>
 :root{--bg:#000;--bg2:#1c1c1e;--bg3:#2c2c2e;--text:#fff;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.32);--sep:rgba(84,84,88,.65);--accent:#ff9f0a;--blue:#0a84ff;--red:#ff453a;--green:#30d158;--glass:rgba(38,38,40,.78);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
@@ -313,7 +313,21 @@ textarea{min-height:160px;resize:vertical;line-height:1.4}
 .aloudbar[hidden]{display:none}.aloudbar button{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:#fff}.aloudbar .apl{width:50px;background:var(--accent);color:#1a1004}.aloudbar .apl.wait{position:relative}.aloudbar .apl.wait::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2.5px solid transparent;border-top-color:#ffd37a;animation:alw .9s linear infinite}@keyframes alw{to{transform:rotate(1turn)}}.aloudbar .art{width:52px;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}.aloudbar .avo{width:54px;font-weight:600;font-size:15px}.volrow[hidden]{display:none}.volpop{width:min(290px,80vw)}@media(max-width:385px){.aloudbar{gap:0;padding:6px 5px}.aloudbar button{width:41px}.aloudbar .apl{width:46px}.aloudbar .art{width:46px}.aloudbar .avo{width:50px}}@media(max-width:340px){.aloudbar button{width:38px}.aloudbar .apl{width:42px}.aloudbar .art,.aloudbar .avo{width:46px;font-size:14px}}
 .aloud{position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:multiply}.aloud i{position:absolute;background:#ffe39a;border-radius:3px;box-shadow:0 0 0 1.5px #ffe39a}.aloud b{position:absolute;background:#ffbe3d;border-radius:3px}#reader.th-night .aloud{mix-blend-mode:normal;opacity:.32}
 #aloudmk{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:multiply}#aloudmk .s{fill:#ffdf8c;fill-opacity:.62;stroke:#ffdf8c;stroke-opacity:.5;stroke-width:2;stroke-linejoin:round}#aloudmk .w{fill:#ffb52e;fill-opacity:.85}
-@media (max-width:350px){.rtop .pill button{width:38px}}
+.rtop .pill button{width:42px}@media (max-width:389px){.rtop .pill button{width:39px}}@media (max-width:350px){.rtop .pill button{width:33px}}
+/* ===== Lock In ===== */
+#reader .lkshot{position:fixed;left:0;top:0;width:100vw;z-index:8;pointer-events:none}
+#reader [data-r=unlock].lkout,#reader [data-r=lkline]{display:none}
+#reader.locking [data-r=lock]{color:var(--accent)}
+#reader.space{background:#000}#reader.space [data-r=close],#reader.space [data-r=toc],#reader.space [data-r=lock],#reader.space [data-r=find],#reader.space [data-r=ink]{display:none}
+#reader.space .lkout{display:flex;align-items:center;gap:3px;width:auto;padding:0 15px 0 7px;font-size:16px;font-weight:600}#reader.space [data-r=lkline]{display:grid}#reader.space [data-r=lkline].on{color:var(--accent)}
+#reader.space .pill,#reader.space .scrub,#reader.space .floatbar,#reader.space .pagepill{background:rgba(20,20,32,.84);border-color:rgba(190,200,255,.14);box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.lkpill{transition:opacity .22s;padding:0 12px 0 17px;height:44px;font-size:15px;font-weight:600;color:#f3e6cf;font-variant-numeric:tabular-nums;white-space:nowrap}.lkpill svg{width:17px;height:17px;opacity:.7}
+#reader.nochrome .lkpill{opacity:0;pointer-events:none}#reader.marking .lkpill,#reader.marking .lkcard{display:none}#reader.aloudon .lkpill{bottom:calc(var(--sb) + 134px)}
+.lkcard{width:max-content;bottom:calc(var(--sb) + 14px);padding:7px 8px 7px 16px;gap:4px;animation:fade .6s}.lkcard span{font-size:15px;white-space:nowrap;margin-right:4px}.lkcard .tb{white-space:nowrap}.lkcard .pbtn{padding:8px 15px;font-size:15px}
+#reader:not(.nochrome) .lkcard{bottom:calc(var(--sb) + 70px)}#reader.aloudon:not(.nochrome) .lkcard{bottom:calc(var(--sb) + 134px)}.lkpill.off{display:none}@media (max-width:350px){.lkcard{padding-left:12px;gap:0}.lkcard span,.lkcard .tb,.lkcard .pbtn{font-size:14px}}#reader.space .finbar{bottom:calc(var(--sb) + 122px)}
+#reader.space~#layer .toast{bottom:calc(var(--sb) + 128px)}#reader.space.aloudon~#layer .toast{bottom:calc(var(--sb) + 192px)}
+.lkm .seg button{font-variant-numeric:tabular-nums}
+.hlock{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:46px;border-radius:23px;font-size:16px;font-weight:650;color:#e9ebff;border:1px solid rgba(170,180,255,.32);background:radial-gradient(1px 1px at 12% 30%,#fff,transparent),radial-gradient(1px 1px at 24% 72%,#cfd6ff,transparent),radial-gradient(1.4px 1.4px at 80% 26%,#fff,transparent),radial-gradient(1px 1px at 91% 64%,#ffe3c0,transparent),radial-gradient(1px 1px at 68% 80%,#cfd6ff,transparent),linear-gradient(100deg,#0b0b1c,#1d1740 55%,#0e0d22);box-shadow:0 8px 20px rgba(0,0,0,.4);touch-action:manipulation}.hlock i{font-style:normal;font-weight:500;color:rgba(214,219,255,.72)}.hlock:active{filter:brightness(1.3)}
 .markopts .vs{flex:none;width:1px;height:26px;background:var(--sep);margin:0 5px;padding:0}
 .markopts button{padding:0;margin:0;min-width:0;min-height:0}
 .markopts .seg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:40px;font-size:10.5px;line-height:1.1;color:var(--sub);padding:0 6px;border-radius:12px}
@@ -500,7 +514,7 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 .up-say{width:100%;max-width:520px;margin:0;color:var(--parch);font:500 15px/1.38 var(--serif);text-shadow:0 1px 6px #000;text-align:center}
 @media (max-height:640px){#upb{gap:8px;padding-top:calc(var(--st) + 10px)}.up-t{font-size:22px}.up-b{flex-direction:row}.up-b button{flex:1;min-height:44px}}
 /* ===== Home (v48): the window up top, then today at a glance and a tile for everything else ===== */
-#view.dash{--hw:clamp(64px,calc(100dvh - var(--st) - var(--sb) - 566px),300px)}#view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) calc(var(--st) + var(--hw) - 70px),rgba(13,7,4,.74) calc(var(--st) + var(--hw) + 10px),rgba(13,7,4,.86) calc(var(--st) + var(--hw) + 90px),rgba(13,7,4,.88))!important}
+#view.dash{--hw:clamp(64px,calc(100dvh - var(--st) - var(--sb) - 622px),300px)}#view.dash,#view.dash.over3d{overflow-y:auto;pointer-events:auto;background:linear-gradient(180deg,rgba(13,7,4,.3) 0,rgba(13,7,4,0) 90px,rgba(13,7,4,0) calc(var(--st) + var(--hw) - 70px),rgba(13,7,4,.74) calc(var(--st) + var(--hw) + 10px),rgba(13,7,4,.86) calc(var(--st) + var(--hw) + 90px),rgba(13,7,4,.88))!important}
 #view.dash{padding-bottom:calc(var(--sb) + 80px)!important}
 .hwin{position:relative;height:var(--hw)}
 /* the cards slide down out of the way, so you can get at the room behind them */
@@ -734,19 +748,20 @@ body.upbook #view{opacity:0;pointer-events:none;transition:opacity .25s}
 <input type="file" id="imgpick" accept="image/*" hidden>
 <input type="file" id="jsonpick" accept="application/json,application/zip,.json,.zip" hidden>
 <div id="layer"></div>
-<script src="scene.js?v=110"></script>
-<script src="voice.js?v=110"></script>
-<script src="books.js?v=110"></script>
-<script src="stats.js?v=110"></script>
-<script src="repair.js?v=110"></script>
-<script src="arrange.js?v=110"></script>
-<script src="margins.js?v=110"></script>
-<script src="marks.js?v=110"></script>
-<script src="light.js?v=110"></script>
-<script src="aloud.js?v=110"></script>
-<script src="library.js?v=110"></script>
-<script src="backup.js?v=110"></script>
-<script src="lib3d.js?v=110" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
+<script src="scene.js?v=111"></script>
+<script src="voice.js?v=111"></script>
+<script src="books.js?v=111"></script>
+<script src="stats.js?v=111"></script>
+<script src="repair.js?v=111"></script>
+<script src="arrange.js?v=111"></script>
+<script src="margins.js?v=111"></script>
+<script src="marks.js?v=111"></script>
+<script src="light.js?v=111"></script>
+<script src="aloud.js?v=111"></script>
+<script src="lockin.js?v=111"></script>
+<script src="library.js?v=111"></script>
+<script src="backup.js?v=111"></script>
+<script src="lib3d.js?v=111" async onload="window.__lib3d=1;window.dispatchEvent(new Event('lib3d'))" onerror="window.__lib3dFail=1;window.dispatchEvent(new Event('lib3dfail'))"></script>
 <script>
 'use strict';
 /* ================= basics ================= */
@@ -890,7 +905,7 @@ const DB={db:null,mem:null,
 const DEF={rfs:1,rfont:'serif',sort:'recent',view:'shelf',coll:'all',vertical:true,brightness:1,theme:'light',inkTool:'pen',inkColor:'#ff3b30',hlColor:'yellow',tab:'library',scene:'',sceneSound:true,sceneVol:1};
 let SET={...DEF};
 async function loadSettings(){try{const r=await DB.get('kv','settings');if(r)SET={...DEF,...r.v};}catch(e){}if(!hasScene(SET.scene||''))SET.scene='';}
-function saveSettings(){DB.put('kv',{k:'settings',v:SET}).catch(()=>{});}
+function saveSettings(){DB.put('kv',{k:'settings',v:LockIn.on?{...SET,scene:LockIn.home}:SET}).catch(()=>{});}
 
 let BOOKS=[],COLLS=[];
 const S={select:null,q:''};
@@ -1378,6 +1393,7 @@ function onViewClick(e){
     if(act==='hnext'){Lib3D.hoopSpot(1);return;}
     if(act==='seldone'){S.select=null;render();return;}
     if(act==='selall'){const list=Arrange.list(SET.coll);S.select=list.every(b=>S.select.has(b.id))?new Set():new Set(list.map(b=>b.id));render();return;}
+    if(act==='lockin'){LockIn.open(t.closest('[data-id]').dataset.id);return;}
     if(act==='resume'){openBookFx(card.dataset.id,card);return;}
   }
   if(t.closest('.handle'))return;
@@ -1583,7 +1599,7 @@ function pickScene(id,card){
   if(isAshes(b)||isEaten(b)||!b.hasFile||!L3.ok){putBack(false,true);openBookFx(id,card);return;}
   const p=el(`<section id="picker" role="dialog" aria-label="Pick a scene"><div class="pk-h"><button class="round" data-pk="x" aria-label="Back">${I.back}</button><h1>Pick a scene</h1><button class="pk-theme" data-pk="theme">${I.palette}Theme</button></div>
     <div class="pk-b">${esc(b.title)}</div>
-    <div class="pk-g${SCENES.length>4?'':' four'}">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=110)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}</div></section>`);
+    <div class="pk-g${SCENES.length>4?'':' four'}">${SCENES.map(([k,n])=>`<button class="sct${(SET.scene||'')===k?' on':''}" data-sc="${k}"${k?` style="background-image:url(assets/scene-${k}.jpg?v=111)"`:''}>${k?'':'<span class="pg1"></span>'}${(SET.scene||'')===k&&b.lastOpenedAt?'<span class="last">Last used</span>':''}<span class="nm">${n}</span></button>`).join('')}</div></section>`);
   // the tap that opened this also lands on whatever is now under the finger, so only a new touch counts
   const born=performance.now();let fresh=false;p.addEventListener('pointerdown',()=>{fresh=performance.now()-born>300;},true);
   p.addEventListener('click',e=>{
@@ -1650,13 +1666,14 @@ const R={open:false};
 function buildReaderDOM(){
   const r=$('#reader');
   r.innerHTML=`<div id="scroller"><div id="pages"></div></div><div id="dim"></div><div class="rload" id="rload"><div class="spin"></div></div>
-  <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to the Shelf">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button></div>
-  <div class="pill"><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aloud" aria-label="Read aloud" aria-pressed="false">${Aloud.icon}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
+  <div class="rtop"><div class="pill"><button data-r="close" aria-label="Back to the Shelf">${I.back}</button><button data-r="toc" aria-label="Contents, bookmarks and notes">${I.toc}</button><button data-r="lock" aria-label="Lock In">${LockIn.icon(27)}</button><button data-r="unlock" class="lkout">${I.back}Leave</button></div>
+  <div class="pill"><button data-r="lkline" aria-label="Focus line" aria-pressed="false">${LockIn.lineIcon()}</button><button data-r="ink" aria-label="Markup">${I.markup}</button><button data-r="mark" aria-label="Highlight">${I.marker}</button><button data-r="aloud" aria-label="Read aloud" aria-pressed="false">${Aloud.icon}</button><button data-r="aa" aria-label="Display settings"><span class="aa">A<span>A</span></span></button><button data-r="find" aria-label="Search">${I.find}</button><button data-r="bm" id="bmbtn" aria-label="Bookmark">${I.bm}</button></div></div>
   <div class="pagepill" id="pagepill"></div>
   <div class="scrub" id="scrub"><div class="track"></div><div class="ind"></div></div>
   <div class="floatbar" id="selbar" hidden>${HL_COLORS.map(c=>`<button class="cdot c-${c}" data-hc="${c}" aria-label="Highlight ${c}"></button>`).join('')}<span class="vs"></span><button class="tb" data-r="selnote">${I.note}Note</button><button class="tb" data-r="selcopy" aria-label="Copy">${I.copy}</button><button class="tb lastonly" data-r="selundo" aria-label="Remove highlight">${I.trash}</button></div>
   <svg id="marks" aria-hidden="true"></svg><svg id="aloudmk" aria-hidden="true"></svg>
   <div class="floatbar aloudbar" id="aloudbar" role="group" aria-label="Read aloud" hidden></div>
+  <button class="floatbar lkpill" id="lkpill" data-r="lkset" hidden></button><div class="floatbar lkcard" id="lkcard" role="status" hidden></div>
   <div class="markstrip" id="markstrip"></div>
   <div class="floatbar markbar inkbar" id="markbar" hidden></div><div class="markopts toolpop" id="markopts" hidden></div>
   <div class="floatbar inkbar" id="inkbar" hidden></div><div class="floatbar notebar" id="notebar" hidden></div><div class="toolpop" id="inkpop" hidden></div>
@@ -1745,7 +1762,7 @@ async function openBookNow(id,page){
   const start=page!=null?clamp(page,0,R.num-1):home;
   goTo(start,page!=null||R.tv?0:(b.lastOffset||0));
   setLoading(false);buildScrubber();updateUI();
-  applyDmgReader();if(SET.scene)startFireside();
+  applyDmgReader();if(LockIn.waiting())LockIn.enter();else if(SET.scene)startFireside();
   b.lastOpenedAt=Date.now();countPages(b);saveBook(b);
   loadSizes(doc);if(!R.tv)borrowMarks(an);
   R.hideT=setTimeout(()=>{if(R.open&&!R.panel)setChrome(false);},2500);
@@ -1873,7 +1890,7 @@ function onPageChange(){
   updateUI();schedule();
   if(SET.scene&&!R.fsSync&&window.Fireside&&Fireside.active())Fireside.setPage(R.cur);
   if(!SET.vertical&&R.zoom>1.01&&R.slotF)for(const i of [R.cur-1,R.cur,R.cur+1])applySlotFrac(i,R.slotF);
-  R.atEnd=false;if(in3d()){Marks.drop();Marks.ready();}updateFin();Aloud.moved();
+  R.atEnd=false;if(in3d()){Marks.drop();Marks.ready();}updateFin();Aloud.moved();LockIn.moved();
 }
 function updateUI(){
   if(!R.open||R.cur<0)return;
@@ -2224,17 +2241,17 @@ const lhIcon=v=>{const g=3+(v-1.22)*7;return `<svg viewBox="0 0 24 24" width="22
 const mgIcon=v=>{const m=2+v*4;return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>${[7,10.5,14,17.5].map(y=>`<rect x="${3+m}" y="${y-.7}" width="${18-2*m}" height="1.4" fill="currentColor"/>`).join('')}</svg>`;};
 // (v110) how loud the room is. Used here and on the listening bar, where turning it up also brings the sounds back if they were off
 function volSlider(row){
-  const v0=SET.sceneVol??1;row.innerHTML=`<span class="sun">${I.vol0}</span><input type="range" min="0" max="1" step="0.01" value="${SET.sceneSound?v0:0}" aria-label="Background volume"><span class="sun">${I.vol}</span>`;
+  const v0=SET.sceneVol??1;row.innerHTML=`<span class="sun">${I.vol0}</span><input type="range" min="0" max="1" step="0.01" value="${SET.sceneSound||LockIn.on?v0:0}" aria-label="Background volume"><span class="sun">${I.vol}</span>`;
   const r=$('input',row);const fill=()=>{r.style.background=`linear-gradient(90deg,#fff ${r.value*100}%,#555 ${r.value*100}%)`;};fill();
-  r.oninput=()=>{fill();SET.sceneVol=+r.value;if(!SET.sceneSound&&SET.sceneVol>0){SET.sceneSound=true;Hearth.setSound(true);}Hearth.volume(SET.sceneVol);};r.onchange=saveSettings;
+  r.oninput=()=>{fill();SET.sceneVol=+r.value;if(!SET.sceneSound&&!LockIn.on&&SET.sceneVol>0){SET.sceneSound=true;Hearth.setSound(true);}Hearth.volume(SET.sceneVol);};r.onchange=saveSettings;
 }
 function openDisplay(anchor){
   R.panel=true;setChrome(true);
   const c=el(`<div class="disp">
     <div class="d-row"><span class="sun">${I.sunS}</span><input type="range" min="0.25" max="1" step="0.01" value="${SET.brightness}" aria-label="Brightness"><span class="sun">${I.sun}</span></div>
-    <div class="d-row stack"><span>Scene</span><div class="seg ${SCENES.length>4?'six':'four'}">${SCENES.map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
-    <div class="d-row" id="sndrow"${SET.scene?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
-    <div class="d-row volrow" id="volrow"${SET.scene&&SET.sceneSound?'':' hidden'}></div>
+    <div class="d-row stack"${LockIn.on?' hidden':''}><span>Scene</span><div class="seg ${SCENES.length>4?'six':'four'}">${SCENES.map(([k,l])=>`<button class="${(SET.scene||'')===k?'on':''}" data-sc="${k}">${l}</button>`).join('')}</div></div>
+    <div class="d-row" id="sndrow"${SET.scene&&!LockIn.on?'':' hidden'}><span>Scene Sounds</span><button class="sw${SET.sceneSound?' on':''}" data-d="snd" aria-label="Scene sounds"></button></div>
+    <div class="d-row volrow" id="volrow"${SET.scene&&SET.sceneSound&&!LockIn.on?'':' hidden'}></div>
     ${R.doc&&R.doc.reflow?`<div class="d-row"><span>Text Size</span><div class="zoom"><button data-fs="-1" aria-label="Smaller text">A−</button><span id="fsv">${Math.round((SET.rfs||1)*100)}%</span><button data-fs="1" aria-label="Larger text">A+</button></div></div>
     <div class="d-row"><span>Font</span><div class="seg">${[['serif','Serif'],['sans','Sans']].map(([k,l])=>`<button class="${(SET.rfont||'serif')===k?'on':''}" data-font="${k}">${l}</button>`).join('')}</div></div>
     <div class="d-row"><span>Line Spacing</span><div class="seg">${LH_OPTS.map(([v,l])=>`<button class="${(SET.rlh||1.42)===v?'on':''}" data-lh="${v}" aria-label="${l} line spacing">${lhIcon(v)}</button>`).join('')}</div></div>
@@ -2246,7 +2263,7 @@ function openDisplay(anchor){
     ${isDamaged(R.book)?'<div class="d-row"><span>This copy is damaged</span><button class="pbtn" data-d="newcopy">Take to Cornelius</button></div>':''}
     <div class="d-row flatonly"><span>Zoom</span><div class="zoom"><button data-z="-1" aria-label="Zoom out">−</button><span>${Math.round(R.zoom*100)}%</span><button data-z="1" aria-label="Zoom in">+</button></div></div>
   </div>`);
-  const vol=()=>{$('#volrow',c).hidden=!SET.scene||!SET.sceneSound;};volSlider($('#volrow',c));
+  const vol=()=>{$('#volrow',c).hidden=!SET.scene||!SET.sceneSound||LockIn.on;};volSlider($('#volrow',c));
   const flat=()=>$$('.flatonly',c).forEach(x=>{x.hidden=in3d();});flat();   // (in a scene you pinch the book itself, and its paper takes the light of the room)
   const rng=$('input[aria-label=Brightness]',c);const fill=()=>{const p=(SET.brightness-.25)/.75*100;rng.style.background=`linear-gradient(90deg,#fff ${p}%,#555 ${p}%)`;};fill();
   rng.oninput=()=>{SET.brightness=+rng.value;applyBrightness();fill();};rng.onchange=saveSettings;
@@ -2490,7 +2507,7 @@ function onReaderUIClick(e){
   const ic=t.closest('[data-ic]');if(ic){SET.inkColor=ic.dataset.ic;R.inkPop=false;if(SET.inkTool==='eraser')SET.inkTool='pen';saveSettings();drawInkBar();return;}
   if(Aloud.click(t))return;
   const rh=t.closest('[data-h]');if(rh){jumpHit(+rh.dataset.h);return;}
-  const r=t.closest('[data-r]')?.dataset.r;if(!r)return;
+  const r=t.closest('[data-r]')?.dataset.r;if(!r||LockIn.click(r,t.closest('[data-r]')))return;
   switch(r){
     case'close':closeReader();break;
     case'aloud':Aloud.toggle();break;
@@ -2525,7 +2542,7 @@ document.addEventListener('keydown',e=>{
   else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)&&!SET.vertical){e.preventDefault();turn(-1);}
   else if(e.key==='ArrowRight'&&SET.vertical){e.preventDefault();goTo(R.cur+1);}
   else if(e.key==='ArrowLeft'&&SET.vertical){e.preventDefault();goTo(R.cur-1);}
-  else if(e.key==='Escape'){if(R.searchOpen)closeSearch();else if(R.inkMode)toggleInk(false);else closeReader();}
+  else if(e.key==='Escape'){if(R.searchOpen)closeSearch();else if(R.inkMode)toggleInk(false);else if(LockIn.on)LockIn.leave();else closeReader();}
 });
 // reading time and pages are kept by Stats (stats.js), which only counts real reading
 document.addEventListener('visibilitychange',()=>{
@@ -2673,7 +2690,7 @@ async function closeReader(){
   if(!R.open)return;Aloud.stop();if(reflowing)await reflowP;if(!R.open)return;
   R.tok++;saveProgress.now();const hit=Stats.flush(true)||{},won={streak:hit.streakHit||R.hit?.streakHit,goal:hit.goalHit||R.hit?.goalHit};
   if(R.searchOpen)closeSearch();if(R.inkMode)toggleInk(false);if(R.noteMode)toggleNotes(false);
-  stopFireside();
+  LockIn.drop();stopFireside();
   R.open=false;for(const t of R.tasks.values())try{t.cancel();}catch(e){}
   $$('#pages canvas').forEach(c=>{c.width=c.height=0;});$('#pages').innerHTML='';R.slots=[];R.pgs=[];R.got=new Set();R.vis=new Set();R.rendered=new Set();$('#selbar').hidden=true;$('#finbar').hidden=true;$('#rresults').innerHTML='';$('#rq').value='';
   closeOverlays();closeReaderUI();if(toastEl)toastEl.remove();
@@ -2725,14 +2742,18 @@ function startFireside(){
   }
   try{
     fsInit();
+    Fireside.open({...roomInfo(),env:SET.scene});
+    rd.classList.add('scene');updateFin();Hearth.volume(SET.sceneVol??1);if(LockIn.on)Hearth.start(LockIn.sounds,LockIn.kind());else Hearth.start(SET.sceneSound,SET.scene);
+    for(const t of R.tasks.values())try{t.cancel();}catch(e){}for(const i of [...R.rendered])unrender(i);
+  }catch(e){firesideFailed(e);}
+}
+// what the 3D book needs to know about this one
+function roomInfo(){
     // the book is the shape of its first page, or of its trimmed pages
     const f0=R.pageSize||R.sizes[0]||{w:1,h:1.45},c0=R.trim?R.trim.box[0]:WHOLE,r0=(f0.h*c0.h)/(f0.w*c0.w);R.shape=r0>.8&&r0<2?r0:1.47;R.fit.clear();
     // the PDF's first page is usually the cover itself, so the 3D book starts on the page after it
     measureSA();
-    Fireside.open({num:R.num,page:Math.max(0,R.cur),ratio:R.shape,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan&&Math.abs(SET.fsPan.y)<.9?SET.fsPan:null,skipFirst:R.book.coverPage==null||R.book.coverPage===1,env:SET.scene});
-    rd.classList.add('scene');updateFin();Hearth.volume(SET.sceneVol??1);Hearth.start(SET.sceneSound,SET.scene);
-    for(const t of R.tasks.values())try{t.cancel();}catch(e){}for(const i of [...R.rendered])unrender(i);
-  }catch(e){firesideFailed(e);}
+    return{num:R.num,page:Math.max(0,R.cur),ratio:R.shape,close:!SET.fsFar,zoom:SET.fsZoom||1,pan:SET.fsPan&&Math.abs(SET.fsPan.y)<.9?SET.fsPan:null,skipFirst:R.book.coverPage==null||R.book.coverPage===1};
 }
 // the damage a room hands back is drawn and saved in the background: closing the book waits for it, so it's never lost
 const keeping=new Set(),keep=f=>(...a)=>{const p=f(...a).catch(e=>console.error(e));keeping.add(p);p.finally(()=>keeping.delete(p));return p;};
@@ -2743,17 +2764,18 @@ function fsInit(){
       isEar:p=>bookmarked(p),
       pins:p=>pinsFor3D(p),onPin:id=>openPin(id),   // (v97: sticky notes and notes on highlights, as squares at the page edge)   // (Dec 30: dog-eared pages, folded in 3D by fireside.js)
       onTap:()=>setChrome(!R.chrome),
+      onSpace:k=>LockIn.stage(k),
       onEnd:()=>{if(R.book.finished){setChrome(true);return;}R.atEnd=true;R.finOff=false;updateFin();},
       onMark:(...a)=>Marks.touch(...a),
       onPageTap:(p,u,v,x,y)=>Marks.tap(p,u,v,x,y),
       onDrawn:p=>Marks.drawn(p),
-      onTurn:()=>{if(!SET.sceneSound)return;const d=R.book?.damage;if(Hearth.wetNow(d)>.12)Hearth.snd.slap();else if(Hearth.slobNow(d)>.12)Hearth.snd.stick();else Hearth.swish();},
+      onTurn:()=>{if(LockIn.on){Hearth.swish();return;}if(!SET.sceneSound)return;const d=R.book?.damage;if(Hearth.wetNow(d)>.12)Hearth.snd.slap();else if(Hearth.slobNow(d)>.12)Hearth.snd.stick();else Hearth.swish();},
       onInteract:()=>Hearth.unlock(),
       onError:e=>firesideFailed(e),
       onView:side=>{SET.fsFar=!side;saveSettings();},
       onZoom:(z,pan)=>{SET.fsZoom=z;if(pan)SET.fsPan={x:+pan.x.toFixed(4),y:+pan.y.toFixed(4)};saveSettings();},
       onNewCopy:()=>Repair.bring(R.book),
-      coverInfo:()=>{const b=R.book,d=dmgOf(b);return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:R.tv?(d.tvTorn||{}):d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d),flat:d.flat||0,tracks:d.tracks||[],goo:d.goo||0,leafs:d.leafs||[]};},
+      coverInfo:()=>{const b=R.book,d=dmgOf(b);if(LockIn.whole)return{src:b.cover||'',burn:0,seed:d.seed,title:b.title,torn:{},wet:0};return{src:b.cover||'',burn:d.burn||0,seed:d.seed,title:b.title,torn:R.tv?(d.tvTorn||{}):d.torn,wet:Hearth.wetNow(d),crinkle:d.crinkle||0,chew:d.chew||0,bites:d.bites||[],slob:Hearth.slobNow(d),flat:d.flat||0,tracks:d.tracks||[],goo:d.goo||0,leafs:d.leafs||[]};},
       flatCover:(c,f,t,seed)=>Hearth.flatCover(c,f,t,seed),
       gooCover:(c,k,l,seed)=>Hearth.gooCover(c,k,l,seed),
       wetCover:(c,W,C,seed)=>Hearth.wetCover(c,W,C,seed),
@@ -2782,7 +2804,7 @@ function fsInit(){
       onPageFate:(leaf,fate)=>{const b=R.book;if(!b)return;const d=dmgOf(b),TT=R.tv?(d.tvTorn||{}):d.torn;let ch=false;for(const q of leaf){const t=TT[q];if(t&&!t.taped&&t.fate!==fate&&t.fate!=='burned'){t.fate=fate;ch=true;}}if(!ch)return;saveBook(b);applyDmgReader();if(window.Fireside)Fireside.refreshPages(leaf);},
       makeCharrer:(img,seed,title)=>Hearth.charrer(img,seed,title),
       charPage:(c,p)=>charPage(c,p),
-      sfx:(n,a,v)=>{if(!SET.sceneSound)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a,v);}catch(e){}},
+      sfx:(n,a,v)=>{if(!SET.sceneSound&&!LockIn.on)return;const f=Hearth.snd[n];if(f)try{f.call(Hearth.snd,a,v);}catch(e){}},
       onBookBurn:keep(async L=>{const b=R.book;if(!b)return;const d=dmgOf(b);if(L>(d.burn||0)+.01)Stats.wreck('fire');d.burn=Math.max(d.burn||0,Math.min(1,L));
         await redoCover(b);
         await saveBook(b);R.edge=null;applyDmgReader();if(window.Fireside)Fireside.refreshPages();}),
@@ -2796,13 +2818,13 @@ function warmRoom(){
   try{if(!$('#scroller'))buildReaderDOM();fsInit();Promise.resolve(Fireside.warm(SET.scene)).catch(()=>{});}catch(e){}
 }
 function firesideFailed(e){
-  console.error('fireplace',e);try{window.Fireside&&Fireside.close();}catch(er){}
+  console.error('fireplace',e);LockIn.drop();try{window.Fireside&&Fireside.close();}catch(er){}
   $('#reader').classList.remove('scene');Hearth.stop();if(R.open)schedule();
   toast('That scene couldn’t start, so here’s the plain page instead',{ms:5000});
 }
 function stopFireside(){if(Marks.on)Marks.toggle(false);$('#reader').classList.remove('scene');if(window.Fireside)Fireside.close();Hearth.stop();if(R.open){updateFin();schedule();}}
 function mountScene(r){
-  r.addEventListener('pointerdown',()=>{Stats.touch();if(SET.scene&&SET.sceneSound)Hearth.unlock();},{capture:true,passive:true});
+  r.addEventListener('pointerdown',()=>{Stats.touch();if(SET.scene&&(SET.sceneSound||LockIn.on))Hearth.unlock();},{capture:true,passive:true});
 }
 const INKED=.7;
 // a page for the 3D book, with your highlights and this copy's damage drawn on it
@@ -2821,6 +2843,7 @@ async function pageCanvasFor(p,w,o={}){
   if(odd){const b=document.createElement('canvas');b.width=w;b.height=Math.round(w*shape);const q=b.getContext('2d'),x=(b.width-c.width)/2,y=(b.height-c.height)/2;q.fillStyle='#fff';q.fillRect(0,0,b.width,b.height);q.drawImage(c,x,y);R.fit.set(p,{x:x/b.width,y:y/b.height,w:c.width/b.width,h:c.height/b.height});c.width=c.height=0;c=b;g=q;}else R.fit.delete(p);
   if(o.raw)return c;
   Marks.paint(g,p,c.width,c.height);
+  if(LockIn.whole)return c;   // (in Lock In every page is whole and clean)
   await charPage(c,p);
   const d=b.damage;if(d&&((d.crinkle||0)>0||d.wet))Hearth.wetPage(c,p,Hearth.wetNow(d),d.crinkle||0,d.seed);
   if(d&&d.flat)Hearth.flatPage(c,p,R.num,o.side<0,d.flat,d.tracks,d.seed);

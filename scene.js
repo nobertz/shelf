@@ -372,6 +372,7 @@ const Snd = {
     if (this.kind === 'park') return this.parkStart();
     if (this.kind === 'city') return this.cityStart();
     if (this.kind === 'yard') return this.yardStart();
+    if (this.kind === 'space' || this.kind === 'noise') return this.spaceStart(this.kind);
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .6);
     const loop = (buf, type, f, q, gain) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(); return { s, g }; };
     const rumble = loop(this.brown, 'lowpass', 380, .5, .55), hiss = loop(this.white, 'bandpass', 2600, .5, .018);
@@ -389,6 +390,30 @@ const Snd = {
   },
   fireLevel(k) { const F = this.fire; if (!F || F.kind !== 'fire') return; F.level = k; const t = this.ctx.currentTime; F.rumble.g.gain.setTargetAtTime(.55 + k * .9, t, .3); F.hiss.g.gain.setTargetAtTime(.018 + k * .06, t, .3); },
   fireStop() { const F = this.fire; if (!F) return; this.fire = null; clearInterval(F.iv); const t = this.ctx.currentTime; F.bus.gain.setTargetAtTime(0, t, .25); setTimeout(() => { try { for (const l of F.loops || [F.rumble, F.hiss]) l.s.stop(); F.bus.disconnect(); } catch (e) { } }, 1500); },
+  // Lock In (v111). Space: a low, slow hush with a few soft notes in it that swell and fade so slowly you don't notice any of them.
+  // White noise: even and steady, with the sharp top taken off so it's easy on the ears for a long time
+  spaceStart(kind) {
+    const c = this.ctx, t0 = c.currentTime, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, t0, kind === 'noise' ? .8 : 1.6); const loops = [];
+    const loop = (buf, type, f, q, gain, at = 0) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = gain; s.connect(fl); fl.connect(g); g.connect(bus); s.start(0, at); const o = { s, fl, g }; loops.push(o); return o; };
+    const sway = (param, base, by, sec) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 1 / sec; g.gain.value = by; param.value = base; o.connect(g); g.connect(param); o.start(); loops.push({ s: o }); };
+    if (kind === 'noise') { loop(this.long(), 'lowpass', 5200, .3, .085); loop(this.brown, 'lowpass', 500, .4, .16, 1); }
+    else {
+      const a = loop(this.brown, 'lowpass', 210, .5, .5), b = loop(this.brown, 'bandpass', 430, .5, .2, 2), h = loop(this.long(), 'bandpass', 1500, .4, .006, 3); sway(a.fl.frequency, 210, 60, 23); sway(b.g.gain, .2, .09, 37); sway(h.g.gain, .006, .004, 29);
+      for (const [f, v, sec] of [[98, .05, 31], [146.8, .034, 43], [196, .026, 53], [293.7, .012, 37], [440, .005, 61]]) for (const d of [-.17, .17]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f + d * f / 200; o.connect(g); g.connect(bus); o.start(); loops.push({ s: o }); sway(g.gain, v * .55, v * .4, sec + d * 9); }
+    }
+    this.fire = { kind, bus, loops, iv: 0 };
+  },
+  // ten seconds of noise, so you never hear it come round again
+  long() { if (!this._long || this._longC !== this.ctx) { const n = this.ctx.sampleRate * 10, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this._long = b; this._longC = this.ctx; } return this._long; },
+  // the room letting go: a breath out into the distance. And the way back, breathed in
+  voidIn() { if (!this.ok()) return; const t = this.ctx.currentTime + .02, n = this.sigh(t, 3, .10, .9); n.frequency.setValueAtTime(900, t); n.frequency.exponentialRampToValueAtTime(1700, t + .8); n.frequency.exponentialRampToValueAtTime(160, t + 2.9); const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(44, t + 2.4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.2, t + .5); g.gain.exponentialRampToValueAtTime(.0006, t + 2.8); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + 2.9); },
+  voidOut() { if (!this.ok()) return; const t = this.ctx.currentTime + .02, n = this.sigh(t, 2.2, .07, 1.7); n.frequency.setValueAtTime(200, t); n.frequency.exponentialRampToValueAtTime(1500, t + 1.8); },
+  sigh(t, dur, gain, peak) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.long(); fl.type = 'bandpass'; fl.Q.value = .7; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + peak); g.gain.linearRampToValueAtTime(0, t + dur); s.connect(fl); fl.connect(g); g.connect(this.out); s.start(t, Math.random() * 5); s.stop(t + dur + .05); return fl; },
+  // time's up: two soft bells
+  chime() {
+    if (!this.ok()) return; const c = this.ctx, t0 = c.currentTime + .03;
+    for (const [f, at, v] of [[523.25, 0, .11], [783.99, .42, .085]]) for (const [m, k, d] of [[1, 1, 3.4], [2.01, .22, 1.9], [3.02, .07, 1]]) { const t = t0 + at, o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * k, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + d + .05); }
+  },
   // steady rain on gravel and leaves, drops ticking on the eave and the porch, the odd far-off roll of thunder
   rainStart() {
     const c = this.ctx, bus = c.createGain(); bus.gain.value = 0; bus.connect(this.out); bus.gain.setTargetAtTime(1, c.currentTime, .8);
@@ -673,7 +698,7 @@ function charrer(img, seed, title) {
 const Hearth = {
   unlock() { if (Snd.stale && Snd.ctx) { Snd.rebuild(); return; } Snd.unlock(); if (Hearth.on && Snd.on && Snd.ctx && !Snd.fire) Snd.fireStart(); },
   start(sound, kind) {
-    Hearth.on = true; Snd.turn(.02); Snd.on = sound !== false; Snd.kind = ['rain', 'park', 'city', 'yard'].includes(kind) ? kind : 'fire'; if (kind === 'yard') Snd.openK = 0;
+    Hearth.on = true; Snd.turn(.02); Snd.on = sound !== false; Snd.kind = ['rain', 'park', 'city', 'yard', 'space', 'noise'].includes(kind) ? kind : 'fire'; if (kind === 'yard') Snd.openK = 0;
     if (Snd.fire && Snd.fire.kind !== Snd.kind) Snd.fireStop();
     if (Snd.ctx && Snd.on) Snd.fireStart();
   },
